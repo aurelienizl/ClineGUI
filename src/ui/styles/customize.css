@@ -1,0 +1,130 @@
+.customize {
+  width: min(650px, 92vw);
+}
+.customize[open] {
+  display: flex;
+  flex-direction: column;
+  height: min(690px, 88vh);
+}
+.customize nav {
+  display: flex;
+  padding: 12px 20px;
+  gap: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.customize section {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding-top: 16px;
+  overscroll-behavior: contain;
+}
+.customize p {
+  font-size: 13px;
+  margin: 6px 0;
+  color: var(--sub);
+}
+.customize .error {
+  color: var(--error);
+}
+.customize .blank {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 13% 0;
+  color: var(--sub);
+}
+.customize .blank strong {
+  color: var(--ink);
+  font-weight: 550;
+  font-size: 15px;
+}
+.customize .blank svg {
+  width: 36px;
+  height: 36px;
+  color: var(--accent);
+  margin-bottom: 5px;
+}
+.customize .entry {
+  border: 1px solid var(--edge);
+  border-radius: 11px;
+  padding: 7px;
+  margin: 12px 0;
+}
+.customize .item {
+  flex: 1;
+  min-width: 0;
+  justify-content: start;
+  text-align: left;
+  gap: 14px;
+}
+.customize .item b {
+  color: var(--ink);
+  font-weight: 550;
+}
+.customize .item small {
+  margin-top: 3px;
+}
+.customize .entry .chosen {
+  font-size: 12px;
+  max-width: 48%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.customize .checkbox {
+  margin: 0;
+}
+.customize fieldset {
+  margin: 0;
+  padding: 0;
+  border: none;
+  min-width: 0;
+}
+.customize textarea {
+  font: 13px/1.6 monospace;
+  field-sizing: fixed;
+  resize: vertical;
+  flex: none;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--ink);
+  padding: 10px;
+  width: 100%;
+}
+.customize textarea:focus {
+  border-color: var(--accent);
+}
+.customize .tools {
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--bg);
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+.customize .tools .row {
+  color: var(--accent);
+}
+.customize .tools summary {
+  white-space: normal;
+}
+.customize .editing {
+  display: flex;
+  flex-direction: column;
+}
+.customize .body-field {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 150px;
+}
+.customize .body-field textarea {
+  flex: 1;
+  max-height: none;
+  resize: none;
+}
+.customize .location {
+  overflow-wrap: anywhere;
+}

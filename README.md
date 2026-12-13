@@ -8,8 +8,8 @@ These are unsigned preview builds. Check the SHA-256 digest against `release/SHA
 
 | Platform           | Launch                                                                                                               |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| Ubuntu Desktop x64 | Install with `sudo apt install ./release/cline-gui_0.1.5_amd64.deb`. Run `cline-gui` as your normal user.            |
-| Windows 11 x64     | Run `release/ClineGUI-0.1.5-win-x64.exe` as your normal user. The portable launcher extracts its runtime at startup. |
+| Ubuntu Desktop x64 | Install with `sudo apt install ./release/cline-gui_0.1.6_amd64.deb`. Run `cline-gui` as your normal user.            |
+| Windows 11 x64     | Run `release/ClineGUI-0.1.6-win-x64.exe` as your normal user. The portable launcher extracts its runtime at startup. |
 
 ## Connect and work
 
@@ -23,6 +23,19 @@ Settings and SDK history live in the per-user Electron data directory. API keys 
 The prompt expands as you type. Shift+Enter adds a line. Scroll up or select text during a reply to stop following it. The chat scrollbar hides while following a live reply and reappears when you scroll up. Use the down arrow to jump to the latest response. Long approval requests scroll independently so the decision buttons stay visible. Markdown is formatted after streaming ends and any selection in the answer is cleared.
 
 Git checkpoints are opt-in. Use a disposable repository to evaluate them. Select a file to compare its snapshot on the left with its current content on the right. The preview opens at the first change. Scroll over either pane to move both sides together through the full file. Binary files and files over 512 KiB stay in the list without a text preview. Confirming restore affects the entire Git workspace, including edits made outside the app. It preserves chat history. Save independent backups of important work.
+
+## Customize Cline
+
+Open **Customize** in the sidebar between turns. Changes take effect on the next prompt.
+
+- **MCP servers** adds tools across workspaces. Choose a local executable (stdio), Streamable HTTP or SSE. Enter one argument per line for local commands. Use **Test connection** to start the process or contact the endpoint and inspect its tools. Save, edit, disable or remove a server from the list. Local commands run as your user and require their own dependencies. Keep secrets in environment values or headers. These use the same storage as API keys. URLs and arguments are stored as plain text. After changing a destination, re-enter protected values.
+- **Rules** adds project conventions to Cline's context. Try a rule named `tests` with the text “Run the relevant unit tests after changing code.”
+- **Skills** stores task-specific guidance. Give each skill a description of when to use it and put the steps below the Markdown front matter.
+- **Workflows** stores repeatable prompts. For example, save a `review` workflow asking Cline to summarize changes and highlight missing tests. Start a prompt with `/review` followed by any additional context. Click a skill or workflow command to insert it before the current draft. Review the draft and send it when ready.
+
+Plan exposes MCP tools that the server marks as read-only. Act exposes all listed tools. MCP calls require review unless YOLO is selected. Text-only profiles skip these servers. A failed connection appears in chat and the remaining tools stay available.
+
+Choose **Workspace** to share Markdown files in `.cline/rules/<name>.md`, `.cline/skills/<name>/SKILL.md` or `.cline/workflows/<name>.md`. **Global** uses the equivalent folders under `cline` in ClineGUI's per-user data directory. Open an entry to edit, enable, disable or delete its Markdown file. Disabling writes `disabled: true` in the front matter. The app leaves supporting files in place. Instructions discovered in other locations, such as `AGENTS.md`, open read-only. Refresh the list after editing files externally.
 
 ## Questions and tool output
 
@@ -77,8 +90,12 @@ To verify the installed package on Ubuntu 24.04, run `./packaging/test-install` 
 
 The packaging check validates the version, compares every built file with its copy inside `app.asar`, checks for unexpected files and verifies the native terminal module. Regenerate checksums after packaging with `(cd release && sha256sum *.deb *.exe > SHA256SUMS && sha256sum -c SHA256SUMS)`. The SDK skill is in [.agents/skills/cline-sdk](.agents/skills/cline-sdk/SKILL.md).
 
+## Continuous integration
+
+[GitHub Actions](.github/workflows/ci.yml) runs on pushes and pull requests and supports manual runs. The Ubuntu job runs the full verification suite, builds the Debian package and tests the installed application. The Windows job builds the portable executable on a Windows runner. Both jobs upload unsigned x64 artifacts for seven days. The desktop tests use loopback fixtures for the model and MCP server and require no API credentials.
+
 ## Before production
 
 - Test on clean Windows and Ubuntu machines, including install, ordinary-user sandboxed launch, terminal, keyring, upgrade and removal. Verify the company endpoint. Git and ripgrep are Debian dependencies. On Windows workspace tools must be available on PATH.
 - Resolve dependency advisories, review licenses and sign release artifacts. The initial production audit reports 18 entries including two critical entries in the SDK's simple-git dependency chain.
-- Finish extension parity. This version handles one workspace and active turn at a time. It lacks dedicated MCP, hook, rules and skill management, subagents, browser automation, multi-root navigation, notebook actions, rich attachments and conversation export. Checkpoint restore is workspace-only. Task history lists up to 500 recent SDK sessions before folder filtering. The editor supports one UTF-8 file up to 3 MiB. Performance targets remain unverified.
+- Finish extension parity. This version handles one workspace and active turn at a time. It lacks hook management, interactive MCP OAuth, subagents, browser automation, multi-root navigation, notebook actions, rich attachments and conversation export. Checkpoint restore is workspace-only. Task history lists up to 500 recent SDK sessions before folder filtering. The editor supports one UTF-8 file up to 3 MiB. Performance targets remain unverified.

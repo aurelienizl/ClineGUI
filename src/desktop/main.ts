@@ -9,6 +9,8 @@ import {
   saveSettings,
   saveFolder,
   credentials,
+  registration,
+  changeServer,
   listModels,
   redactSaved,
 } from './preferences'
@@ -31,6 +33,10 @@ const actions: Actions = {
   models: listModels,
   preferences: () => prefs,
   save: saveSettings,
+  servers: changeServer,
+  inspect: (server) => runtime.request({ name: 'inspect', payload: registration(server) }),
+  instructions: (request) =>
+    runtime.request({ name: 'instructions', payload: { request, folder: prefs.folder } }),
   async choose() {
     const choice = await dialog.showOpenDialog(window, { properties: ['openDirectory'] })
     if (choice.canceled || !choice.filePaths[0]) return ''
@@ -61,6 +67,9 @@ const actions: Actions = {
         ...input,
         folder: prefs.folder,
         checkpoints: prefs.checkpoints,
+        servers: profile.advanced?.textOnly
+          ? []
+          : prefs.servers.filter((s) => s.enabled).map(registration),
         profile,
         ...credentials(profile),
         approval: prefs.approval,

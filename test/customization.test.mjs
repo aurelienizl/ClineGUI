@@ -1,0 +1,209 @@
+import { createServer } from 'node:http'
+import { once } from 'node:events'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtemp, rm, writeFile, mkdir, readFile, symlink } from 'node:fs/promises'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { resolveServer } from '../src/desktop/servers.ts'
+
+const draft = {
+  id: '123',
+  name: 'docs',
+  type: 'streamableHttp',
+  target: 'https://example.test/mcp',
+  args: [],
+  cwd: '',
+  values: [{ name: 'Authorization', value: 'private' }],
+  enabled: true,
+}
+test('MCP secrets stay out of public preferences and are bound to their destination', () => {
+  const secrets = new Map()
+  const { server } = resolveServer(draft, undefined, secrets, (k, v) => secrets.set(k, v))
+  assert.doesNotMatch(JSON.stringify(server), /private/)
+  assert.equal(
+    resolveServer(server, server, secrets).registration.transport.headers.authorization,
+    'private',
+  )
+  assert.throws(
+    () => resolveServer({ ...server, target: 'https://other.test' }, server, secrets),
+    /Re-enter/,
+  )
+  assert.throws(
+    () =>
+      resolveServer(
+        { ...draft, values: [...draft.values, { name: 'authorization', value: 'other' }] },
+        server,
+        secrets,
+      ),
+    /unique/,
+  )
+  assert.throws(
+    () => resolveServer({ ...draft, target: 'https://name:password@example.test' }, server, secrets),
+    /credentials/,
+  )
+  assert.throws(() => resolveServer({ ...draft, timeout: -1 }, server, secrets), /positive/)
+})
+
+test('SDK instruction discovery, slash expansion and managed files', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'instruction-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  process.env.CLINE_DIR = join(dir, 'global')
+  process.env.HOME = dir
+  const { instructions, expandCommand, setEnabled } = await import('../src/runtime/instructions.ts')
+  const folder = join(dir, 'workspace')
+  await mkdir(folder)
+  const run = (request) => instructions(folder, request)
+  assert.equal(
+    setEnabled('---\r\nname: test\r\n---\r\nHello', false),
+    '---\r\ndisabled: true\r\nname: test\r\n---\r\nHello',
+  )
+  for (const kind of ['workflow', 'skill', 'rule']) {
+    const scope = kind === 'skill' ? 'global' : 'workspace'
+    const name = 'my-' + kind
+    const content = '---\ndescription: Check the project\n---\n\nRun the custom ' + kind
+    const create = { action: 'create', kind, name, content, scope }
+    const { items, path } = await run(create)
+    const item = items.find((i) => i.path === path)
+    assert.equal(item?.name, name, JSON.stringify(items))
+    assert.equal(item.scope, scope)
+    assert.equal(item.managed, true)
+    await assert.rejects(run(create), /EEXIST/)
+    if (kind !== 'rule') {
+      assert.equal(item.command, name)
+      const expanded = await expandCommand(folder, '/' + name + ' argument')
+      assert.match(expanded, /Run the custom/)
+      assert.match(expanded, /argument/)
+    }
+    const off = await run({ action: 'toggle', path, enabled: false, before: content })
+    assert.equal(off.items.find((i) => i.path === path)?.enabled, false)
+    assert.equal(await expandCommand(folder, '/' + name), '/' + name)
+    await assert.rejects(run({ action: 'delete', path, before: content }), /changed/)
+    const saved = await run({
+      action: 'save',
+      path,
+      before: off.content,
+      content: 'Updated instructions',
+    })
+    assert.equal(saved.items.find((i) => i.path === path)?.enabled, true)
+    await run({ action: 'delete', path, before: saved.content })
+    await assert.rejects(readFile(path), /ENOENT/)
+  }
+  const create = {
+    action: 'create',
+    kind: 'skill',
+    scope: 'workspace',
+    content: 'Hello',
+    name: '../oops',
+  }
+  await assert.rejects(run(create), /file name/)
+  await symlink(dir, join(folder, '.cline', 'skills'), 'dir')
+  await assert.rejects(run({ ...create, name: 'linked' }), /linked/)
+  const imported = join(folder, 'AGENTS.md')
+  await writeFile(imported, 'Do stuff.')
+  const { items } = await run({ action: 'list' })
+  assert.equal(items.find((i) => i.path === imported)?.managed, false)
+  await assert.rejects(run({ action: 'delete', path: imported, before: 'Do stuff.' }), /imported/)
+})
+
+test('stdio MCP inspection and tool visibility in Plan and Act', async () => {
+  const { inspectServer, createTurnServers } = await import('../src/runtime/servers.ts')
+  const script = `
+ require('node:readline').createInterface({input:process.stdin}).on('line',line=>{
+   const {id,method,params}=JSON.parse(line)
+   if(id==null)return
+   const result=method==='initialize'?{protocolVersion:params.protocolVersion,capabilities:{tools:{}},serverInfo:{name:'example',version:'1'}}:
+   {tools:['lookup','write'].map(name=>({name,inputSchema:{type:'object',properties:{}},annotations:{readOnlyHint:name==='lookup'}}))}
+   console.log(JSON.stringify({jsonrpc:'2.0',id,result}))
+ })`
+  const server = {
+    name: 'test',
+    transport: { type: 'stdio', command: process.execPath, args: ['-e', script] },
+    timeoutSeconds: 4,
+  }
+  assert.deepEqual(
+    (await inspectServer(server)).map((t) => t.readOnly),
+    [true, false],
+  )
+  for (const mode of ['plan', 'act']) {
+    const session = createTurnServers()
+    try {
+      const policies = {}
+      const tools = await session.tools(
+        { servers: [server], mode, approval: 'ask' },
+        policies,
+        assert.fail,
+      )
+      assert.equal(tools.length, mode === 'plan' ? 1 : 2)
+      assert.match(tools[0].name, /lookup/)
+      assert.equal(policies[tools[0].name].autoApprove, false)
+    } finally {
+      await session.dispose()
+    }
+  }
+})
+
+test('slow MCP initialization times out and leaves the turn available', { timeout: 8000 }, async () => {
+  const { createTurnServers } = await import('../src/runtime/servers.ts')
+  const session = createTurnServers()
+  const slow = {
+    name: 'slow-server',
+    timeoutSeconds: 1,
+    transport: { type: 'stdio', command: process.execPath, args: ['-e', 'setInterval(() => {}, 5000)'] },
+  }
+  const errors = []
+  try {
+    const tools = await session.tools({ servers: [slow], mode: 'act', approval: 'ask' }, {}, (text) =>
+      errors.push(text),
+    )
+    assert.deepEqual(tools, [])
+    assert.equal(errors.length, 1)
+    assert.match(errors[0], /slow-server/)
+  } finally {
+    await session.dispose()
+  }
+})
+
+test('SSE uses the configured headers on the event stream and message requests', async (t) => {
+  const { inspectServer } = await import('../src/runtime/servers.ts')
+  let stream
+  const headers = []
+  const endpoint = createServer(async (req, res) => {
+    headers.push(req.headers['x-fixture'])
+    if (req.method === 'GET') {
+      stream = res
+      res.writeHead(200, { 'content-type': 'text/event-stream' })
+      res.write('event: endpoint\ndata: /messages\n\n')
+      return
+    }
+    let body = ''
+    for await (const data of req) body += data
+    const { id, method, params } = JSON.parse(body)
+    res.writeHead(202)
+    res.end()
+    if (id == null) return
+    const result =
+      method === 'initialize'
+        ? {
+            protocolVersion: params.protocolVersion,
+            capabilities: { tools: {} },
+            serverInfo: { name: 'example', version: '1' },
+          }
+        : { tools: [] }
+    stream.write('event: message\ndata: ' + JSON.stringify({ jsonrpc: '2.0', id, result }) + '\n\n')
+  })
+  t.after(() => {
+    endpoint.close()
+    endpoint.closeAllConnections()
+  })
+  endpoint.listen(0, '127.0.0.1')
+  await once(endpoint, 'listening')
+  const url = 'http://127.0.0.1:' + endpoint.address().port + '/events'
+  const tools = await inspectServer({
+    name: 'fixture',
+    transport: { type: 'sse', url, headers: { 'x-fixture': 'ok' } },
+    timeoutSeconds: 4,
+  })
+  assert.deepEqual(tools, [])
+  assert.ok(headers.length >= 3 && headers.every((value) => value === 'ok'))
+})

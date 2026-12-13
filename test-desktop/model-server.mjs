@@ -12,6 +12,7 @@ export async function startModelServer(t) {
   let failure
   let next
   const server = createServer(async (req, res) => {
+    if (req.url === '/mcp') return mcp(req, res)
     if (req.method === 'GET') {
       models.push(req.headers)
       if (
@@ -112,4 +113,46 @@ export async function startModelServer(t) {
       next = { parts: chunks.map((content) => ({ content })), interval, finish: 'stop' }
     },
   }
+}
+
+async function mcp(req, res) {
+  if (req.method !== 'POST' || req.headers['x-fixture'] !== 'mcp-private') {
+    res.writeHead(req.method === 'POST' ? 401 : 405)
+    return res.end()
+  }
+  let body = ''
+  for await (const data of req) body += data
+  const { id, method, params } = JSON.parse(body)
+  if (id == null) {
+    res.writeHead(202)
+    return res.end()
+  }
+  let result
+  if (method === 'initialize')
+    result = {
+      protocolVersion: params.protocolVersion,
+      capabilities: { tools: {} },
+      serverInfo: { name: 'example', version: '1' },
+    }
+  if (method === 'tools/list')
+    result = {
+      tools: [
+        {
+          name: 'lookup',
+          description: 'Look up the current build.',
+          inputSchema: { type: 'object', properties: {} },
+        },
+      ],
+    }
+  if (method === 'tools/call' && params.name === 'lookup')
+    result = { content: [{ type: 'text', text: 'fixture-build-92' }] }
+  res.setHeader('content-type', 'application/json')
+  res.end(
+    JSON.stringify({
+      jsonrpc: '2.0',
+      id,
+      result,
+      error: result ? undefined : { code: -32601, message: 'Unknown method' },
+    }),
+  )
 }

@@ -1,6 +1,6 @@
 import { readFile, readdir, realpath, stat, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { createWriteQueue } from './write-queue.ts'
+import { createWriteQueue } from '../shared/write-queue.ts'
 import type { Commands, Entry } from '../shared/api'
 
 const maxFileSize = 3 * 1024 * 1024

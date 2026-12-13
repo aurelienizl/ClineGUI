@@ -2,7 +2,7 @@
 
 This document records future goals and acceptance criteria. See [the README](README.md) for available features and [the architecture guide](ARCHITECTURE.md) for current implementation details.
 
-The desktop suite covers questions, streaming command output, profile overrides, context usage, compaction, rate limits, connection loss, cancellation during backoff, manual continuation and retries after approved edits. Further reliability checks should exercise worker crashes during a tool call, credential rotation and shutdown during a long operation. Verify completed work and unsaved edits after restarting.
+The desktop suite covers questions, streaming command output, profile overrides, context usage, compaction, rate limits, connection loss, cancellation during backoff, manual continuation and retries after approved edits. It also exercises MCP discovery and tool calls, rule context and workflow expansion. Further reliability checks should exercise worker crashes during a tool call, credential rotation and shutdown during a long operation. Verify completed work and unsaved edits after restarting.
 
 ## Product boundary
 
@@ -18,7 +18,7 @@ Use Cline's OpenAI-compatible provider. Developers may point it at any compatibl
 - Chat occupies the main area when starting a task. Keep Plan/Act, context controls, model and Stop near the composer. Show file edits, questions and command approvals inline with their consequences.
 - Opening a file or reviewing a change creates a resizable editor beside chat. Use CodeMirror 6 with its merge view, loaded on demand. Support keyboard navigation, selection actions, find, save, undo and conflict detection.
 - The bottom drawer shows command output and interactive terminals. Start with streamed command output. Load xterm.js and a packaged PTY only for interactive shells. Keep shell state visible when the drawer closes.
-- A single settings screen groups connection, permissions, workspace customization, MCP and appearance. Support system themes, accessible focus and reduced motion.
+- Settings groups connection, permissions and appearance. Customize groups MCP servers, rules, skills and workflows. Support system themes, accessible focus and reduced motion.
 
 ## Feature coverage to prove
 

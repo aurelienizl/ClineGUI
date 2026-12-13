@@ -1,3 +1,5 @@
+import { createTurnServers, inspectServer, serverValues } from './servers'
+import { instructions, expandCommand } from './instructions'
 import { compare, preview, restore } from './checkpoints'
 import { ClineCore } from '@cline/sdk'
 import { randomUUID } from 'node:crypto'
@@ -89,7 +91,8 @@ async function run(input: RuntimeTurn) {
   if (operation === 'turn') throw Error('A task is already running.')
   operation = 'turn'
   cancelled = false
-  secrets = [input.key, ...Object.values(input.headers)]
+  const servers = createTurnServers()
+  secrets = [input.key, ...Object.values(input.headers), ...input.servers.flatMap(serverValues)]
   requests = observeRequests(
     (event) => {
       if (!cancelled) activity.emit(event)
@@ -100,6 +103,12 @@ async function run(input: RuntimeTurn) {
   const { mode, sessionId } = input
   try {
     const { config, toolPolicies } = turnConfig(input)
+    const prompt = await expandCommand(input.folder, input.prompt)
+    const extraTools = await servers.tools(input, toolPolicies, (text) => {
+      if (!cancelled)
+        activity.emit({ kind: 'append', message: { role: 'error', label: 'MCP server', text } })
+    })
+    if (cancelled) return
     const previous = sessionId ? await core.readMessages(sessionId) : undefined
     const initialCompactionState = sessionId
       ? await core.readSessionCompactionState(sessionId)
@@ -109,11 +118,12 @@ async function run(input: RuntimeTurn) {
       toolPolicies,
       initialMessages: previous,
       initialCompactionState,
+      localRuntime: { extraTools },
     })
     activeSession = started.sessionId
     activity.emit({ kind: 'session', id: activeSession })
     if (cancelled) return
-    const result = await core.send({ sessionId: activeSession, prompt: input.prompt, mode })
+    const result = await core.send({ sessionId: activeSession, prompt, mode })
     if (!cancelled && result?.finishReason === 'error')
       throw Error(result.text || 'Model request failed')
     if (!cancelled && result?.finishReason === 'max_iterations')
@@ -131,12 +141,17 @@ async function run(input: RuntimeTurn) {
     activity.finish()
     rejectAll()
     if (activeSession) await core.stop(activeSession).catch(() => {})
+    await servers.dispose().catch(() => {})
     activeSession = ''
     operation = 'idle'
   }
 }
 async function handle(work: Work): Promise<WorkResult<Work['name']>> {
   switch (work.name) {
+    case 'inspect':
+      return inspectServer(work.payload)
+    case 'instructions':
+      return instructions(work.payload.folder, work.payload.request)
     case 'history':
       return (await core.listHistory({ limit: 500 }))
         .filter((t) => t.cwd === work.payload && !t.isSubagent)

@@ -3,6 +3,7 @@ import type { Preferences, Profile, Turn } from './api'
 export function defaultPreferences(): Preferences {
   return {
     profiles: [],
+    servers: [],
     selected: '',
     folder: '',
     theme: 'dark',

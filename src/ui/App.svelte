@@ -16,6 +16,7 @@
     PanelLeft,
     Plus,
     Settings2,
+    Blocks,
     ShieldCheck,
   } from '@lucide/svelte'
   import { api, nameOf, reason, setErrorReporter } from './utils'
@@ -43,6 +44,7 @@
   let turnStarted = false
   let composer: ReturnType<typeof Composer>
   let historyPanel = $state<ReturnType<typeof TaskHistory>>()
+  let customization = $state<Promise<typeof import('./Customize.svelte')>>()
   let settings = $state(false),
     busy = $state(false),
     rail = $state(true),
@@ -311,7 +313,7 @@
     }
   }
   function shortcut(e: KeyboardEvent) {
-    if (settings || checkpoints) return
+    if (settings || checkpoints || customization) return
     if (e.ctrlKey || e.metaKey) {
       if (e.key === 'n') {
         e.preventDefault()
@@ -389,6 +391,13 @@
         />
       {/if}
       <div class="grow"></div>
+      <button
+        class="nav"
+        disabled={busy || loading}
+        onclick={() => (customization = import('./Customize.svelte'))}
+      >
+        <Blocks />Customize
+      </button>
       <button class="nav bottom" onclick={() => (settings = true)} disabled={busy}>
         <Settings2 />Settings<kbd>Ctrl ,</kbd>
       </button>
@@ -503,6 +512,20 @@
             if (files) await browser?.navigate()
             await refreshHistory()
           }
+        }}
+      />
+    {/await}
+  {/if}
+  {#if customization}
+    {#await customization then component}
+      <component.default
+        {prefs}
+        saved={(p) => (prefs = p)}
+        close={() => (customization = undefined)}
+        insert={(command) => {
+          customization = undefined
+          text = command + ' ' + text
+          tick().then(() => composer.focusEnd())
         }}
       />
     {/await}

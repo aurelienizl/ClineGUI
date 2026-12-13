@@ -35,6 +35,12 @@ The main window loads local assets with context isolation and sandboxing enabled
 5. The worker assigns a unique ID to each approval. The renderer answers one at a time. Stop rejects pending approvals and aborts the active session. The worker flushes events, clears pending approvals and stops the session at turn end.
 6. On window close, main closes the PTY and requests worker shutdown. The worker calls `dispose()`. Main allows up to two seconds before terminating it. An unexpected exit rejects outstanding calls. The next request can start a fresh worker.
 
+## Customization
+
+- The renderer loads `Customize.svelte` on demand. `shared/customization.ts` defines the server and instruction messages. Main resolves MCP secrets in `desktop/servers.ts`. Settings updates run on a single write queue and replace only the credential slots owned by that edit. Server values are bound to their destination and kept out of the preferences returned to the renderer.
+- The worker uses the SDK's in-memory MCP manager for a connection test or a single turn. `runtime/servers.ts` discovers tools concurrently across servers and exposes them through `localRuntime.extraTools`. Plan filters on the server's read-only hint. The normal read preset only auto-approves built-in file reads and searches. Failed connections add an inline error. The worker disposes the manager at turn end.
+- `runtime/instructions.ts` starts the SDK instruction service for discovery and slash-command expansion, then stops its watchers. Cline handles rule and skill context during the turn. The app manages Markdown under the workspace's `.cline` and the app's `CLINE_DIR`. Mutations use a separate queue, check the last-read content for conflicting edits and reject linked paths. Imported files are available for inspection.
+
 ## Interactive turns and context
 
 - The SDK's `askQuestion` executor and approval callback use separate request IDs and share a renderer queue. Answers go to the waiting executor. Stop and shutdown release both kinds of pending request. The main prompt remains a draft.

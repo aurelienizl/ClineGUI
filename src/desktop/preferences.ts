@@ -1,14 +1,17 @@
+import { resolveServer, slot } from './servers'
+import type { Server } from '../shared/customization'
 import { validateAdvanced } from '../shared/advanced'
-import { createWriteQueue } from './write-queue'
+import { createWriteQueue } from '../shared/write-queue'
 import { app, safeStorage } from 'electron'
 import { join } from 'node:path'
 import { readFile, rename, writeFile } from 'node:fs/promises'
 import { resolveCredentials, discoverModels, headerId } from './connections'
 import { redact } from '../shared/errors'
 import { defaultPreferences } from '../shared/profiles'
-import type { Connection, SettingsInput } from '../shared/api'
+import type { Commands, Connection, Preferences, SettingsInput } from '../shared/api'
 
 const enqueue = createWriteQueue()
+let encrypted: Record<string, string> = {}
 const secrets = new Map<string, string>()
 const secure = () =>
   safeStorage.isEncryptionAvailable() &&
@@ -32,19 +35,27 @@ export async function loadSettings() {
   prefs.secure = available
   try {
     const { values, keys = {} } = JSON.parse(await readFile(file(), 'utf8'))
+    encrypted = keys
     Object.assign(prefs, values, { secure: available })
+    function unlock(slot: string) {
+      if (prefs.secure && keys[slot]) {
+        try {
+          secrets.set(slot, safeStorage.decryptString(Buffer.from(keys[slot], 'base64')))
+        } catch {
+          // A rotated keyring requires re-entry.
+        }
+      }
+      return secrets.has(slot)
+    }
+    for (const server of prefs.servers) {
+      for (const row of server.values) row.saved = unlock(slot(server.id, row.name))
+      if (server.values.some((row) => !row.saved)) server.enabled = false
+    }
     for (const profile of prefs.profiles) {
       profile.headers ??= []
       profile.advanced ??= { textOnly: false }
-      for (const slot of [profile.id, ...profile.headers.map((row) => headerId(profile.id, row.name))]) {
-        if (prefs.secure && keys[slot]) {
-          try {
-            secrets.set(slot, safeStorage.decryptString(Buffer.from(keys[slot], 'base64')))
-          } catch {
-            /* A rotated keyring requires re-entry. */
-          }
-        }
-      }
+      unlock(profile.id)
+      for (const row of profile.headers) unlock(headerId(profile.id, row.name))
       profile.keySet = secrets.has(profile.id)
       for (const row of profile.headers) row.saved = secrets.has(headerId(profile.id, row.name))
     }
@@ -54,42 +65,68 @@ export async function loadSettings() {
 }
 export function saveFolder(folder: string) {
   return enqueue(async () => {
-    // Changing folders should not revalidate or drop unavailable keyring entries.
-    const existing = await readFile(file(), 'utf8')
-      .then((json) => JSON.parse(json))
-      .catch((e) => {
-        if (e.code !== 'ENOENT') throw e
-        return { values: { ...prefs }, keys: {} }
-      })
-    existing.values.folder = folder
-    await persist(existing)
-    prefs.folder = folder
+    await persist({ folder })
   })
 }
-async function persist(data: unknown) {
+
+// Each editor replaces only its own slots, preserving unavailable credentials
+// for other profiles and servers. Publish changes after the atomic rename.
+async function persist(
+  patch: Partial<Preferences>,
+  removed: string[] = [],
+  next = new Map<string, string>(),
+) {
+  const keys = { ...encrypted }
+  for (const key of removed) delete keys[key]
+  if (prefs.secure)
+    for (const [key, value] of next) keys[key] = safeStorage.encryptString(value).toString('base64')
+  const values = { ...prefs, ...patch }
   const destination = file()
   const temporary = destination + '.' + process.pid + '.tmp'
-  await writeFile(temporary, JSON.stringify(data), { mode: 0o600 })
+  await writeFile(temporary, JSON.stringify({ values, keys }), { mode: 0o600 })
   await rename(temporary, destination)
+  encrypted = keys
+  for (const key of removed) secrets.delete(key)
+  next.forEach((value, key) => secrets.set(key, value))
+  return Object.assign(prefs, values)
 }
 export function saveSettings(input: SettingsInput) {
   return enqueue(() => applySettings(input))
 }
 
+export function registration(server: Server) {
+  return resolveServer(
+    server,
+    prefs.servers.find((s) => s.id === server.id),
+    secrets,
+  ).registration
+}
+
+export function changeServer(change: Commands['servers'][0]) {
+  return enqueue(async () => {
+    const id = 'remove' in change ? change.remove : change.id
+    const previous = prefs.servers.find((s) => s.id === id)
+    const removed = previous?.values.map((row) => slot(id, row.name)) ?? []
+    const next = new Map<string, string>()
+    const servers = prefs.servers.filter((s) => s.id !== id)
+    if (!('remove' in change)) {
+      const { server } = resolveServer(change, previous, secrets, (key, value) => next.set(key, value))
+      if (servers.some((s) => s.name.toLowerCase() === server.name.toLowerCase()))
+        throw Error('An MCP server with that name already exists.')
+      servers.splice(previous ? prefs.servers.indexOf(previous) : servers.length, 0, server)
+    }
+    return persist({ servers }, removed, next)
+  })
+}
+
 async function applySettings(input: SettingsInput) {
-  const folder = prefs.folder
   if (
     !['ask', 'all', 'read'].includes(input.approval) ||
     !['system', 'dark', 'light'].includes(input.theme)
   )
     throw Error('Invalid settings')
   const next = new Map<string, string>()
-  const keys: Record<string, string> = {}
-  function remember(slot: string, value: string) {
-    if (!value) return
-    next.set(slot, value)
-    if (prefs.secure) keys[slot] = safeStorage.encryptString(value).toString('base64')
-  }
+  const removed = prefs.profiles.flatMap((p) => [p.id, ...p.headers.map((h) => headerId(p.id, h.name))])
   const ids = new Set(input.profiles.map((profile) => profile.id))
   if (
     ids.size !== input.profiles.length ||
@@ -104,8 +141,8 @@ async function applySettings(input: SettingsInput) {
       profile,
       Object.hasOwn(input.keys, id) ? input.keys[id] : undefined,
     )
-    remember(id, key)
-    for (const [name, value] of Object.entries(headers)) remember(headerId(id, name), value)
+    if (key) next.set(id, key)
+    for (const [name, value] of Object.entries(headers)) next.set(headerId(id, name), value)
     return {
       id,
       name: name.trim(),
@@ -117,16 +154,15 @@ async function applySettings(input: SettingsInput) {
       headers: Object.keys(headers).map((name) => ({ name, saved: true })),
     }
   })
-  const values = {
-    checkpoints: !!input.checkpoints,
-    profiles,
-    selected: input.selected,
-    theme: input.theme,
-    approval: input.approval,
-    folder,
-  }
-  await persist({ values, keys })
-  secrets.clear()
-  next.forEach((value, id) => secrets.set(id, value))
-  return Object.assign(prefs, values)
+  return persist(
+    {
+      checkpoints: !!input.checkpoints,
+      profiles,
+      selected: input.selected,
+      theme: input.theme,
+      approval: input.approval,
+    },
+    removed,
+    next,
+  )
 }

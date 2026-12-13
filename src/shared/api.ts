@@ -1,3 +1,4 @@
+import type { Server, McpTool, InstructionAction, Library } from './customization'
 import type { Advanced } from './advanced'
 export type Header = { name: string; saved: boolean; value?: string }
 export type Connection = { id: string; url: string; headers: Header[] }
@@ -9,6 +10,7 @@ export type Profile = Connection & {
   keySet: boolean
 }
 export type Preferences = {
+  servers: Server[]
   profiles: Profile[]
   selected: string
   folder: string
@@ -61,7 +63,9 @@ export type EventData =
   | { kind: 'compaction'; phase: string; text: string }
   | Interaction
 export type Entry = { path: string; directory: boolean }
-export type SettingsInput = Omit<Preferences, 'folder' | 'secure'> & { keys: Record<string, string> }
+export type SettingsInput = Omit<Preferences, 'folder' | 'secure' | 'servers'> & {
+  keys: Record<string, string>
+}
 export type Commands = {
   terminal: [
     (
@@ -74,6 +78,9 @@ export type Commands = {
   models: [Connection & { key?: string }, string[] | { error: string; delay?: number }]
   preferences: [void, Preferences]
   save: [SettingsInput, Preferences]
+  servers: [Server | { remove: string }, Preferences]
+  inspect: [Server, McpTool[]]
+  instructions: [InstructionAction, Library]
   choose: [void, string]
   list: [string, Entry[]]
   read: [string, string]
