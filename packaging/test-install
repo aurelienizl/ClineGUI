@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+mkdir -p .build-cache
+version=$(sed -n 's/^  "version": "\([^"]*\)",*$/\1/p' package.json)
+docker build -q --build-arg VERSION="$version" -t clinegui-installed -f packaging/install.Dockerfile release
+# Only the Playwright test driver uses this copy of Node. It is outside PATH.
+docker run --rm clinegui-test cat /usr/local/bin/node >.build-cache/test-node
+chmod +x .build-cache/test-node
+docker run --init --rm --network none \
+ -e GUI_BINARY=/opt/ClineGUI/cline-gui \
+ -v "$PWD/.build-cache/test-node:/test-node:ro" \
+ -v "$PWD/test-desktop:/workspace/test-desktop:ro" \
+ -v "$PWD/node_modules/playwright-core:/workspace/node_modules/playwright-core:ro" \
+ -v "$PWD/release/linux-unpacked/resources/app.asar:/staged.asar:ro" \
+ clinegui-installed sh -ec 'cmp /staged.asar /opt/ClineGUI/resources/app.asar && xvfb-run -a /test-node --test test-desktop/app.mjs'

@@ -1,0 +1,26 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+docker build -q -t clinegui-test - < packaging/Dockerfile
+mkdir -p .build-cache
+# electron-builder downloads CommonJS programs into this directory.
+echo '{"type":"commonjs"}' > .build-cache/package.json
+network=bridge
+if [ "${1:-}" = desktop-test ]; then
+  shift
+  network=none
+  if [ -n "${GUI_BINARY:-}" ]; then
+    set -- xvfb-run -a node --test test-desktop/app.mjs
+  else
+    set -- xvfb-run -a npm run e2e
+  fi
+elif [ "${1:-}" = verify ]; then
+  network=none
+  set -- xvfb-run -a npm run verify
+fi
+exec docker run --init --rm -i --network "$network" --user "$(id -u):$(id -g)" \
+  -v "$PWD:/workspace" -e GUI_BINARY -e CAPTURE \
+  -e ELECTRON_BUILDER_COMPRESSION_LEVEL=3 \
+  -e ELECTRON_BUILDER_CACHE=/workspace/.build-cache/builder \
+  -e ELECTRON_CACHE=/workspace/.build-cache/electron \
+  clinegui-test "$@"

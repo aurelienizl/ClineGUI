@@ -1,0 +1,116 @@
+{
+  "name": "cline-gui",
+  "version": "0.1.5",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "build": "vite build && node packaging/desktop.mjs",
+    "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+    "start": "npm run build && electron .",
+    "deb": "npm run build && electron-builder --linux deb --x64",
+    "win": "npm run build && electron-builder --win portable --x64",
+    "e2e": "npm run build && node --test test-desktop/app.mjs",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "verify": "npm run format:check && npm run check && npm test && npm run e2e"
+  },
+  "dependencies": {
+    "@cline/sdk": "0.2.2",
+    "node-pty": "1.1.0"
+  },
+  "devDependencies": {
+    "@codemirror/lang-javascript": "6.2.5",
+    "@codemirror/lang-markdown": "6.5.3",
+    "@codemirror/lang-python": "6.2.1",
+    "@codemirror/merge": "6.13.0",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/theme-one-dark": "6.1.3",
+    "@codemirror/view": "6.44.3",
+    "@fontsource-variable/inter": "5.3.2",
+    "@lucide/svelte": "1.91.0",
+    "@sveltejs/vite-plugin-svelte": "7.3.3",
+    "@types/node": "24.19.5",
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/xterm": "6.0.0",
+    "codemirror": "6.0.2",
+    "dompurify": "3.5.1",
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0",
+    "esbuild": "0.28.2",
+    "marked": "18.4.1",
+    "playwright-core": "1.66.0",
+    "prettier": "3.10.2",
+    "prettier-plugin-svelte": "4.2.0",
+    "svelte": "5.61.0",
+    "svelte-check": "4.8.0",
+    "typescript": "6.0.3",
+    "vite": "8.4.2",
+    "@electron/asar": "3.4.1"
+  },
+  "description": "Desktop workbench for OpenAI-compatible models with Cline",
+  "homepage": "https://docs.cline.bot/sdk/overview",
+  "author": "ClineGUI contributors",
+  "main": "dist/main.mjs",
+  "productName": "ClineGUI",
+  "build": {
+    "appId": "dev.clinegui.desktop",
+    "icon": "packaging/icon.png",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "!node_modules/node-pty/{src,third_party,deps,typings,scripts}/**/*",
+      "!node_modules/node-pty/prebuilds/{darwin-*,win32-arm64}/**/*",
+      "!**/*.pdb",
+      "!**/.env*",
+      "!.build-cache/**/*"
+    ],
+    "linux": {
+      "category": "Development",
+      "executableName": "cline-gui",
+      "target": "deb",
+      "files": [
+        "dist/**/*",
+        "!node_modules/node-pty/prebuilds/**/*"
+      ]
+    },
+    "deb": {
+      "maintainer": "ClineGUI contributors",
+      "compression": "gz",
+      "artifactName": "cline-gui_${version}_amd64.deb",
+      "depends": [
+        "libgtk-3-0",
+        "libnotify4",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "xdg-utils",
+        "libatspi2.0-0",
+        "libgbm1",
+        "libasound2t64 | libasound2 (>= 1.0.16)",
+        "git",
+        "ripgrep"
+      ]
+    },
+    "win": {
+      "target": "portable",
+      "artifactName": "ClineGUI-${version}-win-x64.exe",
+      "requestedExecutionLevel": "asInvoker",
+      "files": [
+        "dist/**/*",
+        "!node_modules/node-pty/build/**/*"
+      ]
+    },
+    "portable": {
+      "requestExecutionLevel": "user"
+    },
+    "npmRebuild": false,
+    "asarUnpack": [
+      "node_modules/node-pty/**/*"
+    ],
+    "compression": "normal",
+    "afterPack": "packaging/check.cjs"
+  }
+}

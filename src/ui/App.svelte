@@ -1,0 +1,519 @@
+<script lang="ts">
+  import { onMount, tick } from 'svelte'
+  import { MediaQuery } from 'svelte/reactivity'
+  import ContextUsage from './ContextUsage.svelte'
+  import { recordUsage } from '../shared/usage'
+  import Composer from './Composer.svelte'
+  import FileBrowser from './FileBrowser.svelte'
+  import {
+    Terminal as Shell,
+    ArrowUpRight,
+    ChevronDown,
+    ChevronRight,
+    Files,
+    FolderOpen,
+    History,
+    PanelLeft,
+    Plus,
+    Settings2,
+    ShieldCheck,
+  } from '@lucide/svelte'
+  import { api, nameOf, reason, setErrorReporter } from './utils'
+  import type { Task, Message, ChatError, Interaction, Usage, EventData, Turn } from '../shared/api'
+  import Settings from './Settings.svelte'
+  import Mark from './Mark.svelte'
+  import TaskHistory from './TaskHistory.svelte'
+  import Thread from './Thread.svelte'
+  import { requestFailure } from '../shared/errors'
+  import { defaultPreferences } from '../shared/profiles'
+
+  let prefs = $state(defaultPreferences())
+  let profile = $derived(prefs.profiles.find((p) => p.id === prefs.selected))
+  let session = $state<string>(),
+    tasks = $state<Task[]>([]),
+    messages = $state<Message[]>([])
+  let reviews = $state<Interaction[]>([])
+  let mode = $state<Turn['mode']>('act'),
+    usage = $state<Usage>({ totals: {} }),
+    text = $state(''),
+    query = $state('')
+  let streamIndex = $state(-1)
+  let retry = $state<ChatError>()
+  let stopping = false
+  let turnStarted = false
+  let composer: ReturnType<typeof Composer>
+  let historyPanel = $state<ReturnType<typeof TaskHistory>>()
+  let settings = $state(false),
+    busy = $state(false),
+    rail = $state(true),
+    files = $state(false),
+    dirty = $state(false),
+    loading = $state(false)
+  let browser = $state<ReturnType<typeof FileBrowser>>()
+  let path = $state('')
+  const darkMode = new MediaQuery('(prefers-color-scheme: dark)')
+  let checkpoints = $state<Promise<typeof import('./Checkpoints.svelte')>>()
+  let selectedTask = $derived(tasks.find((t) => t.id === session))
+  let title = $derived(
+    selectedTask?.title || messages.find((row) => row.role === 'user')?.text || 'New task',
+  )
+  let editor = $state<Promise<typeof import('./Editor.svelte')>>()
+  let terminal = $state<Promise<typeof import('./Terminal.svelte')>>()
+  let terminalVisible = $state(false)
+  async function toggleTerminal() {
+    if (!prefs.folder && !(await chooseWorkspace())) return
+    terminal ??= import('./Terminal.svelte')
+    terminalVisible = !terminalVisible
+  }
+  function fail(error: unknown, label = 'Error') {
+    const text = reason(error)
+    const previous = messages.at(-1)
+    if (previous?.role !== 'error' || previous.text !== text || previous.label !== label)
+      messages.push({ role: 'error', label, text })
+    return text
+  }
+  setErrorReporter(fail)
+
+  function endRetry() {
+    if (!retry) return
+    retry.state = stopping ? 'stopped' : 'recovered'
+    retry.label = stopping ? 'Retry cancelled' : 'Reconnected'
+    retry = undefined
+  }
+
+  function turnFailed(error: unknown) {
+    const failure = requestFailure(reason(error), turnStarted)
+    if (retry) Object.assign(retry, failure, { label: 'Retry failed' })
+    else messages.push(failure)
+    retry = undefined
+  }
+
+  let historyRequest = 0
+  async function refreshHistory() {
+    const request = ++historyRequest
+    try {
+      const result = await api('history', undefined)
+      if (request === historyRequest) tasks = result
+    } catch (e) {
+      if (request === historyRequest) fail(e)
+    }
+  }
+  const activeTools = new Map<string, number>()
+  let compactionRow = -1
+  function receive(e: EventData) {
+    if (e.kind === 'session') {
+      session = e.id
+      turnStarted = true
+    }
+    if (e.kind === 'retry' && !stopping) {
+      if (!retry) {
+        retry = { role: 'error', label: '', state: 'retrying', text: e.text }
+        messages.push(retry)
+      }
+      retry.label = 'Retrying · ' + e.attempt + ' of ' + e.maxRetries
+      retry.text = e.text
+    }
+    if (e.kind === 'append') {
+      if (e.message.role !== 'error') endRetry()
+      if (e.completed) {
+        const row = messages[activeTools.get(e.completed) ?? -1]
+        if (row?.role === 'tool') {
+          row.progress = undefined
+          row.durationMs = e.durationMs
+        }
+        activeTools.delete(e.completed)
+      }
+      streamIndex = messages.push(e.message) - 1
+      if (e.message.role === 'tool' && e.message.toolId) activeTools.set(e.message.toolId, streamIndex)
+    }
+    if (e.kind === 'progress') {
+      const row = messages[activeTools.get(e.id) ?? -1]
+      if (row?.role === 'tool') row.progress = ((row.progress ?? '') + e.text).slice(-32768)
+    }
+    if (e.kind === 'compaction') {
+      const { phase, text } = e
+      if (phase === 'completed') usage.compactedAt = new Date().toISOString()
+      const label =
+        phase === 'completed'
+          ? 'Context compacted'
+          : phase === 'started'
+            ? 'Compacting context'
+            : 'Context'
+      const row: Message = { role: 'notice', label, text }
+      if (compactionRow >= 0) messages[compactionRow] = row
+      else compactionRow = messages.push(row) - 1
+      if (phase !== 'started') compactionRow = -1
+    }
+    if (e.kind === 'delta') {
+      // An editor or terminal error may have been appended during this answer.
+      const last = messages[streamIndex]
+      if (last?.role === 'assistant' || last?.role === 'reasoning') last.text += e.text
+    }
+    if (e.kind === 'ask' || e.kind === 'question') reviews.push(e)
+    if (e.kind === 'usage') recordUsage(usage, e.metrics)
+  }
+  onMount(() => {
+    api('preferences', undefined)
+      .then((p) => {
+        prefs = p
+        return refreshHistory()
+      })
+      .catch(fail)
+    return window.desktop.listen(receive)
+  })
+  function newTask() {
+    if (!busy && !loading) resetTask()
+  }
+  function resetTask() {
+    session = undefined
+    messages = []
+    text = ''
+    usage = { totals: {} }
+    query = ''
+    composer.focus()
+  }
+  function closeFile() {
+    if (dirty && !confirm('Discard unsaved changes?')) return false
+    path = ''
+    dirty = false
+    return true
+  }
+  async function chooseWorkspace() {
+    if (busy || loading || (dirty && !confirm('Discard unsaved changes if you switch folders?')))
+      return false
+    loading = true
+    try {
+      const next = await api('choose', undefined)
+      if (!next) return false
+      path = ''
+      dirty = false
+      const draft = text
+      terminal = undefined
+      terminalVisible = false
+      prefs.folder = next
+      tasks = []
+      resetTask()
+      text = draft
+      void refreshHistory()
+      return true
+    } catch (e) {
+      fail(e)
+      return false
+    } finally {
+      loading = false
+    }
+  }
+  async function browse() {
+    if (!prefs.folder && !(await chooseWorkspace())) return
+    if (files) void browser?.navigate()
+    files = true
+    rail = true
+  }
+  function openFile(file: string) {
+    if (loading || path === file || !closeFile()) return
+    editor ??= import('./Editor.svelte')
+    path = file
+  }
+  async function resume(task: Task) {
+    if (busy || loading) return
+    loading = true
+    try {
+      const result = await api('messages', task.id)
+      resetTask()
+      messages = result.rows
+      usage = result.usage
+      session = task.id
+    } catch (e) {
+      fail(e)
+    } finally {
+      loading = false
+    }
+  }
+  async function remove(task: Task) {
+    if (busy || loading || !confirm('Delete this conversation?')) return
+    loading = true
+    try {
+      await api('remove', task.id)
+      if (task.id === session) resetTask()
+      await refreshHistory()
+    } catch (e) {
+      fail(e)
+    } finally {
+      loading = false
+    }
+  }
+  function attach(value: string) {
+    if (!value) return
+    text += (text ? '\n' : '') + value + '\n'
+    tick().then(() => composer.focusEnd())
+  }
+  function stop() {
+    stopping = true
+    api('abort', undefined).catch((error) => {
+      stopping = false
+      fail(error)
+    })
+  }
+  async function send() {
+    if (busy || loading) return
+    if (!profile) {
+      settings = true
+      return
+    }
+    if (!text.trim()) {
+      composer.focus()
+      return
+    }
+    if (!prefs.folder && !(await chooseWorkspace())) return
+    const input = text.trim()
+    text = ''
+    messages.push({ role: 'user', text: input })
+    stopping = false
+    turnStarted = false
+    busy = true
+    try {
+      await api('turn', { prompt: input, mode, sessionId: session })
+      await browser?.refresh()
+    } catch (e) {
+      turnFailed(e)
+      if (!turnStarted && !text) text = input
+    } finally {
+      endRetry()
+      for (const index of activeTools.values()) {
+        const row = messages[index]
+        if (row?.role === 'tool' && row.progress) {
+          messages.push({ role: 'result', label: 'Interrupted output', text: row.progress })
+          row.progress = undefined
+        }
+      }
+      activeTools.clear()
+      if (compactionRow >= 0) {
+        messages[compactionRow] = { role: 'notice', label: 'Context', text: 'Compaction interrupted' }
+        compactionRow = -1
+      }
+      streamIndex = -1
+      busy = false
+      reviews = []
+      await refreshHistory()
+      // Don't move focus away from a selection, editor, or terminal when a turn ends.
+      if (document.activeElement === document.body && document.getSelection()?.isCollapsed)
+        composer.focus()
+    }
+  }
+  async function respond(value: boolean | string) {
+    const item = reviews.shift()
+    if (!item) return
+    try {
+      if (item.kind === 'question') await api('answer', { id: item.id, answer: String(value) })
+      else await api('approve', { id: item.id, approved: value === true })
+    } catch (e) {
+      fail(e)
+    }
+  }
+  function shortcut(e: KeyboardEvent) {
+    if (settings || checkpoints) return
+    if (e.ctrlKey || e.metaKey) {
+      if (e.key === 'n') {
+        e.preventDefault()
+        newTask()
+      }
+      if (e.key === 'k') {
+        e.preventDefault()
+        rail = true
+        files = false
+        tick().then(() => historyPanel?.focusSearch())
+      }
+      if (e.key === ',' && !busy) {
+        e.preventDefault()
+        settings = true
+      }
+    }
+    if (e.key === 'Escape' && busy && !document.querySelector(':popover-open')) stop()
+  }
+</script>
+
+<svelte:window
+  onkeydown={shortcut}
+  onbeforeunload={(e) => {
+    if (dirty) {
+      e.preventDefault()
+      e.returnValue = false
+    }
+  }}
+/>
+<div
+  class="app"
+  class:split={path}
+  data-theme={prefs.theme === 'system' ? (darkMode.current ? 'dark' : 'light') : prefs.theme}
+>
+  {#if rail}
+    <aside>
+      <div class="brand"><Mark size={30} />ClineGUI</div>
+      <button class="new" disabled={busy || loading} onclick={newTask}>
+        <Plus /> New task <kbd>Ctrl N</kbd>
+      </button>
+      <button
+        class="nav"
+        disabled={busy || loading}
+        onclick={chooseWorkspace}
+        title={prefs.folder || 'Open folder'}
+      >
+        <FolderOpen /><span class="truncate">
+          {prefs.folder ? nameOf(prefs.folder) : 'Open folder'}
+        </span><ChevronDown />
+      </button>
+      <div class="tabs">
+        <button class:active={!files} onclick={() => (files = false)}><History />History</button><button
+          class:active={files}
+          onclick={() => browse()}
+        >
+          <Files />Files
+        </button>
+      </div>
+      {#if files}
+        {#key prefs.folder}<FileBrowser
+            bind:this={browser}
+            workspace={prefs.folder}
+            {path}
+            open={openFile}
+          />{/key}
+      {:else}
+        <TaskHistory
+          bind:this={historyPanel}
+          bind:query
+          {tasks}
+          {session}
+          disabled={busy || loading}
+          {resume}
+          {remove}
+        />
+      {/if}
+      <div class="grow"></div>
+      <button class="nav bottom" onclick={() => (settings = true)} disabled={busy}>
+        <Settings2 />Settings<kbd>Ctrl ,</kbd>
+      </button>
+    </aside>
+  {/if}
+  <main class:withTerminal={terminalVisible}>
+    <header>
+      <button class="icon" title="Toggle sidebar" onclick={() => (rail = !rail)}><PanelLeft /></button>
+      <span class="divider"></span>
+      <button class="crumb" disabled={busy || loading} onclick={chooseWorkspace}>
+        <FolderOpen /><span class="truncate">{prefs.folder ? nameOf(prefs.folder) : 'Workspace'}</span>
+      </button>
+      <ChevronRight /><span class="truncate" {title}>{title}</span>
+      <div class="grow"></div>
+      {#if selectedTask?.checkpoints.length}
+        <button
+          title="Checkpoints"
+          disabled={busy || dirty || loading}
+          onclick={() => (checkpoints = import('./Checkpoints.svelte'))}
+        >
+          <History />Checkpoints
+        </button>
+      {/if}
+      <button
+        class="icon"
+        class:active={terminalVisible}
+        title="Toggle terminal"
+        onclick={toggleTerminal}
+      >
+        <Shell />
+      </button>
+      <button class="icon" title="Open files" onclick={() => browse()}><Files /></button>
+      <button class="icon" title="New task" disabled={busy} onclick={newTask}><Plus /></button>
+    </header>
+    <div class="body">
+      <div class="chat" class:empty={!messages.length}>
+        {#if messages.length}
+          {#key messages[0]}<Thread
+              retrying={!!retry}
+              {messages}
+              {streamIndex}
+              {busy}
+              review={reviews[0]}
+              {respond}
+            />{/key}
+        {:else}
+          <div class="intro">
+            <div class="halo"><span>✦</span><Mark size={64} /><span>✧</span></div>
+            <h1>What are we working on?</h1>
+          </div>
+        {/if}
+        <div class="column composer">
+          <Composer
+            bind:this={composer}
+            bind:text
+            bind:mode
+            {profile}
+            {busy}
+            {loading}
+            {path}
+            empty={!messages.length}
+            {send}
+            {stop}
+            openSettings={() => (settings = true)}
+            addContext={() => (path ? attach('@' + path) : browse())}
+          />
+        </div>
+      </div>
+      {#if path && editor}
+        {#await editor then component}
+          {#key path}<component.default {path} {attach} bind:dirty close={closeFile} />{/key}
+        {/await}
+      {/if}
+    </div>
+    {#if terminal}
+      <div hidden={!terminalVisible}>
+        {#await terminal then component}
+          <component.default
+            {attach}
+            close={() => {
+              terminalVisible = false
+              terminal = undefined
+            }}
+          />
+        {/await}
+      </div>
+    {/if}
+    <div class="status">
+      <button disabled={busy} onclick={() => (settings = true)}>
+        <i class:ready={profile}></i>{profile?.name || 'No model configured'}{#if !profile}<ArrowUpRight
+          />{/if}
+      </button>
+      <div class="grow"></div>
+      <ContextUsage {usage} options={profile?.advanced} /><span class="divider"></span>
+      <button disabled={busy} onclick={() => (settings = true)}>
+        <ShieldCheck />{prefs.approval === 'ask'
+          ? 'Ask every time'
+          : prefs.approval === 'read'
+            ? 'Auto-approve reads'
+            : 'YOLO'}
+      </button>
+    </div>
+  </main>
+  {#if checkpoints && selectedTask}
+    {#await checkpoints then component}
+      <component.default
+        task={selectedTask}
+        close={async (restored: boolean) => {
+          checkpoints = undefined
+          if (restored) {
+            closeFile()
+            if (files) await browser?.navigate()
+            await refreshHistory()
+          }
+        }}
+      />
+    {/await}
+  {/if}
+  {#if settings}<Settings
+      {prefs}
+      close={() => (settings = false)}
+      saved={(p) => {
+        prefs = p
+        settings = false
+        composer.focus()
+      }}
+    />{/if}
+</div>

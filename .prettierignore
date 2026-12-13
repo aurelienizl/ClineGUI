@@ -1,0 +1,7 @@
+.agents/
+.build-cache/
+dist/
+node_modules/
+release/
+package-lock.json
+.env*

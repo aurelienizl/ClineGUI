@@ -1,0 +1,76 @@
+import { validateHeaderName, validateHeaderValue } from 'node:http'
+import { isTransient, retryAfter } from '../shared/retry.ts'
+import type { Connection } from '../shared/api'
+
+export const headerId = (id: string, name: string) => id + ':' + name.toLowerCase()
+
+// Only the main process reads saved credentials. A draft with a saved flag
+// and no replacement keeps the old value only at the original endpoint.
+export function resolveCredentials(
+  profile: Connection,
+  savedUrl: string | undefined,
+  secrets: ReadonlyMap<string, string>,
+  keyDraft?: string,
+) {
+  const { id, url } = profile
+  const endpoint = new URL(url)
+  if (!/^https?:$/.test(endpoint.protocol) || endpoint.username || endpoint.password || endpoint.hash)
+    throw Error('Use an HTTP(S) base URL without credentials or a fragment.')
+  function saved(slot: string) {
+    const value = secrets.get(slot)
+    if (value && savedUrl !== url) throw Error('Re-enter or clear saved credentials for the new URL.')
+    return value
+  }
+  const headers = new Map<string, string>()
+  for (const row of profile.headers) {
+    const name = row.name.trim().toLowerCase()
+    if (!name && !row.value && !row.saved) continue
+    if (headers.has(name)) throw Error('Each header name must be unique.')
+    const value = row.value ?? (row.saved ? saved(headerId(id, name)) : undefined)
+    if (!name || !value) throw Error('Enter both a name and a value for each custom header.')
+    try {
+      validateHeaderName(name)
+      validateHeaderValue(name, value)
+    } catch {
+      throw Error('Invalid HTTP header name or value.')
+    }
+    headers.set(name, value)
+  }
+  return { key: keyDraft ?? saved(id) ?? '', headers: Object.fromEntries(headers) }
+}
+let discovery: AbortController | undefined
+export async function discoverModels(
+  url: string,
+  { key, headers }: ReturnType<typeof resolveCredentials>,
+) {
+  discovery?.abort()
+  const controller = (discovery = new AbortController())
+  const endpoint = new URL(url)
+  endpoint.pathname = endpoint.pathname.replace(/\/+$/, '') + '/models'
+  const requestHeaders =
+    key && !headers.authorization ? { ...headers, authorization: 'Bearer ' + key } : headers
+  let response: Response
+  try {
+    response = await fetch(endpoint, {
+      headers: requestHeaders,
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
+      redirect: 'error',
+    })
+  } catch (error) {
+    if (controller.signal.aborted) throw error
+    return { error: 'Could not connect to the model server' }
+  }
+  if (!response.ok) {
+    await response.body?.cancel()
+    const error = 'HTTP ' + response.status
+    if (isTransient(response.status)) return { error, delay: retryAfter(response.headers) }
+    throw Error(error)
+  }
+  const json = (await response.json()) as { data?: { id: unknown }[] }
+  if (!Array.isArray(json.data)) throw Error('Expected an OpenAI model list.')
+  return [
+    ...new Set(
+      json.data.map((m) => m?.id).filter((id): id is string => typeof id === 'string' && !!id.trim()),
+    ),
+  ].sort()
+}

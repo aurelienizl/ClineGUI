@@ -1,0 +1,120 @@
+dialog {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--edge);
+  border-radius: 17px;
+  padding: 0;
+  width: min(510px, 92vw);
+  box-shadow: 0 12px 60px #0005;
+}
+dialog::backdrop {
+  background: #05070a9c;
+  backdrop-filter: blur(4px);
+}
+dialog header {
+  justify-content: space-between;
+}
+h2 {
+  font-size: 16px;
+  letter-spacing: -0.4px;
+}
+dialog section {
+  padding: 0 22px 20px;
+}
+h3 {
+  margin: 20px 0 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+h3 svg {
+  color: var(--accent);
+}
+dialog label {
+  display: grid;
+  gap: 5px;
+  color: var(--sub);
+  font-size: 12px;
+  margin: 10px 0 0;
+  min-width: 0;
+}
+dialog input,
+select {
+  padding: 8px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--edge);
+  background: var(--bg);
+  color: var(--ink);
+  width: 100%;
+  font-size: 13px;
+}
+dialog input:focus,
+select:focus {
+  border-color: var(--accent);
+}
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+dialog footer {
+  border-top: 1px solid var(--line);
+  padding: 14px 22px;
+}
+dialog .checkbox {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 16px;
+}
+.checkbox input {
+  width: auto;
+  accent-color: var(--mint);
+}
+.checkpoints {
+  width: min(90vw, 1100px);
+}
+.diff {
+  height: clamp(180px, 46vh, 550px);
+  background: #282c34;
+}
+.diff .cm-mergeView {
+  height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+dialog form {
+  display: flex;
+  flex-direction: column;
+  max-height: 88vh;
+}
+dialog form section {
+  overflow-y: auto;
+  min-height: 0;
+}
+.heading {
+  font-size: 12px;
+  color: var(--sub);
+  margin-top: 12px;
+}
+.heading small {
+  margin: 0;
+}
+.header-input {
+  margin-top: 6px;
+}
+.model-picker {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  max-height: 86px;
+  overflow: auto;
+  margin-top: 8px;
+}
+.model-picker button {
+  font: 11px monospace;
+  border: 1px solid var(--line);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}

@@ -1,0 +1,115 @@
+import { once } from 'node:events'
+import { createServer } from 'node:http'
+import { setTimeout as delay } from 'node:timers/promises'
+
+// A test can stage a single tool call or stream. Follow-up requests after a
+// tool result get a normal answer without relying on global request numbers.
+export async function startModelServer(t) {
+  const requests = []
+  const headers = []
+  const models = []
+  let modelFailures = 0
+  let failure
+  let next
+  const server = createServer(async (req, res) => {
+    if (req.method === 'GET') {
+      models.push(req.headers)
+      if (
+        req.url !== '/v1/models' ||
+        req.headers['x-tenant'] !== 'alpha-private' ||
+        req.headers.authorization !== 'Bearer dummy'
+      ) {
+        res.writeHead(401)
+        res.end()
+        return
+      }
+      if (modelFailures > 0) {
+        modelFailures--
+        res.writeHead(503, { 'Retry-After': '0.4' })
+        res.end()
+        return
+      }
+      res.setHeader('content-type', 'application/json')
+      res.end(JSON.stringify({ data: [{ id: 'test' }, { id: 'test' }, { id: 'other' }] }))
+      return
+    }
+
+    let body = ''
+    for await (const data of req) body += data
+    requests.push(JSON.parse(body))
+    headers.push(req.headers)
+    if (failure?.remaining > 0) {
+      failure.remaining--
+      if (!failure.status) return res.destroy()
+      res.writeHead(failure.status, {
+        'Content-Type': 'application/json',
+        'Retry-After': String(failure.delay),
+      })
+      res.end(JSON.stringify({ error: { message: failure.message, type: 'api_error' } }))
+      return
+    }
+    const { parts, interval, finish, interrupt } = next ?? {
+      parts: [{ content: 'Hello ' }, { content: 'developer' }],
+      finish: 'stop',
+    }
+    next = undefined
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+    for (const delta of [...parts, null]) {
+      if (res.destroyed) return
+      if (interrupt && !delta) {
+        res.write(': heartbeat\n\n')
+        await delay(120)
+        return res.destroy()
+      }
+      if (interval) await delay(interval)
+      const chunk = {
+        id: 'c',
+        model: 'test',
+        object: 'chat.completion.chunk',
+        usage: delta
+          ? undefined
+          : {
+              prompt_tokens: 1600,
+              completion_tokens: 102,
+              total_tokens: 1702,
+              prompt_tokens_details: { cached_tokens: 100 },
+              completion_tokens_details: { reasoning_tokens: 20 },
+            },
+        created: 1,
+        choices: [{ index: 0, delta: delta ?? {}, finish_reason: delta ? null : finish }],
+      }
+      res.write('data: ' + JSON.stringify(chunk) + '\n\n')
+    }
+    res.end('data: [DONE]\n\n')
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => server.close())
+  return {
+    url: 'http://127.0.0.1:' + server.address().port + '/v1',
+    requests,
+    headers,
+    models,
+    failDiscovery(count) {
+      modelFailures = count
+    },
+    fail(status, remaining, delay = 0.25, message = 'The service is temporarily unavailable.') {
+      failure = { status, remaining, delay, message }
+    },
+    tool(name, input) {
+      const call = {
+        index: 0,
+        id: 'call_' + requests.length,
+        type: 'function',
+        function: { name, arguments: JSON.stringify(input) },
+      }
+      next = { parts: [{ tool_calls: [call] }], finish: 'tool_calls' }
+    },
+    interrupt(content) {
+      next = { parts: content ? [{ content }] : [], interrupt: true }
+    },
+    stream(chunks, interval) {
+      next = { parts: chunks.map((content) => ({ content })), interval, finish: 'stop' }
+    },
+  }
+}

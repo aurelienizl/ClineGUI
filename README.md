@@ -1,0 +1,84 @@
+# ClineGUI
+
+Developer preview for Windows 11 and Ubuntu Desktop x64. ClineGUI runs the Cline SDK locally and connects to an OpenAI-compatible Chat Completions server of your choice. See the [architecture guide](ARCHITECTURE.md) for the current design and the [roadmap](ROADMAP.md) for extension parity goals.
+
+## Try the preview
+
+These are unsigned preview builds. Check the SHA-256 digest against `release/SHA256SUMS`.
+
+| Platform           | Launch                                                                                                               |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| Ubuntu Desktop x64 | Install with `sudo apt install ./release/cline-gui_0.1.5_amd64.deb`. Run `cline-gui` as your normal user.            |
+| Windows 11 x64     | Run `release/ClineGUI-0.1.5-win-x64.exe` as your normal user. The portable launcher extracts its runtime at startup. |
+
+## Connect and work
+
+1. Open **Settings** and enter a base URL including the API prefix (for example `http://localhost:8000/v1`), an optional API key and any required custom headers. After you pause typing, ClineGUI requests `GET <base URL>/models`. Focus the Act or Plan field and choose a discovered model, or enter its ID manually. Refresh retries discovery. Custom headers apply to both discovery and chat. An explicit Authorization header overrides the generated bearer header. The server must support streaming and tool calling. For keyless servers the SDK receives a placeholder credential.
+2. Choose **Open folder** and start a task. **Plan** omits edit and shell tools. **Act** can change files and run commands. By default file reads and searches are approved automatically. Review other calls inline or change the approval setting. YOLO runs the exposed tools without asking. These tools run with your OS permissions.
+3. **Files** opens a text editor. Use Ctrl+S to save. Add selected text or a file path to the prompt with the editor toolbar. The terminal button opens an interactive shell. **Add output to chat** inserts the active terminal buffer, including up to 4,000 retained scrollback lines. When text is selected, **Add selection** inserts just that selection. Review the draft for secrets before sending. Hiding the terminal keeps the session alive. Its close button ends the shell.
+4. Search **History** for the selected folder to resume a task. Ctrl+N starts a new task, Ctrl+K focuses search, Ctrl+, opens settings and Esc requests cancellation. A command that has already run may have changed the workspace.
+
+Settings and SDK history live in the per-user Electron data directory. API keys and custom header values are encrypted with Electron safeStorage when an OS-backed service is available. Otherwise these values last for the current launch. Re-enter them after restarting. Treat transcripts and command output as sensitive. The application does not read a project .env file for connection settings.
+
+The prompt expands as you type. Shift+Enter adds a line. Scroll up or select text during a reply to stop following it. The chat scrollbar hides while following a live reply and reappears when you scroll up. Use the down arrow to jump to the latest response. Long approval requests scroll independently so the decision buttons stay visible. Markdown is formatted after streaming ends and any selection in the answer is cleared.
+
+Git checkpoints are opt-in. Use a disposable repository to evaluate them. Select a file to compare its snapshot on the left with its current content on the right. The preview opens at the first change. Scroll over either pane to move both sides together through the full file. Binary files and files over 512 KiB stay in the list without a text preview. Confirming restore affects the entire Git workspace, including edits made outside the app. It preserves chat history. Save independent backups of important work.
+
+## Questions and tool output
+
+When Cline asks a question, choose an answer or write your own in the question card and press Enter. Your prompt draft stays separate. **Stop** cancels the turn. Tools that publish live progress, including shell commands, show it in chat. The live view keeps the latest 32,768 characters. When execution finishes, expand the result to inspect the output returned by Cline. The tool row shows elapsed time.
+
+## Model settings and context
+
+Expand **Advanced model settings** in a connection profile. Plan and Act share these overrides. Leave values blank for SDK defaults. You can adjust temperature, context and output limits, reasoning, tool calling, iteration and mistake limits, and the chat request timeout. The timeout applies to each chat request, including streaming. Waiting for a user answer or an approved command is separate. Reasoning options depend on the model and the server. A thinking budget may be ignored by the OpenAI-compatible provider. **Text only** disables tool calling, including interactive questions.
+
+Click the gauge in the status bar for the latest model call and task totals. The context percentage compares the last reported input tokens with the configured window. Set the window to the actual model limit. Missing usage data is shown as a dash. Reopened tasks use metrics persisted by Cline, which may omit reasoning or pricing.
+
+Cline can compact long conversations automatically. **Basic** trims context locally. **Agentic** asks a model to summarize older messages and can use a separate summary model ID on the same connection. Its context window inherits the profile value unless overridden. Set this limit for private models so Cline can budget the summary request. Chat shows compaction progress, and the gauge shows the last compaction time. Reopening the task keeps the original transcript.
+
+## When a request fails
+
+Expand an error in the conversation to read the details. For a connection failure, rate limit or temporary server error, the same block shows retry progress and the final outcome. The usual request delays are 2, 4 and 8 seconds. A server retry hint can change the wait. **Stop** cancels the turn, including a pending retry. Model discovery shows its own retry progress in Settings.
+
+If retries run out or a connection breaks after partial output, check the last response and any completed tool calls. Send **continue** in the same conversation to resume with that context. If the task could not start, resend your prompt. A draft you typed while waiting is preserved. Correct authentication or configuration errors in Settings before trying again. ClineGUI never automatically resubmits an entire turn, a local edit or a command.
+
+## Development
+
+The Linux wrapper uses Docker with Node 24, Git, the PTY toolchain and a virtual display. From the repository root, install once and then run the checks.
+
+```sh
+./dev npm ci
+./dev node node_modules/electron/install.js
+./dev verify
+```
+
+| Command                | Scope                                                                                                             |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `./dev verify`         | Formatting, Svelte and TypeScript diagnostics, unit and integration tests, production build and Electron workflow |
+| `./dev npm run format` | Format project sources, tests, configuration and Markdown                                                         |
+| `./dev npm run check`  | Type checks and Svelte diagnostics, including unused code and indexed reads                                       |
+| `./dev npm test`       | Exercise workspace I/O, connections, SDK events, turn configuration, the SDK and the actual renderer build        |
+| `./dev desktop-test`   | Rebuild and run Electron under Playwright. Set `CAPTURE=1` to save screenshots in `release/`.                     |
+| `./dev npm run build`  | Rebuild the renderer, main process, preload and utility process into `dist/`                                      |
+
+The Docker verification and desktop runs disable external networking inside the test container. They use a loopback model server, a disposable Git repository and a stubbed folder picker. Playwright disables Chromium sandboxing in its test launcher. Test ordinary sandboxed startup separately.
+
+For native development use Node 24, npm, Git and a native build toolchain for node-pty. Run `npm ci`, `node node_modules/electron/install.js` and `npm start` in a desktop session. Run `npm run verify` with a display available. Keep platform-specific installations of `node_modules` separate.
+
+## Packaging
+
+Build the Linux package with `./dev npm run deb`. Exercise its staged application with `GUI_BINARY=release/linux-unpacked/cline-gui ./dev desktop-test`. On Windows use `npm ci` and `npm run win`. For an unsigned Windows preview from Linux, after the frontend build run
+
+```sh
+./dev node_modules/.bin/electron-builder --win portable --x64 -c.win.signAndEditExecutable=false
+```
+
+To verify the installed package on Ubuntu 24.04, run `./packaging/test-install` after building the Debian package with the Docker wrapper. This installs the package inside a disposable image, checks dynamic linking and compares the installed archive with staging. Playwright then runs the desktop workflow as an ordinary user with external networking disabled. The driver receives a separate Node binary outside PATH.
+
+The packaging check validates the version, compares every built file with its copy inside `app.asar`, checks for unexpected files and verifies the native terminal module. Regenerate checksums after packaging with `(cd release && sha256sum *.deb *.exe > SHA256SUMS && sha256sum -c SHA256SUMS)`. The SDK skill is in [.agents/skills/cline-sdk](.agents/skills/cline-sdk/SKILL.md).
+
+## Before production
+
+- Test on clean Windows and Ubuntu machines, including install, ordinary-user sandboxed launch, terminal, keyring, upgrade and removal. Verify the company endpoint. Git and ripgrep are Debian dependencies. On Windows workspace tools must be available on PATH.
+- Resolve dependency advisories, review licenses and sign release artifacts. The initial production audit reports 18 entries including two critical entries in the SDK's simple-git dependency chain.
+- Finish extension parity. This version handles one workspace and active turn at a time. It lacks dedicated MCP, hook, rules and skill management, subagents, browser automation, multi-root navigation, notebook actions, rich attachments and conversation export. Checkpoint restore is workspace-only. Task history lists up to 500 recent SDK sessions before folder filtering. The editor supports one UTF-8 file up to 3 MiB. Performance targets remain unverified.

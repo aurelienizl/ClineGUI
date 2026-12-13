@@ -1,0 +1,219 @@
+aside,
+main,
+.chat,
+.editor {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+aside {
+  background: var(--sidebar);
+  width: 240px;
+  padding: 0 12px 12px;
+  border-right: 1px solid var(--line);
+  flex: none;
+}
+.brand {
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.7px;
+  height: 68px;
+  padding-left: 9px;
+}
+.new,
+.nav {
+  justify-content: flex-start;
+  gap: 10px;
+  height: 37px;
+  flex-shrink: 0;
+}
+.new {
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  color: var(--ink);
+  margin: 7px 0;
+}
+.new svg,
+.nav.active svg {
+  color: var(--accent);
+}
+.nav svg:last-child,
+kbd {
+  margin-left: auto;
+}
+kbd {
+  font: 11px 'Inter Variable';
+  color: var(--dim);
+}
+.tabs {
+  border-bottom: 1px solid var(--line);
+  margin: 22px 2px 12px;
+  gap: 18px;
+}
+.tabs button {
+  background: none !important;
+  padding: 5px 3px 11px;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  font-size: 12px;
+}
+.tabs .active {
+  border-color: var(--mint);
+}
+.search {
+  padding: 6px 9px;
+  color: var(--dim);
+  font-size: 12px;
+}
+.search input {
+  flex: 1;
+  padding: 0;
+}
+.search:focus-within {
+  color: var(--ink);
+}
+.hint {
+  font-size: 12px;
+  color: var(--dim);
+  padding: 4px 12px;
+}
+.scroll {
+  overflow-x: hidden;
+  overflow-y: auto;
+  margin: 5px 0;
+}
+.scroll .nav {
+  height: 31px;
+  width: 100%;
+  font-size: 12px;
+}
+.history {
+  scrollbar-width: none;
+}
+.task {
+  display: flex;
+  border-radius: 7px;
+}
+.task .nav {
+  flex: 1;
+  width: auto;
+}
+.delete {
+  display: none;
+}
+.task:hover .delete,
+.task:focus-within .delete {
+  display: flex;
+}
+.bottom {
+  margin-top: 10px;
+}
+main,
+.body,
+.chat,
+.thread,
+.code {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+header {
+  height: 54px;
+  padding: 0 18px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+header > .lucide {
+  color: var(--dim);
+  width: 13px;
+}
+main > header > button:not(.crumb) {
+  flex: none;
+}
+.crumb {
+  padding: 5px;
+  max-width: 28%;
+}
+.divider {
+  height: 15px;
+  width: 1px;
+  background: var(--line);
+  margin: 0 5px;
+}
+.body {
+  display: flex;
+}
+.status {
+  border-top: 1px solid var(--line);
+  padding: 0 12px;
+  height: 32px;
+  color: var(--sub);
+  font-size: 11px;
+}
+.status button {
+  font-size: 11px;
+  padding: 3px 6px;
+  font-weight: 400;
+}
+.status svg {
+  width: 13px;
+}
+.editor {
+  width: 52%;
+  border-left: 1px solid var(--line);
+}
+.editor header {
+  height: 40px;
+  padding: 0 6px;
+  gap: 4px;
+}
+.code .cm-editor {
+  height: 100%;
+}
+.split .model {
+  max-width: 30%;
+}
+.split .chat {
+  min-width: 370px;
+}
+.split .switch button {
+  padding: 3px 6px;
+}
+@media (max-width: 1050px) {
+  aside {
+    width: 210px;
+  }
+  .split aside {
+    display: none;
+  }
+}
+.terminal {
+  display: flex;
+  flex-direction: column;
+  height: clamp(155px, 28vh, 360px);
+  border-top: 1px solid var(--line);
+  background: #101216;
+  color: #ddd;
+}
+.terminal header {
+  height: 34px;
+}
+.console {
+  flex: 1;
+  min-height: 0;
+  padding: 4px 10px;
+}
+.terminal .icon {
+  color: #ccc;
+}
+.terminal .attach-output {
+  font-size: 12px;
+  color: #ccd5de;
+  padding: 4px 8px;
+}
+.terminal .attach-output:hover:not(:disabled) {
+  background: #28323a;
+  color: white;
+}
