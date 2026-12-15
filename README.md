@@ -8,8 +8,8 @@ These are unsigned preview builds. Check the SHA-256 digest against `release/SHA
 
 | Platform           | Launch                                                                                                               |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| Ubuntu Desktop x64 | Install with `sudo apt install ./release/cline-gui_0.1.6_amd64.deb`. Run `cline-gui` as your normal user.            |
-| Windows 11 x64     | Run `release/ClineGUI-0.1.6-win-x64.exe` as your normal user. The portable launcher extracts its runtime at startup. |
+| Ubuntu Desktop x64 | Install with `sudo apt install ./release/cline-gui_0.1.7_amd64.deb`. Run `cline-gui` as your normal user.            |
+| Windows 11 x64     | Run `release/ClineGUI-0.1.7-win-x64.exe` as your normal user. The portable launcher extracts its runtime at startup. |
 
 ## Connect and work
 
@@ -26,7 +26,7 @@ Git checkpoints are opt-in. Use a disposable repository to evaluate them. Select
 
 ## Customize Cline
 
-Open **Customize** in the sidebar between turns. Changes take effect on the next prompt.
+Open **Customize** in the sidebar or press **Ctrl+.** between turns. Changes take effect on the next prompt.
 
 - **MCP servers** adds tools across workspaces. Choose a local executable (stdio), Streamable HTTP or SSE. Enter one argument per line for local commands. Use **Test connection** to start the process or contact the endpoint and inspect its tools. Save, edit, disable or remove a server from the list. Local commands run as your user and require their own dependencies. Keep secrets in environment values or headers. These use the same storage as API keys. URLs and arguments are stored as plain text. After changing a destination, re-enter protected values.
 - **Rules** adds project conventions to Cline's context. Try a rule named `tests` with the text “Run the relevant unit tests after changing code.”

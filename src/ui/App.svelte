@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
   import { MediaQuery } from 'svelte/reactivity'
+  import { version } from '../../package.json'
   import ContextUsage from './ContextUsage.svelte'
   import { recordUsage } from '../shared/usage'
   import Composer from './Composer.svelte'
@@ -312,6 +313,9 @@
       fail(e)
     }
   }
+  function openCustomize() {
+    customization = import('./Customize.svelte')
+  }
   function shortcut(e: KeyboardEvent) {
     if (settings || checkpoints || customization) return
     if (e.ctrlKey || e.metaKey) {
@@ -324,6 +328,10 @@
         rail = true
         files = false
         tick().then(() => historyPanel?.focusSearch())
+      }
+      if (e.key === '.' && !busy && !loading) {
+        e.preventDefault()
+        openCustomize()
       }
       if (e.key === ',' && !busy) {
         e.preventDefault()
@@ -350,7 +358,7 @@
 >
   {#if rail}
     <aside>
-      <div class="brand"><Mark size={30} />ClineGUI</div>
+      <div class="brand"><Mark size={30} />ClineGUI<small>v{version}</small></div>
       <button class="new" disabled={busy || loading} onclick={newTask}>
         <Plus /> New task <kbd>Ctrl N</kbd>
       </button>
@@ -390,17 +398,24 @@
           {remove}
         />
       {/if}
-      <div class="grow"></div>
-      <button
-        class="nav"
-        disabled={busy || loading}
-        onclick={() => (customization = import('./Customize.svelte'))}
-      >
-        <Blocks />Customize
-      </button>
-      <button class="nav bottom" onclick={() => (settings = true)} disabled={busy}>
-        <Settings2 />Settings<kbd>Ctrl ,</kbd>
-      </button>
+      <nav class="bottom" aria-label="Preferences">
+        <button
+          class="nav"
+          disabled={busy || loading}
+          onclick={openCustomize}
+          aria-keyshortcuts="Control+."
+        >
+          <Blocks />Customize<kbd aria-hidden="true">Ctrl .</kbd>
+        </button>
+        <button
+          class="nav"
+          onclick={() => (settings = true)}
+          disabled={busy}
+          aria-keyshortcuts="Control+,"
+        >
+          <Settings2 />Settings<kbd aria-hidden="true">Ctrl ,</kbd>
+        </button>
+      </nav>
     </aside>
   {/if}
   <main class:withTerminal={terminalVisible}>

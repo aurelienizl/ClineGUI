@@ -21,6 +21,13 @@ aside {
   height: 68px;
   padding-left: 9px;
 }
+.brand small {
+  margin-top: 2px;
+  color: var(--sub);
+  font-size: 12px;
+  font-weight: 450;
+  letter-spacing: normal;
+}
 .new,
 .nav {
   justify-content: flex-start;
@@ -107,7 +114,9 @@ kbd {
   display: flex;
 }
 .bottom {
-  margin-top: 10px;
+  display: grid;
+  margin-top: auto;
+  padding-top: 10px;
 }
 main,
 .body,

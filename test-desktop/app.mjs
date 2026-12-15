@@ -69,6 +69,11 @@ test('desktop workflow', { timeout: 90000 }, async (t) => {
 
 async function configureConnection({ app, page, click, server }) {
   await page.locator('textarea').waitFor()
+  const version = await app.evaluate(({ app }) => app.getVersion())
+  await page
+    .locator('.brand')
+    .getByText('v' + version, { exact: true })
+    .waitFor()
   if (process.env.CAPTURE) await page.screenshot({ path: 'release/home.png' })
   await click('Set up model')
   await page.getByPlaceholder('https://server.example/v1').fill(server.url)
@@ -105,7 +110,7 @@ async function configureConnection({ app, page, click, server }) {
   assert.doesNotMatch(await readFile(join(dataDir, 'settings.json'), 'utf8'), /dummy|alpha-private/)
   const previous = server.models.length
   server.failDiscovery(1)
-  await page.locator('aside .bottom').click()
+  await click('Settings')
   await page
     .locator('dialog')
     .getByText(/Retrying 1 of 3/)
@@ -572,7 +577,7 @@ async function checkAgentControls({ page, click, server }) {
   assert.equal(await page.locator('.issue').count(), 0)
 
   await click('New task')
-  await page.locator('aside .bottom').click()
+  await click('Settings')
   await page.getByText('Advanced model settings').click()
   await page.getByLabel('Context compaction').selectOption({ label: 'Agentic · summarize with a model' })
   await page.getByLabel('Recent tokens to preserve').fill('10')
@@ -599,7 +604,16 @@ async function checkCustomization({ app, page, click, server }) {
   const selectEntry = (name) => page.locator('.customize .item').filter({ hasText: name }).click()
   await click('New task')
   await prompt.fill('for this project')
-  await click('Customize')
+  const [customize, settings] = await page
+    .locator('aside nav button')
+    .evaluateAll((buttons) =>
+      buttons.map((button) => [
+        button.querySelector('svg').getBoundingClientRect().left,
+        button.querySelector('kbd').getBoundingClientRect().right,
+      ]),
+    )
+  assert.deepEqual(customize, settings)
+  await page.keyboard.press('Control+.')
   await click('Add server')
   await page.getByLabel('Transport').selectOption({ label: 'Streamable HTTP' })
   await page.getByLabel('Server name').fill('builds')
