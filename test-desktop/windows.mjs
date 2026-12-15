@@ -40,6 +40,7 @@ test(
     await page.getByPlaceholder('Model ID').fill('test')
     await click('Save settings')
     await click('Open folder')
+    await page.locator('main .crumb:enabled').waitFor()
     await page.getByLabel('Prompt', { exact: true }).fill('/workflow ch')
     await page.getByRole('option', { name: /workflow check/ }).click()
     await click('Send')

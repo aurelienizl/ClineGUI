@@ -437,12 +437,18 @@
         class="icon"
         class:active={terminalVisible}
         title="Toggle terminal"
+        aria-pressed={terminalVisible}
+        disabled={loading}
         onclick={toggleTerminal}
       >
         <Shell />
       </button>
-      <button class="icon" title="Open files" onclick={() => browse()}><Files /></button>
-      <button class="icon" title="New task" disabled={busy} onclick={newTask}><Plus /></button>
+      <button class="icon" title="Open files" disabled={loading} onclick={() => browse()}>
+        <Files />
+      </button>
+      <button class="icon" title="New task" disabled={busy || loading} onclick={newTask}>
+        <Plus />
+      </button>
     </header>
     <div class="body">
       <div class="chat" class:empty={!messages.length}>

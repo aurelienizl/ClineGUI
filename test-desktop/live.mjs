@@ -44,6 +44,7 @@ try {
   await click('Save settings')
   stage = 'workspace and command'
   await click('Open folder')
+  await page.locator('main .crumb:enabled').waitFor()
   const prompt = page.getByLabel('Prompt', { exact: true })
   await prompt.fill('/workflow che')
   await page.getByRole('option', { name: /workflow check/ }).click()

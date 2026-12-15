@@ -124,6 +124,7 @@ async function configureConnection({ app, page, click, server }) {
 }
 async function exerciseTerminal({ page, click, folder }) {
   await click('Open folder')
+  await page.locator('main .crumb:enabled').waitFor()
   await page.getByTitle('Toggle terminal').click()
   await page.locator('.xterm-helper-textarea').waitFor()
   await page.keyboard.type('echo terminal-ready > probe.txt')

@@ -61,6 +61,7 @@
   "author": "ClineGUI contributors",
   "main": "dist/main.mjs",
   "productName": "ClineGUI",
+  "desktopName": "cline-gui.desktop",
   "build": {
     "appId": "dev.clinegui.desktop",
     "icon": "packaging/icon.png",
@@ -83,11 +84,7 @@
         "dist/**/*",
         "!node_modules/node-pty/prebuilds/**/*"
       ],
-      "desktop": {
-        "entry": {
-          "StartupWMClass": "ClineGUI"
-        }
-      }
+      "syncDesktopName": true
     },
     "deb": {
       "maintainer": "ClineGUI contributors",
