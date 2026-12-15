@@ -1,23 +1,29 @@
 import type { McpServerRegistration } from '@cline/sdk'
-import type { Checkpoint, Commands, EventData, Preferences, Profile, Turn } from './api'
+import type { Commands, EventData, Preferences, Profile, Turn } from './api'
+
+import type { Builtin } from './servers'
+
+export type RuntimeServer =
+  | McpServerRegistration
+  | {
+      name: string
+      builtin: Builtin
+      timeoutSeconds?: number
+    }
 
 // Private to the main and utility processes. Never expose a resolved turn to preload.
 export type RuntimeTurn = Turn & {
-  servers: McpServerRegistration[]
+  servers: RuntimeServer[]
   folder: string
   profile: Profile
   key: string
   headers: Record<string, string>
   approval: Preferences['approval']
-  checkpoints: boolean
 }
 
 type Inputs = {
-  inspect: McpServerRegistration
+  inspect: RuntimeServer
   instructions: { folder: string; request: Commands['instructions'][0] }
-  compare: Checkpoint & { cwd: string }
-  restore: Commands['restore'][0] & { cwd: string }
-  preview: Commands['preview'][0]
   history: string
   messages: string
   remove: string

@@ -1,3 +1,4 @@
+import { installStarters } from './starters'
 import { resolveServer, slot } from './servers'
 import type { Server } from '../shared/customization'
 import { validateAdvanced } from '../shared/advanced'
@@ -31,12 +32,18 @@ export function listModels(input: Connection & { key?: string }) {
 }
 
 export async function loadSettings() {
+  let startersInstalled = false
   const available = secure()
   prefs.secure = available
   try {
-    const { values, keys = {} } = JSON.parse(await readFile(file(), 'utf8'))
+    const settings = JSON.parse(await readFile(file(), 'utf8'))
+    const { values, keys = {} } = settings
+    startersInstalled = settings.startersInstalled === true
     encrypted = keys
-    Object.assign(prefs, values, { secure: available })
+    for (const name of Object.keys(prefs)) {
+      if (Object.hasOwn(values, name)) Object.assign(prefs, { [name]: values[name] })
+    }
+    prefs.secure = available
     function unlock(slot: string) {
       if (prefs.secure && keys[slot]) {
         try {
@@ -62,6 +69,10 @@ export async function loadSettings() {
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
   }
+  if (!startersInstalled) {
+    const servers = await installStarters(join(app.getPath('userData'), 'cline'), prefs.servers)
+    await persist({ servers })
+  }
 }
 export function saveFolder(folder: string) {
   return enqueue(async () => {
@@ -83,7 +94,7 @@ async function persist(
   const values = { ...prefs, ...patch }
   const destination = file()
   const temporary = destination + '.' + process.pid + '.tmp'
-  await writeFile(temporary, JSON.stringify({ values, keys }), { mode: 0o600 })
+  await writeFile(temporary, JSON.stringify({ values, keys, startersInstalled: true }), { mode: 0o600 })
   await rename(temporary, destination)
   encrypted = keys
   for (const key of removed) secrets.delete(key)
@@ -164,7 +175,6 @@ async function applySettings(input: SettingsInput) {
   })
   return persist(
     {
-      checkpoints: !!input.checkpoints,
       profiles,
       selected: input.selected,
       theme: input.theme,

@@ -57,7 +57,6 @@
   let path = $state('')
   const darkMode = new MediaQuery('(prefers-color-scheme: dark)')
   const light = $derived(prefs.theme === 'system' ? !darkMode.current : prefs.theme === 'light')
-  let checkpoints = $state<Promise<typeof import('./Checkpoints.svelte')>>()
   let selectedTask = $derived(tasks.find((t) => t.id === session))
   let title = $derived(
     selectedTask?.title || messages.find((row) => row.role === 'user')?.text || 'New task',
@@ -319,7 +318,7 @@
     customization = import('./Customize.svelte')
   }
   function shortcut(e: KeyboardEvent) {
-    if (settings || checkpoints || customization) return
+    if (settings || customization) return
     if (e.ctrlKey || e.metaKey) {
       if (e.key === 'n') {
         e.preventDefault()
@@ -424,15 +423,6 @@
       </button>
       <ChevronRight /><span class="truncate" {title}>{title}</span>
       <div class="grow"></div>
-      {#if selectedTask?.checkpoints.length}
-        <button
-          title="Checkpoints"
-          disabled={busy || dirty || loading}
-          onclick={() => (checkpoints = import('./Checkpoints.svelte'))}
-        >
-          <History />Checkpoints
-        </button>
-      {/if}
       <button
         class="icon"
         class:active={terminalVisible}
@@ -442,9 +432,6 @@
         onclick={toggleTerminal}
       >
         <Shell />
-      </button>
-      <button class="icon" title="Open files" disabled={loading} onclick={() => browse()}>
-        <Files />
       </button>
       <button class="icon" title="New task" disabled={busy || loading} onclick={newTask}>
         <Plus />
@@ -474,12 +461,10 @@
             {openCustomize}
             {busy}
             {loading}
-            {path}
             empty={!messages.length}
             {send}
             {stop}
             openSettings={() => (settings = true)}
-            addContext={() => (path ? attach('@' + path) : browse())}
           />
         </div>
       </div>
@@ -518,21 +503,6 @@
       </button>
     </div>
   </main>
-  {#if checkpoints && selectedTask}
-    {#await checkpoints then component}
-      <component.default
-        task={selectedTask}
-        close={async (restored: boolean) => {
-          checkpoints = undefined
-          if (restored) {
-            closeFile()
-            if (files) await browser?.navigate()
-            await refreshHistory()
-          }
-        }}
-      />
-    {/await}
-  {/if}
   {#if customization}
     {#await customization then component}
       <component.default

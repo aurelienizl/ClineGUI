@@ -8,7 +8,7 @@ for (const [name, source] of Object.entries({
   await build({
     entryPoints: ['src/' + source + '.ts'],
     platform: 'node',
-    external: ['electron', '@cline/sdk'],
+    external: ['electron', '@cline/sdk', '@modelcontextprotocol/sdk'],
     bundle: true,
     target: 'node22',
     format: preload ? 'cjs' : 'esm',

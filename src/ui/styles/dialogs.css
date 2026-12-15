@@ -72,19 +72,6 @@ dialog .checkbox {
   width: auto;
   accent-color: var(--mint);
 }
-.checkpoints {
-  width: min(90vw, 1100px);
-}
-.diff {
-  height: clamp(180px, 46vh, 550px);
-  background: #282c34;
-}
-.diff .cm-mergeView {
-  height: 100%;
-  overflow: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-}
 dialog form {
   display: flex;
   flex-direction: column;

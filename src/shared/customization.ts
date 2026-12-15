@@ -5,7 +5,7 @@ export type Server = {
   id: string
   name: string
   enabled: boolean
-  type: 'stdio' | 'streamableHttp' | 'sse'
+  type: 'builtin' | 'stdio' | 'streamableHttp' | 'sse'
   target: string
   args: string[]
   cwd: string

@@ -1,3 +1,4 @@
+import { checkPath } from '../shared/instruction-path.ts'
 import type { ClineCore } from '@cline/sdk'
 import { commandPrefix } from '../shared/commands.ts'
 import {
@@ -6,7 +7,7 @@ import {
   parseSkillConfigFromMarkdown,
   parseWorkflowConfigFromMarkdown,
 } from '@cline/sdk'
-import { lstat, mkdir, readFile, readdir, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { createWriteQueue } from '../shared/write-queue.ts'
 import type {
@@ -120,7 +121,12 @@ async function discover(folder: string) {
           path,
           scope,
           name: item.name,
-          description: 'description' in item ? item.description : undefined,
+          description:
+            typeof item.frontmatter.description === 'string'
+              ? item.frontmatter.description
+              : 'description' in item
+                ? item.description
+                : undefined,
           managed,
           enabled: !item.disabled,
           command,
@@ -153,18 +159,6 @@ function validate(kind: InstructionKind, content: string, path: string) {
   }[kind]
   const item = parse(content, kind === 'skill' ? basename(dirname(path)) : basename(path, '.md'))
   if (!item.instructions.trim()) throw Error('Enter instructions below the front matter.')
-}
-
-async function checkPath(base: string, path: string) {
-  // Never follow a symlink outside the managed directories on a write.
-  let current = base
-  for (const part of ['', ...relative(base, path).split(sep)]) {
-    current = join(current, part)
-    const info = await lstat(current).catch((e) => {
-      if (e.code !== 'ENOENT') throw e
-    })
-    if (info?.isSymbolicLink()) throw Error('Edit linked instructions in their source directory.')
-  }
 }
 
 export function instructions(folder: string, request: InstructionAction): Promise<Library> {

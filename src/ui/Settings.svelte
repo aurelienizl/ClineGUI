@@ -187,9 +187,6 @@
           </select>
         </label>
       </div>
-      <label class="checkbox">
-        <input type="checkbox" bind:checked={draft.checkpoints} />Create Git checkpoints before each turn
-      </label>
       {#if draft.approval === 'all'}<small>
           Act can edit files and run commands without asking.
         </small>{/if}

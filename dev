@@ -11,7 +11,7 @@ if [ "${1:-}" = live-test ]; then
   exec docker run --init --rm -i --user "$(id -u):$(id -g)" \
     -v "$PWD/node_modules:/workspace/node_modules:ro" -v "$PWD/dist:/workspace/dist:ro" \
     -v "$PWD/package.json:/workspace/package.json:ro" -v "$PWD/test-desktop/live.mjs:/workspace/live.mjs:ro" \
-    clinegui-test xvfb-run -a node live.mjs < .env
+    clinegui-test xvfb-run -a node live.mjs "${2:-text}" < .env
 elif [ "${1:-}" = desktop-test ]; then
   shift
   network=none

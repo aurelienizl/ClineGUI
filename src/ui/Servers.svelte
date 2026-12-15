@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { visibleServers } from '../shared/servers'
+  import { visibleServers, builtins, isBuiltin } from '../shared/servers'
 
   import { Plus, Trash2, ArrowLeft, Cable, SquareTerminal, Globe, Check, X } from '@lucide/svelte'
   import type { Preferences } from '../shared/api'
@@ -79,6 +79,7 @@
 </script>
 
 {#if draft}
+  {@const builtin = draft.type === 'builtin'}
   {@const local = draft.type === 'stdio'}
   <section>
     <div class="row">
@@ -102,9 +103,9 @@
         <label>
           Transport<select
             bind:value={draft.type}
-            onchange={() => {
+            onchange={(event) => {
               if (draft) {
-                draft.target = ''
+                draft.target = event.currentTarget.value === 'builtin' ? 'project-map' : ''
                 draft.values = []
                 draft.args = []
                 draft.cwd = ''
@@ -112,6 +113,7 @@
               changed()
             }}
           >
+            <option value="builtin">Built into ClineGUI</option>
             <option value="stdio">Local command (stdio)</option>
             <option value="streamableHttp">Streamable HTTP</option>
             <option value="sse">Server-sent events (SSE)</option>
@@ -126,72 +128,89 @@
           </option>
         </select>
       </label>
-      {#if local}
+      {#if builtin}
         <label>
-          Executable<input placeholder="python3 or an absolute path" bind:value={draft.target} />
+          Built-in server<select bind:value={draft.target} onchange={changed}>
+            {#each Object.keys(builtins) as name}
+              <option value={name}>{name}</option>
+            {/each}
+          </select>
         </label>
-        <label>
-          Arguments · one per line<textarea
-            rows="2"
-            placeholder="/path/to/server.py"
-            value={draft.args.join('\n')}
-            oninput={(e) => {
-              if (draft) draft.args = e.currentTarget.value ? e.currentTarget.value.split('\n') : []
-            }}></textarea>
-        </label>
-        <label>
-          Working directory<input placeholder="Optional absolute path" bind:value={draft.cwd} />
-        </label>
+        {#if isBuiltin(draft.target)}
+          <small>{builtins[draft.target]} Runs locally when called. No credentials required.</small>
+        {/if}
       {:else}
-        <label>
-          Server URL<input type="url" placeholder="https://example.org/mcp" bind:value={draft.target} />
-        </label>
-      {/if}
-      <div class="row heading">
-        {local ? 'Environment variables' : 'Request headers'}
-        <div class="grow"></div>
-        <button
-          class="outline"
-          onclick={() => {
-            draft?.values.push({ name: '', saved: false })
-            changed()
-          }}
-        >
-          <Plus />{local ? 'Add variable' : 'Add header'}
-        </button>
-      </div>
-      {#each draft.values as row, i (row)}
-        <div class="row header-input">
-          <input
-            aria-label="Name"
-            placeholder={local ? 'Variable name' : 'Header name'}
-            oninput={() => (row.saved = false)}
-            bind:value={row.name}
-          />
-          <input
-            aria-label="Value"
-            type="password"
-            autocomplete="off"
-            placeholder={row.saved ? 'Saved ••••••••' : 'Value'}
-            bind:value={row.value}
-          />
+        {#if local}
+          <label>
+            Executable<input placeholder="python3 or an absolute path" bind:value={draft.target} />
+          </label>
+          <label>
+            Arguments · one per line<textarea
+              rows="2"
+              placeholder="/path/to/server.py"
+              value={draft.args.join('\n')}
+              oninput={(e) => {
+                if (draft) draft.args = e.currentTarget.value ? e.currentTarget.value.split('\n') : []
+              }}></textarea>
+          </label>
+          <label>
+            Working directory<input placeholder="Optional absolute path" bind:value={draft.cwd} />
+          </label>
+        {:else}
+          <label>
+            Server URL<input
+              type="url"
+              placeholder="https://example.org/mcp"
+              bind:value={draft.target}
+            />
+          </label>
+        {/if}
+        <div class="row heading">
+          {local ? 'Environment variables' : 'Request headers'}
+          <div class="grow"></div>
           <button
-            class="icon"
-            aria-label="Remove value"
+            class="outline"
             onclick={() => {
-              draft?.values.splice(i, 1)
+              draft?.values.push({ name: '', saved: false })
               changed()
             }}
           >
-            <X />
+            <Plus />{local ? 'Add variable' : 'Add header'}
           </button>
         </div>
-      {/each}
-      <small>
-        {prefs.secure
-          ? 'Header and environment values are encrypted on this device.'
-          : 'Header and environment values last until you quit.'} Keep secrets out of URLs and arguments.
-      </small>
+        {#each draft.values as row, i (row)}
+          <div class="row header-input">
+            <input
+              aria-label="Name"
+              placeholder={local ? 'Variable name' : 'Header name'}
+              oninput={() => (row.saved = false)}
+              bind:value={row.name}
+            />
+            <input
+              aria-label="Value"
+              type="password"
+              autocomplete="off"
+              placeholder={row.saved ? 'Saved ••••••••' : 'Value'}
+              bind:value={row.value}
+            />
+            <button
+              class="icon"
+              aria-label="Remove value"
+              onclick={() => {
+                draft?.values.splice(i, 1)
+                changed()
+              }}
+            >
+              <X />
+            </button>
+          </div>
+        {/each}
+        <small>
+          {prefs.secure
+            ? 'Header and environment values are encrypted on this device.'
+            : 'Header and environment values last until you quit.'} Keep secrets out of URLs and arguments.
+        </small>
+      {/if}
       <label>
         Timeout (seconds)<input
           type="number"
@@ -240,17 +259,20 @@
     {#each servers as server (server.id)}
       <div class="row entry">
         <button class="item" disabled={pending} onclick={() => edit(server)}>
-          {#if server.type === 'stdio'}<SquareTerminal />{:else}<Globe />{/if}
+          {#if server.type === 'builtin'}<Cable />{:else if server.type === 'stdio'}<SquareTerminal
+            />{:else}<Globe />{/if}
           <span class="truncate">
-            <b>{server.name}</b><small>
+            <b>{server.name}</b><small class="truncate">
               {server.workspace ? 'Workspace' : 'Global'} · {#if !server.workspace && servers.some((s) => s.workspace && s.name.toLowerCase() === server.name.toLowerCase())}Overridden
                 ·
               {/if}
-              {server.type === 'stdio'
-                ? 'Local command'
-                : server.type === 'sse'
-                  ? 'SSE'
-                  : 'Streamable HTTP'}{server.values.some((v) => !v.saved) ? ' · Re-enter values' : ''}
+              {server.type === 'builtin'
+                ? 'Built-in · ' + (isBuiltin(server.target) ? builtins[server.target] : server.target)
+                : server.type === 'stdio'
+                  ? 'Local command'
+                  : server.type === 'sse'
+                    ? 'SSE'
+                    : 'Streamable HTTP'}{server.values.some((v) => !v.saved) ? ' · Re-enter values' : ''}
             </small>
           </span>
         </button>

@@ -11,7 +11,6 @@
     ChevronDown,
     CodeXml,
     GitPullRequest,
-    Paperclip,
     Square,
     SquareSlash,
   } from '@lucide/svelte'
@@ -23,13 +22,11 @@
     busy,
     loading,
     empty,
-    path,
     send,
     stop,
     openSettings,
     openCustomize,
     folder,
-    addContext,
   }: {
     text: string
     mode: Turn['mode']
@@ -37,13 +34,11 @@
     busy: boolean
     loading: boolean
     empty: boolean
-    path: string
     send: () => void
     stop: () => void
     openSettings: () => void
     openCustomize: () => void
     folder: string
-    addContext: () => void
   } = $props()
   let prompt: HTMLTextAreaElement
   export function focus() {
@@ -117,13 +112,6 @@
         }}
       />{/key}
   {/if}
-  <button
-    class="icon"
-    title={path ? 'Add file path' : 'Browse files to add context'}
-    onclick={addContext}
-  >
-    <Paperclip />
-  </button>
   <button
     class="icon slash"
     title="Skills and workflows (/)"

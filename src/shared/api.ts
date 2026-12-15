@@ -17,12 +17,8 @@ export type Preferences = {
   theme: 'system' | 'light' | 'dark'
   approval: 'ask' | 'read' | 'all'
   secure: boolean
-  checkpoints: boolean
 }
-export type Checkpoint = { sessionId: string; checkpointRunCount: number }
-export type Comparison = { revision: string; files: string[] }
-export type Diff = { filePath: string; leftContent: string; rightContent: string }
-export type Task = { checkpoints: number[]; id: string; title: string; folder: string; date: string }
+export type Task = { id: string; title: string; folder: string; date: string }
 export type ChatError = {
   role: 'error'
   text: string
@@ -85,9 +81,6 @@ export type Commands = {
   list: [string, Entry[]]
   read: [string, string]
   write: [{ path: string; before: string; after: string }, void]
-  compare: [Checkpoint, Comparison]
-  preview: [{ revision: string; index: number }, Diff]
-  restore: [Checkpoint & { revision: string }, Comparison | null]
   history: [void, Task[]]
   remove: [string, void]
   messages: [string, { rows: Message[]; usage: Usage }]

@@ -15,3 +15,14 @@ export function activeServers(servers: Server[], folder: string) {
   // An explicitly disabled workspace override also masks the global server.
   return [...selected.values()].filter((s) => s.enabled)
 }
+
+export const builtins = {
+  'project-map': 'Find build files, test folders and modules in the current workspace.',
+  'git-changes':
+    'Review status and staged or unstaged patches in the current workspace. Requires Git on PATH.',
+}
+export type Builtin = keyof typeof builtins
+
+export function isBuiltin(value: string): value is Builtin {
+  return Object.hasOwn(builtins, value)
+}

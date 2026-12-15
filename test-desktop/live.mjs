@@ -13,17 +13,27 @@ if (!URI || !MODEL || !key || new URL(URI).protocol !== 'https:')
   throw Error('Set URI (HTTPS), MODEL and OPENROUTER_API_KEY.')
 const root = await mkdtemp(join(tmpdir(), 'live-'))
 const folder = join(root, 'sample')
+const code = process.argv[2] === 'code'
 const marker = randomBytes(4).toString('hex')
 let app,
   stage = 'startup'
 try {
-  await mkdir(join(folder, '.cline', 'rules'), { recursive: true })
-  await mkdir(join(folder, '.cline', 'workflows'), { recursive: true })
-  await writeFile(join(folder, '.cline', 'rules', 'test.md'), 'The sample build ID is ' + marker + '.')
-  await writeFile(
-    join(folder, '.cline', 'workflows', 'check.md'),
-    'Reply only with the sample build ID prefixed by BUILD-.',
-  )
+  if (code) {
+    await mkdir(folder)
+    await writeFile(join(folder, 'sum.py'), 'def add(a, b):\n    return a - b\n')
+    await writeFile(
+      join(folder, 'check.py'),
+      "from sum import add\nassert add(2, 3) == 5\nprint('PASS-" + marker + "')\n",
+    )
+  } else {
+    await mkdir(join(folder, '.cline', 'rules'), { recursive: true })
+    await mkdir(join(folder, '.cline', 'workflows'), { recursive: true })
+    await writeFile(join(folder, '.cline', 'rules', 'test.md'), 'The sample build ID is ' + marker + '.')
+    await writeFile(
+      join(folder, '.cline', 'workflows', 'check.md'),
+      'Reply only with the sample build ID prefixed by BUILD-.',
+    )
+  }
   app = await _electron.launch({
     executablePath: 'node_modules/electron/dist/electron',
     args: ['.', '--user-data-dir=' + join(root, 'profile')],
@@ -40,28 +50,34 @@ try {
   await page.getByPlaceholder('Optional', { exact: true }).fill(key)
   await page.getByPlaceholder('Model ID').fill(MODEL)
   await page.getByText('Advanced model settings').click()
-  await page.getByLabel('Tool calling').selectOption({ label: 'Text only' })
+  if (code) await page.getByLabel('Max agent iterations').fill('8')
+  else await page.getByLabel('Tool calling').selectOption({ label: 'Text only' })
   await click('Save settings')
   stage = 'workspace and command'
   await click('Open folder')
   await page.locator('main .crumb:enabled').waitFor()
   const prompt = page.getByLabel('Prompt', { exact: true })
-  await prompt.fill('/workflow che')
-  await page.getByRole('option', { name: /workflow check/ }).click()
-  stage = 'streaming completion'
-  await click('Send')
-  await page.getByRole('button', { name: 'Send', exact: true }).waitFor({ timeout: 110000 })
-  const error = await page
-    .locator('.issue')
-    .last()
-    .textContent({ timeout: 300 })
-    .catch(() => '')
-  if (error) stage += ' (HTTP ' + (error.match(/\b[45]\d\d\b/)?.[0] ?? 'unknown') + ')'
-  const response = await page.locator('article .markdown').last().innerText({ timeout: 3000 })
-  if (!response.includes('BUILD-' + marker)) throw Error()
-  console.log(
-    'Live Electron test passed. The reply used both the workspace rule and the selected workflow.',
-  )
+  if (code) {
+    stage = 'tool-enabled coding task'
+    await exerciseCode(page, click, prompt)
+  } else {
+    await prompt.fill('/workflow che')
+    await page.getByRole('option', { name: /workflow check/ }).click()
+    stage = 'streaming completion'
+    await click('Send')
+    await page.getByRole('button', { name: 'Send', exact: true }).waitFor({ timeout: 110000 })
+    const error = await page
+      .locator('.issue')
+      .last()
+      .textContent({ timeout: 300 })
+      .catch(() => '')
+    if (error) stage += ' (HTTP ' + (error.match(/\b[45]\d\d\b/)?.[0] ?? 'unknown') + ')'
+    const response = await page.locator('article .markdown').last().innerText({ timeout: 3000 })
+    if (!response.includes('BUILD-' + marker)) throw Error()
+    console.log(
+      'Live Electron test passed. The reply used both the workspace rule and the selected workflow.',
+    )
+  }
 } catch {
   // Playwright diagnostics may contain filled values. Do not log them.
   console.error('Live check failed during ' + stage)
@@ -69,4 +85,54 @@ try {
 } finally {
   await app?.close()
   await rm(root, { recursive: true, force: true, maxRetries: 3 })
+}
+
+// Only approve a narrowly scoped edit and the fixture's test command.
+async function exerciseCode(page, click, prompt) {
+  await page.evaluate(() => {
+    window.requests = []
+    window.desktop.listen((event) => {
+      if (event.kind === 'ask') window.requests.push(event)
+    })
+  })
+  await prompt.fill(
+    '/skill debug-failure Fix the addition bug in sum.py. Read sum.py and check.py, use editor to change only the operator, run exactly python3 check.py with run_commands and quote its PASS marker. Use no other commands.',
+  )
+  await click('Send')
+  const ready = page.getByRole('button', { name: 'Send', exact: true })
+  const review = page.getByRole('button', { name: 'Approve', exact: true })
+  let approved = 0
+  for (;;) {
+    await ready.or(review).first().waitFor({ timeout: 90000 })
+    if (await ready.isVisible()) break
+    const request = await page.evaluate((i) => window.requests[i], approved++)
+    const input = JSON.parse(request.input)
+    const file = join(folder, 'sum.py')
+    const correct = 'def add(a, b):\n    return a + b\n'
+    const validEdit =
+      request.name === 'editor' &&
+      [file, 'sum.py', './sum.py'].includes(input.path) &&
+      input.old_text &&
+      typeof input.new_text === 'string' &&
+      !input.insert_line &&
+      readFileSync(file, 'utf8').replace(input.old_text, () => input.new_text) === correct
+    const validCheck =
+      request.name === 'run_commands' &&
+      JSON.stringify(input.commands) === '["python3 check.py"]' &&
+      (!input.cwd || input.cwd === folder)
+    if (!validEdit && !validCheck) throw Error('Unexpected approval')
+    await click('Approve')
+    await page.waitForFunction(
+      (i) => window.requests.length > i || !document.querySelector('.review'),
+      approved,
+    )
+  }
+  const reply = await page.locator('article .markdown').last().innerText({ timeout: 3000 })
+  if (
+    !reply.includes('PASS-' + marker) ||
+    !readFileSync(join(folder, 'sum.py'), 'utf8').includes('return a + b') ||
+    approved < 2
+  )
+    throw Error()
+  console.log('Live coding test passed. The model fixed the fixture and reported the test marker.')
 }

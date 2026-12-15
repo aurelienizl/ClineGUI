@@ -1,38 +1,44 @@
-import {
-  createDefaultMcpServerClientFactory,
-  createMcpTools,
-  InMemoryMcpManager,
-  type McpServerRegistration,
-} from '@cline/sdk'
+import { createDefaultMcpServerClientFactory, createMcpTools, InMemoryMcpManager } from '@cline/sdk'
 import { redact } from '../shared/errors.ts'
 import type { McpTool } from '../shared/customization'
-import type { RuntimeTurn } from '../shared/runtime'
+import { connectBuiltin } from './builtins.ts'
+import type { RuntimeServer, RuntimeTurn } from '../shared/runtime'
 
-export function serverValues({ transport }: McpServerRegistration) {
+export function serverValues(server: RuntimeServer) {
+  if ('builtin' in server) return []
+  const { transport } = server
   return Object.values((transport.type === 'stdio' ? transport.env : transport.headers) ?? {})
 }
 
-function manager() {
-  return new InMemoryMcpManager({
+async function connect(server: RuntimeServer, folder: string) {
+  if ('builtin' in server) return connectBuiltin(server.builtin, folder)
+  const client = new InMemoryMcpManager({
     clientFactory: createDefaultMcpServerClientFactory({
       clientName: 'ClineGUI',
       restrictConfiguredHeadersToOrigin: true,
     }),
   })
+  try {
+    await client.registerServer(server)
+    return { provider: client, dispose: () => client.dispose() }
+  } catch (error) {
+    await client.dispose()
+    throw error
+  }
 }
 
-function failure(server: McpServerRegistration, error: unknown) {
+function failure(server: RuntimeServer, error: unknown) {
   return redact(
     server.name + ' · ' + (error instanceof Error ? error.message : String(error)),
     serverValues(server),
   )
 }
 
-export async function inspectServer(server: McpServerRegistration): Promise<McpTool[]> {
-  const client = manager()
+export async function inspectServer(server: RuntimeServer): Promise<McpTool[]> {
+  let connection
   try {
-    await client.registerServer(server)
-    const tools = await client.listTools(server.name)
+    connection = await connect(server, '')
+    const tools = await connection.provider.listTools(server.name)
     return tools.map(({ name, description, annotations }) => ({
       name,
       description,
@@ -41,25 +47,26 @@ export async function inspectServer(server: McpServerRegistration): Promise<McpT
   } catch (error) {
     throw Error(failure(server, error))
   } finally {
-    await client.dispose()
+    await connection?.dispose()
   }
 }
 
 // Connect only for this turn. Expose each tool to Cline with the same approval
 // choices as local tools. An offline integration shouldn't block other servers.
 export function createTurnServers() {
-  const client = manager()
+  const close: (() => Promise<void>)[] = []
   return {
     async tools(
-      { servers, mode, approval }: RuntimeTurn,
+      { servers, mode, approval, folder }: RuntimeTurn,
       policies: Record<string, { enabled: boolean; autoApprove: boolean }>,
       report: (message: string) => void,
     ) {
       const groups = await Promise.all(
         servers.map(async (server) => {
           try {
-            await client.registerServer(server)
-            const descriptors = await client.listTools(server.name)
+            const { provider, dispose } = await connect(server, folder)
+            close.push(dispose)
+            const descriptors = await provider.listTools(server.name)
             const visible = descriptors.filter(
               (tool) => mode === 'act' || tool.annotations?.readOnlyHint === true,
             )
@@ -67,7 +74,7 @@ export function createTurnServers() {
               serverName: server.name,
               provider: {
                 listTools: async () => visible,
-                callTool: (request) => client.callTool(request),
+                callTool: (request) => provider.callTool(request),
               },
               retryable: false,
               timeoutMs: server.timeoutSeconds ? server.timeoutSeconds * 1000 : undefined,
@@ -83,6 +90,8 @@ export function createTurnServers() {
       )
       return groups.flat()
     },
-    dispose: () => client.dispose(),
+    dispose: async () => {
+      await Promise.all(close.map((dispose) => dispose()))
+    },
   }
 }

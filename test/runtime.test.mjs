@@ -48,13 +48,11 @@ test('Plan and Act use the configured models and tool approvals', () => {
     profile: { model: 'act', planModel: 'plan', url: 'https://example.test/v1' },
     approval: 'read',
     mode: 'plan',
-    checkpoints: true,
     headers: { 'x-tenant': 'test' },
   }
   const plan = turnConfig(input)
   assert.equal(plan.config.modelId, 'plan')
   assert.equal(plan.config.headers['x-tenant'], 'test')
-  assert.equal(plan.config.checkpoint.enabled, true)
   assert.equal(plan.toolPolicies.editor.enabled, false)
   assert.equal(plan.toolPolicies.read_files.autoApprove, true)
   assert.equal(plan.toolPolicies.fetch_web_content.autoApprove, false)

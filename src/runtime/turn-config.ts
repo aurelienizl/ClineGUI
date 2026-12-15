@@ -80,7 +80,6 @@ export function turnConfig(input: RuntimeTurn) {
             }
           : undefined,
     sessionId,
-    checkpoint: { enabled: input.checkpoints },
     cwd: folder,
     workspaceRoot: folder,
     mode,
@@ -89,11 +88,13 @@ export function turnConfig(input: RuntimeTurn) {
     enableSpawnAgent: false,
     enableAgentTeams: false,
     systemPrompt:
-      'You are Cline, a developer assistant working in ' +
+      'You are Cline, a developer assistant working on ' +
+      (process.platform === 'win32' ? 'Windows' : process.platform) +
+      ' in ' +
       folder +
       (options.textOnly
         ? '. Answer using the supplied context. Tools are unavailable. '
-        : '. Use tools to inspect actual files and verify changes. Respect user decisions and do not retry rejected actions. ') +
+        : '. Use targeted searches and file reads to inspect the workspace. Treat @paths in the user prompt as file references. Verify edits with relevant project checks. Respect user decisions and do not retry rejected actions. ') +
       (mode === 'plan'
         ? 'Plan only. Do not modify files.'
         : options.textOnly

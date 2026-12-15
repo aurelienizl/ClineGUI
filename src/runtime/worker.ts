@@ -1,6 +1,5 @@
 import { createTurnServers, inspectServer, serverValues } from './servers'
 import { instructions, commandContext } from './instructions'
-import { compare, preview, restore } from './checkpoints'
 import { ClineCore } from '@cline/sdk'
 import { randomUUID } from 'node:crypto'
 import type { RuntimeTurn, Work, RuntimeRequest, RuntimeResponse, WorkResult } from '../shared/runtime'
@@ -22,7 +21,7 @@ const activity = createActivityStream((event) => {
 })
 const questions = new Map<string, (answer: string) => void>()
 const approvals = new Map<string, (result: { approved: boolean; reason?: string }) => void>()
-let operation: 'idle' | 'turn' | 'restore' = 'idle'
+let running = false
 let activeSession = ''
 let cancelled = false
 function rejectAll() {
@@ -87,9 +86,8 @@ core.subscribe((event) => {
 })
 
 async function run(input: RuntimeTurn) {
-  if (operation === 'restore') throw Error('Wait for the workspace restore to finish.')
-  if (operation === 'turn') throw Error('A task is already running.')
-  operation = 'turn'
+  if (running) throw Error('A task is already running.')
+  running = true
   cancelled = false
   const servers = createTurnServers()
   secrets = [input.key, ...Object.values(input.headers), ...input.servers.flatMap(serverValues)]
@@ -144,7 +142,7 @@ async function run(input: RuntimeTurn) {
     if (activeSession) await core.stop(activeSession).catch(() => {})
     await servers.dispose().catch(() => {})
     activeSession = ''
-    operation = 'idle'
+    running = false
   }
 }
 async function handle(work: Work): Promise<WorkResult<Work['name']>> {
@@ -157,25 +155,11 @@ async function handle(work: Work): Promise<WorkResult<Work['name']>> {
       return (await core.listHistory({ limit: 500 }))
         .filter((t) => t.cwd === work.payload && !t.isSubagent)
         .map((t) => ({
-          checkpoints:
-            t.metadata?.checkpoint?.history?.flatMap((c) => (c.runCount ? [c.runCount] : [])) ?? [],
           id: t.sessionId,
           title: t.metadata?.title || t.prompt || 'Untitled task',
           date: t.updatedAt,
           folder: t.cwd,
         }))
-    case 'compare':
-      return compare(core, work.payload)
-    case 'preview':
-      return preview(work.payload.revision, work.payload.index)
-    case 'restore':
-      if (operation !== 'idle') throw Error('Wait for the current operation before restoring.')
-      operation = 'restore'
-      try {
-        return await restore(core, work.payload)
-      } finally {
-        operation = 'idle'
-      }
     case 'messages': {
       const usage: Usage = { totals: {} }
       const rows = await readConversation(core, work.payload, usage)

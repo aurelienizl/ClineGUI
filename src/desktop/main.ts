@@ -48,9 +48,6 @@ const actions: Actions = {
   list: (path) => listEntries(prefs.folder, path),
   read: (path) => readDocument(prefs.folder, path),
   write: (input) => saveDocument(prefs.folder, input),
-  preview: (payload) => runtime.request({ name: 'preview', payload }),
-  compare: (input) => runtime.request({ name: 'compare', payload: { ...input, cwd: prefs.folder } }),
-  restore: (input) => runtime.request({ name: 'restore', payload: { ...input, cwd: prefs.folder } }),
   history: () => (prefs.folder ? runtime.request({ name: 'history', payload: prefs.folder }) : []),
   remove: (payload) => runtime.request({ name: 'remove', payload }),
   async messages(payload) {
@@ -67,7 +64,6 @@ const actions: Actions = {
       payload: {
         ...input,
         folder: prefs.folder,
-        checkpoints: prefs.checkpoints,
         servers: profile.advanced?.textOnly
           ? []
           : activeServers(prefs.servers, prefs.folder).map(registration),

@@ -1,17 +1,17 @@
 # ClineGUI
 
-Release candidate **1.0.0-rc.1** for Windows 11 and Ubuntu Desktop x64. ClineGUI runs the Cline SDK locally and connects to an OpenAI-compatible Chat Completions server of your choice. See the [architecture guide](ARCHITECTURE.md) for the current design and the [roadmap](ROADMAP.md) for extension parity goals.
+Release candidate **1.0.0-rc.2** for Windows 11 and Ubuntu Desktop x64. ClineGUI runs the Cline SDK locally and connects to an OpenAI-compatible Chat Completions server of your choice. See the [architecture guide](ARCHITECTURE.md) for the current design and the [release review](ROADMAP.md) for pilot checks and known limits.
 
 ## Install the release candidate
 
 These builds are unsigned. Extract the CI artifact and compare its SHA-256 digest with the accompanying `SHA256SUMS`. For pilot deployments, back up your previous user data and workspace first. Compatibility with preview builds is not guaranteed.
 
-| Platform           | Launch                                                                                                                                        |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| Ubuntu Desktop x64 | Install with `sudo apt install ./release/cline-gui_1.0.0-rc.1_amd64.deb`. Run `cline-gui` as your normal user.                                |
-| Windows 11 x64     | Run `release/ClineGUI-1.0.0-rc.1-win-x64.exe` as your normal user. The installer targets your local user profile. Launch ClineGUI from Start. |
+| Platform           | Launch                                                                                                                                |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Ubuntu Desktop x64 | Install with `sudo apt install ./cline-gui_1.0.0-rc.2_amd64.deb`. Run `cline-gui` as your normal user.                                |
+| Windows 11 x64     | Run `ClineGUI-1.0.0-rc.2-win-x64.exe` as your normal user. The installer targets your local user profile. Launch ClineGUI from Start. |
 
-After installation both apps run as the signed-in developer. Git and ripgrep are Debian dependencies. On Windows, install the workspace tools you use and make them available on PATH. The app version appears beside the logo in the sidebar.
+Run the commands from the extracted download folder. After installation both apps run as the signed-in developer. Git and ripgrep are Debian dependencies. On Windows, install the workspace tools you use and make them available on PATH. The app version appears beside the logo in the sidebar.
 
 ## Connect and work
 
@@ -24,11 +24,29 @@ Settings and SDK history live in the per-user Electron data directory. API keys 
 
 The prompt expands as you type. Shift+Enter adds a line. Scroll up or select text during a reply to stop following it. The chat scrollbar hides while following a live reply and reappears when you scroll up. Use the down arrow to jump to the latest response. Long approval requests scroll independently so the decision buttons stay visible. Markdown is formatted after streaming ends and any selection in the answer is cleared.
 
-Git checkpoints are opt-in. Use a disposable repository to evaluate them. Select a file to compare its snapshot on the left with its current content on the right. The preview opens at the first change. Scroll over either pane to move both sides together through the full file. Binary files and files over 512 KiB stay in the list without a text preview. Confirming restore affects the entire Git workspace, including edits made outside the app. It preserves chat history. Save independent backups of important work.
+## Git and recovery
+
+Use the integrated terminal for version control. RC2 removes automatic Git checkpoints and in-app restore. A chat conversation records the discussion and tool results. Reopening or deleting one does not roll back files. Save or commit important work before an editing task. Inspect changes with `git status --short`, `git diff` and `git diff --cached`. Review new files separately. The bundled Git MCP server can read status and patches for the model. In Act the model can also propose shell commands that modify the repository.
 
 ## Editor
 
 Select a file under **Files**. The editor detects syntax for common source files, scripts, markup and configuration. Use the language selector to override detection without changing the file. The toolbar provides word wrap and find and replace (Ctrl+F). Click the cursor position to jump to a line. Ctrl+S saves edits and warns if the file changed on disk.
+
+## Global starter configuration
+
+The first launch after installing or upgrading to RC2 adds seven enabled examples to the current user's global library. They work across folders. Existing files and same-name global servers take precedence. Edit, disable, move or remove examples in **Customize** (Ctrl+.). Removed examples stay removed on subsequent launches.
+
+| Entry                       | Purpose                                                                                        | Try it                                                               |
+| --------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| MCP · `project-map`         | Summarizes top-level paths and common build and test markers one level down.                   | “Map the workspace and identify how to run tests.”                   |
+| MCP · `git-changes`         | Reads Git status and staged or unstaged patches for the selected folder. Requires Git on PATH. | “Review only the staged changes.”                                    |
+| Rule · `engineering`        | Encourages focused edits, preserving unrelated work and reporting checks.                      | Adapt it to your team's coding conventions.                          |
+| Skill · `trace-code`        | Follows an input from its entry point to its effects.                                          | `/skill trace-code How is a configuration file loaded?`              |
+| Skill · `debug-failure`     | Isolates a reproducible failure and checks a fix.                                              | `/skill debug-failure Why does the import test fail on empty input?` |
+| Skill · `test-design`       | Identifies gaps in existing tests.                                                             | `/skill test-design Cover invalid dates in the parser.`              |
+| Workflow · `review-changes` | Checks local changes and reports findings by impact.                                           | `/workflow review-changes Focus on backward compatibility.`          |
+
+Both built-in MCP servers run inside the application without a network listener or extra account. A connection test checks tool discovery. The Git tool checks the repository when invoked. Tool results, including paths and patches, can be sent to the configured model. Project maps are shallow and output is capped at 12,000 characters per built-in call. Use narrower file reads for missing details. To recreate a removed server choose **Add server → Transport → Built into ClineGUI** and select its implementation.
 
 ## Customize Cline
 
@@ -86,7 +104,7 @@ The Linux wrapper uses Docker with Node 24, Git, the PTY toolchain and a virtual
 
 The Docker verification and desktop runs disable external networking inside the test container. They use a loopback model server, a disposable Git repository and a stubbed folder picker. Playwright disables Chromium sandboxing in its test launcher. Test ordinary sandboxed startup separately.
 
-For an optional live check, run `./dev live-test` after building. It uses `URI` (an HTTPS API base URL), `MODEL` and `OPENROUTER_API_KEY` from the ignored local `.env`. The driver fills the settings form in a disposable profile and makes a billable text-only request using a synthetic workspace. CI never runs this test.
+For an optional live check, run `./dev live-test` after building. It uses `URI` (an HTTPS API base URL), `MODEL` and `OPENROUTER_API_KEY` from the ignored local `.env`. The driver fills the settings form in a disposable profile and makes a billable text-only request using a synthetic workspace. Use `./dev live-test code` for a billable multi-request coding test with a disposable Python fixture and the bundled debugging skill. The driver approves only the expected edit and test command. CI runs neither live test.
 
 For native development use Node 24, npm, Git and a native build toolchain for node-pty. Run `npm ci`, `node node_modules/electron/install.js` and `npm start` in a desktop session. Run `npm run verify` with a display available. Keep platform-specific installations of `node_modules` separate.
 
@@ -106,4 +124,4 @@ The packaging check validates the version, compares every built file with its co
 
 - Test on clean Windows and Ubuntu machines, including install, ordinary-user sandboxed launch, terminal, keyring, upgrade and removal. Verify the company endpoint. Git and ripgrep are Debian dependencies. On Windows workspace tools must be available on PATH.
 - Audit production dependencies with `./dev npm audit --omit=dev`. Review build-time dependency advisories separately, review licenses and sign the distribution packages.
-- Finish extension parity. This version handles one workspace and active turn at a time. It lacks hook management, interactive MCP OAuth, subagents, browser automation, multi-root navigation, notebook actions, rich attachments and conversation export. Checkpoint restore is workspace-only. Task history lists up to 500 recent SDK sessions before folder filtering. The editor supports one UTF-8 file up to 3 MiB. Performance targets remain unverified.
+- Follow the [release review](ROADMAP.md) to check the daily coding workflow and record pilot results.

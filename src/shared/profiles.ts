@@ -9,7 +9,6 @@ export function defaultPreferences(): Preferences {
     theme: 'dark',
     approval: 'read',
     secure: false,
-    checkpoints: false,
   }
 }
 

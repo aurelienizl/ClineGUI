@@ -22,21 +22,21 @@ test('desktop workflow', { timeout: 150000 }, async (t) => {
   })
   await writeFile(join(folder, 'sample.cpp'), 'int main() { return 7; }')
   await writeFile(join(folder, 'hello.md'), '# Hello')
-  await writeFile(join(folder, 'scroll.txt'), lines('Before'))
-  await writeFile(join(folder, 'sparse.txt'), lines('Unchanged'))
   const git = (...args) => execFileSync('git', args, { cwd: folder })
   git('init', '-q')
-  git('add', 'hello.md', 'scroll.txt', 'sparse.txt')
+  git('add', 'hello.md')
   git('-c', 'user.name=Tester', '-c', 'user.email=test@example.com', 'commit', '-qm', 'Initial')
   const server = await startModelServer(t)
-  app = await _electron.launch({
-    executablePath: process.env.GUI_BINARY || 'node_modules/electron/dist/electron',
-    args: [
-      ...(process.env.GUI_BINARY ? [] : ['.']),
-      '--user-data-dir=' + join(folder, '.git', 'profile'),
-    ],
-    timeout: 15000,
-  })
+  const launch = () =>
+    _electron.launch({
+      executablePath: process.env.GUI_BINARY || 'node_modules/electron/dist/electron',
+      args: [
+        ...(process.env.GUI_BINARY ? [] : ['.']),
+        '--user-data-dir=' + join(folder, '.git', 'profile'),
+      ],
+      timeout: 15000,
+    })
+  app = await launch()
   const page = await app.firstWindow()
   page.setDefaultTimeout(7500)
   const pageErrors = []
@@ -55,15 +55,32 @@ test('desktop workflow', { timeout: 150000 }, async (t) => {
     await editDocument(ui)
     await resumeConversation(ui)
     await reviewChanges(ui)
+    await checkStarters(ui)
     await checkCustomization(ui)
     await checkAgentControls(ui)
     await checkPlanMode(ui)
     await checkRetries(ui)
     await checkScrolling(ui)
+    assert.equal(git('for-each-ref', 'refs/cline/').toString(), '')
+    assert.equal(git('stash', 'list').toString(), '')
     assert.deepEqual(pageErrors, [])
+    await click('Customize')
+    await click('Disable git-changes')
+    await page.getByRole('button', { name: 'Enable git-changes' }).waitFor()
+    await click('Close customization')
+    await app.close()
+    const library = join(folder, '.git', 'profile', 'cline')
+    await rm(join(library, 'workflows', 'review-changes.md'))
+    await writeFile(join(library, 'rules', 'engineering.md'), 'Custom rule')
+    app = await launch()
+    const reopened = await app.firstWindow()
+    await reopened.getByRole('button', { name: 'Customize', exact: true }).click()
+    await reopened.getByRole('button', { name: 'Enable git-changes' }).waitFor({ timeout: 7500 })
+    await assert.rejects(readFile(join(library, 'workflows', 'review-changes.md')), /ENOENT/)
+    assert.equal(await readFile(join(library, 'rules', 'engineering.md'), 'utf8'), 'Custom rule')
   } catch (e) {
     console.error(pageErrors)
-    console.error((await page.locator('body').innerText()).slice(0, 1200))
+    if (!page.isClosed()) console.error((await page.locator('body').innerText()).slice(0, 1200))
     throw e
   }
 })
@@ -104,7 +121,6 @@ async function configureConnection({ app, page, click, server }) {
   await page.getByLabel('Context compaction').selectOption({ label: 'Basic · trim older context' })
   await page.locator('dialog .advanced').evaluate((el) => el.scrollIntoView({ block: 'center' }))
   if (process.env.CAPTURE) await page.screenshot({ path: 'release/advanced.png' })
-  await page.getByRole('checkbox').check()
   await click('Save settings')
   await page.locator('dialog').waitFor({ state: 'detached' })
   const dataDir = await app.evaluate(({ app }) => app.getPath('userData'))
@@ -206,13 +222,13 @@ async function resumeConversation({ page, click, server }) {
   assert.match(JSON.stringify(server.requests.at(-1).messages), /Check the workspace/)
 }
 async function reviewChanges({ page, click, folder, server }) {
-  const requestEdit = () =>
+  const requestEdit = (before, after) =>
     server.tool('editor', {
       path: join(folder, 'hello.md'),
-      old_text: '# Hello world',
-      new_text: '# Updated',
+      old_text: before,
+      new_text: after,
     })
-  requestEdit()
+  requestEdit('# Hello world', '# Updated')
   await page.locator('textarea').fill('Update the title')
   await click('Send')
   await page.getByText('Approve', { exact: true }).waitFor()
@@ -222,59 +238,13 @@ async function reviewChanges({ page, click, folder, server }) {
   assert.equal(await page.locator('.review').count(), 0)
   await page.getByRole('button', { name: 'Send', exact: true }).waitFor()
   assert.equal(await readFile(join(folder, 'hello.md'), 'utf8'), '# Updated')
-  await writeFile(join(folder, 'scroll.txt'), lines('After'))
-  await writeFile(join(folder, 'sparse.txt'), lines('Unchanged').replace('Unchanged 220', 'Edited 220'))
-  await writeFile(join(folder, 'z-large.txt'), 'x'.repeat(2 * 1024 * 1024))
-  const start = performance.now()
-  await click('Checkpoints')
-  await page.locator('.cm-mergeView').waitFor()
-  console.log('Time to first diff (ms)', Math.round(performance.now() - start))
-  const fileSelect = page.locator('.checkpoints select').last()
-  await fileSelect.selectOption({ label: 'scroll.txt' })
-  const diff = page.locator('.cm-mergeView')
-  await diff.getByText('After 1', { exact: true }).waitFor()
-  const bounds = await diff.boundingBox()
-  if (process.env.CAPTURE) await page.screenshot({ path: 'release/diff.png' })
-  const wheelDiff = async (side, delta) => {
-    await page.mouse.move(bounds.x + bounds.width * side, bounds.y + bounds.height / 2)
-    await page.mouse.wheel(0, delta)
-  }
-  await wheelDiff(0.75, 12000)
-  await page.waitForFunction(() => document.querySelector('.cm-mergeView').scrollTop > 100)
-  await diff.getByText('Before 400', { exact: true }).waitFor()
-  await diff.getByText('After 400', { exact: true }).waitFor()
-  await wheelDiff(0.25, -12000)
-  await page.waitForFunction(() => document.querySelector('.cm-mergeView').scrollTop === 0)
-  await fileSelect.selectOption({ label: 'sparse.txt' })
-  await diff.getByText('Edited 220', { exact: true }).waitFor()
-  await page.waitForFunction(() => document.querySelector('.cm-mergeView').scrollTop > 100)
-  await wheelDiff(0.25, -12000)
-  await diff.getByText('Unchanged 1', { exact: true }).first().waitFor()
-  await wheelDiff(0.75, 12000)
-  await diff.getByText('Unchanged 400', { exact: true }).last().waitFor()
-  await fileSelect.selectOption({ label: 'z-large.txt' })
-  await page.locator('dialog').getByText('Preview omitted for files over 512 KiB.').waitFor()
-  await fileSelect.selectOption({ label: 'hello.md' })
-  await page.locator('.cm-mergeView').waitFor()
-  await click('Restore workspace')
-  await writeFile(join(folder, 'hello.md'), '# Updated during review')
-  await click('Confirm restore')
-  await page
-    .locator('dialog')
-    .getByText('Files changed during review. Check the latest comparison.')
-    .waitFor()
-  assert.equal(await readFile(join(folder, 'hello.md'), 'utf8'), '# Updated during review')
-  await click('Restore workspace')
-  await click('Confirm restore')
-  await page.locator('dialog').waitFor({ state: 'detached' })
-  assert.equal(await readFile(join(folder, 'hello.md'), 'utf8'), '# Hello world')
-  requestEdit()
+  requestEdit('# Updated', '# Cancelled')
   await page.locator('textarea').fill('Cancel me')
   await click('Send')
   await page.getByText('Approve', { exact: true }).waitFor()
   await click('Stop')
   await page.getByRole('button', { name: 'Send', exact: true }).waitFor()
-  assert.equal(await readFile(join(folder, 'hello.md'), 'utf8'), '# Hello world')
+  assert.equal(await readFile(join(folder, 'hello.md'), 'utf8'), '# Updated')
 }
 async function checkPlanMode({ page, click, server }) {
   const { requests, headers } = server
@@ -284,6 +254,12 @@ async function checkPlanMode({ page, click, server }) {
   await click('Send')
   await page.getByText('Hello developer', { exact: true }).first().waitFor()
   assert.equal(requests.at(-1).model, 'other')
+  const available = requests.at(-1).tools.map((t) => t.function.name)
+  for (const name of ['read_files', 'search_codebase', 'project_map', 'git_changes'])
+    assert.ok(
+      available.some((t) => t.includes(name)),
+      available.join(' '),
+    )
   assert.ok(headers.every((h) => h.authorization === 'Bearer dummy'))
   assert.ok(
     !requests
@@ -675,7 +651,7 @@ async function checkCustomization({ app, page, click, server }) {
   await prompt.fill('/')
   await page.getByRole('option', { name: /audit/ }).waitFor()
   await prompt.press('ArrowDown')
-  await page.getByRole('option', { name: /release-review/, selected: true }).waitFor()
+  await page.getByRole('option', { name: /debug-failure/, selected: true }).waitFor()
   if (process.env.CAPTURE) await page.screenshot({ path: 'release/all-commands.png' })
   await prompt.press('Escape')
   assert.equal(await prompt.inputValue(), '/')
@@ -712,7 +688,7 @@ async function checkCustomization({ app, page, click, server }) {
     await click('Approve')
   await ready()
   assert.match(JSON.stringify(server.requests.at(-1).messages), /Check glossary/)
-  await prompt.fill('/skill')
+  await prompt.fill('/skill au')
   await page.getByRole('option', { name: /audit/ }).waitFor()
   await prompt.press('Enter')
   assert.equal(await prompt.inputValue(), '/skill audit ')
@@ -725,6 +701,7 @@ async function checkCustomization({ app, page, click, server }) {
   await page.getByText('Context compacted', { exact: true }).first().waitFor()
   const checkActive = () => {
     const system = server.requests.at(-1).messages.find((m) => m.role === 'system').content
+    assert.match(system, /Preserve unrelated work/)
     assert.match(system, /Check release omega-23/)
     assert.match(system, /Check glossary/)
     assert.match(system, /Follow convention alpha-92/)
@@ -754,7 +731,7 @@ async function checkCustomization({ app, page, click, server }) {
   await click('Customize')
   confirm()
   await click('Remove builds')
-  await page.getByText('No MCP servers yet').waitFor()
+  await page.getByText('builds', { exact: true }).waitFor({ state: 'detached' })
   for (const [kind, name] of [
     ['rule', 'style-guide'],
     ['skill', 'audit'],
@@ -764,7 +741,63 @@ async function checkCustomization({ app, page, click, server }) {
     await selectEntry(name)
     confirm()
     await click('Delete ' + kind)
-    await page.getByText('No ' + kind + 's found').waitFor()
+    await page.locator('.customize .item').filter({ hasText: name }).waitFor({ state: 'detached' })
   }
   await click('Close customization')
+}
+
+async function checkStarters({ page, click, server }) {
+  await click('New task')
+  assert.equal(
+    await page.locator('[title="Open files"], [title="Browse files to add context"]').count(),
+    0,
+  )
+  await click('Customize')
+  await page.getByRole('button', { name: 'Disable git-changes' }).waitFor()
+  if (process.env.CAPTURE) await page.screenshot({ path: 'release/starters.png' })
+  await page.locator('.customize .item').filter({ hasText: 'project-map' }).click()
+  await click('Test connection')
+  await page.getByText('Connected · 1 tool').waitFor()
+  await click('Cancel')
+  await click('Close customization')
+  const prompt = page.getByLabel('Prompt', { exact: true })
+  await prompt.fill('/workflow review')
+  await page.getByRole('option', { name: /review-changes.*Review local changes/ }).click()
+  await click('Send')
+  const ready = () => page.getByRole('button', { name: 'Send', exact: true }).waitFor()
+  await ready()
+  const request = server.requests.at(-1)
+  const names = request.tools.map((t) => t.function.name)
+  console.log('Act tools', names.join(' '))
+  for (const name of [
+    'read_files',
+    'search_codebase',
+    'editor',
+    'run_commands',
+    'ask_question',
+    'skills',
+  ])
+    assert.ok(names.includes(name), names.join(' '))
+  const system = request.messages.find((m) => m.role === 'system').content
+  assert.match(system, /Preserve unrelated work/)
+  assert.match(system, /Return findings in order of impact/)
+  for (const name of ['trace-code', 'test-design', 'debug-failure'])
+    assert.match(JSON.stringify(request), new RegExp(name))
+  for (const [tool, marker] of [
+    ['project_map', /sample.cpp/],
+    ['git_changes', /## /],
+  ]) {
+    const name = names.find((n) => n.includes(tool))
+    assert.ok(name, names.join(' '))
+    server.tool(name, {})
+    await prompt.fill('Use ' + tool)
+    await click('Send')
+    await click('Approve')
+    await ready()
+    const result = server.requests
+      .at(-1)
+      .messages.filter((m) => m.role === 'tool')
+      .at(-1)
+    assert.match(result.content, marker)
+  }
 }

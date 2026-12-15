@@ -65,6 +65,9 @@
   font-weight: 550;
 }
 .customize .item small {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
   margin-top: 3px;
 }
 .customize .entry .chosen {
