@@ -60,7 +60,18 @@ export function resolveServer(
     remember?.(storageKey, value)
     return { name: key, saved: true }
   })
-  const server: Server = { id, name, enabled: !!draft.enabled, type, target, args, cwd, timeout, values }
+  const server: Server = {
+    id,
+    workspace: draft.workspace || undefined,
+    name,
+    enabled: !!draft.enabled,
+    type,
+    target,
+    args,
+    cwd,
+    timeout,
+    values,
+  }
   const fields = Object.fromEntries(entries)
   const registration: McpServerRegistration = {
     name,

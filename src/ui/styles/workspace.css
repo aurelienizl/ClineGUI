@@ -9,7 +9,7 @@ main,
 }
 aside {
   background: var(--sidebar);
-  width: 240px;
+  width: 248px;
   padding: 0 12px 12px;
   border-right: 1px solid var(--line);
   flex: none;
@@ -18,14 +18,20 @@ aside {
   font-size: 17px;
   font-weight: 650;
   letter-spacing: -0.7px;
-  height: 68px;
+  height: 66px;
+  flex: none;
   padding-left: 9px;
 }
 .brand small {
   margin-top: 2px;
   color: var(--sub);
   font-size: 12px;
-  font-weight: 450;
+  font-weight: 500;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 10px;
+  padding: 1px 5px;
   letter-spacing: normal;
 }
 .new,
@@ -39,7 +45,11 @@ aside {
   background: var(--surface);
   border: 1px solid var(--edge);
   color: var(--ink);
-  margin: 7px 0;
+  margin: 4px 0 10px;
+  height: 40px;
+  border-radius: 12px;
+  background: linear-gradient(110deg, var(--tint), var(--surface));
+  border-color: color-mix(in srgb, var(--mint) 25%, var(--edge));
 }
 .new svg,
 .nav.active svg {
@@ -54,24 +64,36 @@ kbd {
   color: var(--dim);
 }
 .tabs {
-  border-bottom: 1px solid var(--line);
-  margin: 22px 2px 12px;
-  gap: 18px;
+  border-radius: 11px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  padding: 3px;
+  gap: 3px;
+  margin: 17px 0 10px;
 }
 .tabs button {
-  background: none !important;
-  padding: 5px 3px 11px;
-  border-radius: 0;
-  border-bottom: 2px solid transparent;
+  flex: 1;
   font-size: 12px;
+  padding: 6px 0;
 }
-.tabs .active {
-  border-color: var(--mint);
+.tabs button.active {
+  background: var(--hover);
+  color: var(--ink);
+  box-shadow: 0 1px 3px #0001;
+}
+.tabs .active svg {
+  color: var(--accent);
 }
 .search {
-  padding: 6px 9px;
+  padding: 7px 9px;
   color: var(--dim);
   font-size: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin-bottom: 6px;
+}
+.search input:focus-visible {
+  outline: none;
 }
 .search input {
   flex: 1;
@@ -117,6 +139,7 @@ kbd {
   display: grid;
   margin-top: auto;
   padding-top: 10px;
+  border-top: 1px solid var(--line);
 }
 main,
 .body,
@@ -128,7 +151,7 @@ main,
   min-width: 0;
 }
 header {
-  height: 54px;
+  height: 55px;
   padding: 0 18px;
   font-size: 12px;
   border-bottom: 1px solid var(--line);
@@ -155,6 +178,7 @@ main > header > button:not(.crumb) {
   display: flex;
 }
 .status {
+  background: var(--sidebar);
   border-top: 1px solid var(--line);
   padding: 0 12px;
   height: 32px;
@@ -225,4 +249,69 @@ main > header > button:not(.crumb) {
 .terminal .attach-output:hover:not(:disabled) {
   background: #28323a;
   color: white;
+}
+.code .cm-editor {
+  font-size: 13px;
+  background: var(--bg);
+  color: var(--ink);
+}
+.code .cm-scroller {
+  line-height: 1.65;
+}
+.code .cm-gutters,
+.code .cm-panels {
+  background: var(--sidebar);
+  color: var(--sub);
+  border-color: var(--line);
+}
+.code .cm-panel button,
+.code .cm-panel input {
+  display: inline-block;
+  width: auto;
+}
+.editor-info {
+  flex: none;
+  padding: 4px 12px 4px 6px;
+  font-size: 11px;
+  color: var(--sub);
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.editor-info select {
+  font-size: 12px;
+  padding: 3px 6px;
+  width: auto;
+  background: var(--surface);
+  border: none;
+}
+.editor-info button {
+  padding: 3px 6px;
+}
+
+.task .nav.active,
+.scroll .nav.active {
+  background: var(--tint);
+  color: var(--accent);
+}
+.editor header {
+  background: var(--surface);
+}
+.code .cm-search button.cm-button {
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  color: var(--ink);
+  padding: 3px 7px;
+}
+.code .cm-search input.cm-textfield {
+  padding: 4px 6px;
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+}
+.code .cm-panels .cm-search {
+  font-size: 12px;
+  padding: 8px 22px 8px 8px;
 }

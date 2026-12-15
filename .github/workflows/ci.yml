@@ -26,21 +26,26 @@ jobs:
         run: |
           ./dev npm ci
           ./dev node node_modules/electron/install.js
+      - name: Audit production dependencies
+        run: ./dev npm audit --omit=dev --audit-level=high
       - name: Check formatting, types, unit tests and Electron workflows
         run: ./dev verify
       - name: Package and test the installed application
         run: |
           ./dev node_modules/.bin/electron-builder --linux deb --x64 --publish never
           ./packaging/test-install
+          (cd release && sha256sum *.deb > SHA256SUMS)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: cline-gui-ubuntu-x64
-          path: release/*.deb
+          path: |
+            release/*.deb
+            release/SHA256SUMS
           if-no-files-found: error
           retention-days: 7
 
   windows:
-    name: Build Windows x64 portable
+    name: Install and test Windows x64
     runs-on: windows-2025
     timeout-minutes: 25
     steps:
@@ -53,13 +58,17 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node node_modules/electron/install.js
-      - run: npm run build
-      - run: npx --no-install electron-builder --win portable --x64 --publish never
+      - run: npm run win
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Verify the per-user installer and exercise the installed app
+        shell: pwsh
+        run: ./packaging/test-windows.ps1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: cline-gui-windows-x64
-          path: release/*.exe
+          path: |
+            release/*.exe
+            release/SHA256SUMS
           if-no-files-found: error
           retention-days: 7

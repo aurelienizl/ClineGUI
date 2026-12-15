@@ -6,7 +6,13 @@ mkdir -p .build-cache
 # electron-builder downloads CommonJS programs into this directory.
 echo '{"type":"commonjs"}' > .build-cache/package.json
 network=bridge
-if [ "${1:-}" = desktop-test ]; then
+if [ "${1:-}" = live-test ]; then
+  # The test app can see only the build and dependencies, never the source tree or .env.
+  exec docker run --init --rm -i --user "$(id -u):$(id -g)" \
+    -v "$PWD/node_modules:/workspace/node_modules:ro" -v "$PWD/dist:/workspace/dist:ro" \
+    -v "$PWD/package.json:/workspace/package.json:ro" -v "$PWD/test-desktop/live.mjs:/workspace/live.mjs:ro" \
+    clinegui-test xvfb-run -a node live.mjs < .env
+elif [ "${1:-}" = desktop-test ]; then
   shift
   network=none
   if [ -n "${GUI_BINARY:-}" ]; then

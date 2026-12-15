@@ -1,3 +1,4 @@
+import { activeServers } from '../shared/servers'
 import { terminalAction, closeTerminal } from './terminal'
 import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 import { join } from 'node:path'
@@ -69,7 +70,7 @@ const actions: Actions = {
         checkpoints: prefs.checkpoints,
         servers: profile.advanced?.textOnly
           ? []
-          : prefs.servers.filter((s) => s.enabled).map(registration),
+          : activeServers(prefs.servers, prefs.folder).map(registration),
         profile,
         ...credentials(profile),
         approval: prefs.approval,

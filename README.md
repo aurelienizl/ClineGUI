@@ -1,15 +1,17 @@
 # ClineGUI
 
-Developer preview for Windows 11 and Ubuntu Desktop x64. ClineGUI runs the Cline SDK locally and connects to an OpenAI-compatible Chat Completions server of your choice. See the [architecture guide](ARCHITECTURE.md) for the current design and the [roadmap](ROADMAP.md) for extension parity goals.
+Release candidate **1.0.0-rc.1** for Windows 11 and Ubuntu Desktop x64. ClineGUI runs the Cline SDK locally and connects to an OpenAI-compatible Chat Completions server of your choice. See the [architecture guide](ARCHITECTURE.md) for the current design and the [roadmap](ROADMAP.md) for extension parity goals.
 
-## Try the preview
+## Install the release candidate
 
-These are unsigned preview builds. Check the SHA-256 digest against `release/SHA256SUMS`.
+These builds are unsigned. Extract the CI artifact and compare its SHA-256 digest with the accompanying `SHA256SUMS`. For pilot deployments, back up your previous user data and workspace first. Compatibility with preview builds is not guaranteed.
 
-| Platform           | Launch                                                                                                               |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| Ubuntu Desktop x64 | Install with `sudo apt install ./release/cline-gui_0.1.7_amd64.deb`. Run `cline-gui` as your normal user.            |
-| Windows 11 x64     | Run `release/ClineGUI-0.1.7-win-x64.exe` as your normal user. The portable launcher extracts its runtime at startup. |
+| Platform           | Launch                                                                                                                                        |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ubuntu Desktop x64 | Install with `sudo apt install ./release/cline-gui_1.0.0-rc.1_amd64.deb`. Run `cline-gui` as your normal user.                                |
+| Windows 11 x64     | Run `release/ClineGUI-1.0.0-rc.1-win-x64.exe` as your normal user. The installer targets your local user profile. Launch ClineGUI from Start. |
+
+After installation both apps run as the signed-in developer. Git and ripgrep are Debian dependencies. On Windows, install the workspace tools you use and make them available on PATH. The app version appears beside the logo in the sidebar.
 
 ## Connect and work
 
@@ -24,18 +26,26 @@ The prompt expands as you type. Shift+Enter adds a line. Scroll up or select tex
 
 Git checkpoints are opt-in. Use a disposable repository to evaluate them. Select a file to compare its snapshot on the left with its current content on the right. The preview opens at the first change. Scroll over either pane to move both sides together through the full file. Binary files and files over 512 KiB stay in the list without a text preview. Confirming restore affects the entire Git workspace, including edits made outside the app. It preserves chat history. Save independent backups of important work.
 
+## Editor
+
+Select a file under **Files**. The editor detects syntax for common source files, scripts, markup and configuration. Use the language selector to override detection without changing the file. The toolbar provides word wrap and find and replace (Ctrl+F). Click the cursor position to jump to a line. Ctrl+S saves edits and warns if the file changed on disk.
+
 ## Customize Cline
 
 Open **Customize** in the sidebar or press **Ctrl+.** between turns. Changes take effect on the next prompt.
 
-- **MCP servers** adds tools across workspaces. Choose a local executable (stdio), Streamable HTTP or SSE. Enter one argument per line for local commands. Use **Test connection** to start the process or contact the endpoint and inspect its tools. Save, edit, disable or remove a server from the list. Local commands run as your user and require their own dependencies. Keep secrets in environment values or headers. These use the same storage as API keys. URLs and arguments are stored as plain text. After changing a destination, re-enter protected values.
+- **MCP servers** connects tools to the current workspace or to all workspaces. Select the scope when creating or editing a server. An entry for the current folder overrides a global entry of the same name, even if the workspace entry is disabled. Server settings stay in your local profile. Opening a repository never imports MCP servers into this list. Choose a local executable (stdio), Streamable HTTP or SSE. Enter one argument per line for local commands. Use **Test connection** to start the process or contact the endpoint and inspect its tools. Save, edit, disable or remove a server from the list. Local commands run as your user and require their own dependencies. Keep secrets in environment values or headers. These use the same storage as API keys. URLs and arguments are stored as plain text. After changing a destination, re-enter protected values.
 - **Rules** adds project conventions to Cline's context. Try a rule named `tests` with the text “Run the relevant unit tests after changing code.”
 - **Skills** stores task-specific guidance. Give each skill a description of when to use it and put the steps below the Markdown front matter.
 - **Workflows** stores repeatable prompts. For example, save a `review` workflow asking Cline to summarize changes and highlight missing tests. Start a prompt with `/review` followed by any additional context. Click a skill or workflow command to insert it before the current draft. Review the draft and send it when ready.
 
+Type `/` at the start of the prompt or use the slash button. Type `/skill` or `/workflow` and part of the name to filter commands. Use the arrow keys to select, Enter or Tab to insert, and Esc to dismiss. For example, `/workflow review focus on database changes` loads the review instructions and supplies the focus for this request. You can also use `/review`.
+
+After context compaction or reopening a conversation, the next turn reloads the enabled rules, previously invoked skills and latest workflow from disk. MCP tools are discovered again for the selected folder. Start a new task to clear the task-specific instructions. Old chat messages may still contain previous instructions or results.
+
 Plan exposes MCP tools that the server marks as read-only. Act exposes all listed tools. MCP calls require review unless YOLO is selected. Text-only profiles skip these servers. A failed connection appears in chat and the remaining tools stay available.
 
-Choose **Workspace** to share Markdown files in `.cline/rules/<name>.md`, `.cline/skills/<name>/SKILL.md` or `.cline/workflows/<name>.md`. **Global** uses the equivalent folders under `cline` in ClineGUI's per-user data directory. Open an entry to edit, enable, disable or delete its Markdown file. Disabling writes `disabled: true` in the front matter. The app leaves supporting files in place. Instructions discovered in other locations, such as `AGENTS.md`, open read-only. Refresh the list after editing files externally.
+Choose **Workspace** to share Markdown files in `.cline/rules/<name>.md`, `.cline/skills/<name>/SKILL.md` or `.cline/workflows/<name>.md`. **Global** uses the equivalent folders under `cline` in ClineGUI's per-user data directory. Open an entry to edit, change scope, enable, disable or delete its Markdown file. Changing scope moves the file when saved. Move a skill with supporting files as a complete folder using your file manager. Disabling writes `disabled: true` in the front matter. The app leaves supporting files in place. Instructions discovered in other locations, such as `AGENTS.md`, open read-only. Refresh the list after editing files externally.
 
 ## Questions and tool output
 
@@ -76,15 +86,13 @@ The Linux wrapper uses Docker with Node 24, Git, the PTY toolchain and a virtual
 
 The Docker verification and desktop runs disable external networking inside the test container. They use a loopback model server, a disposable Git repository and a stubbed folder picker. Playwright disables Chromium sandboxing in its test launcher. Test ordinary sandboxed startup separately.
 
+For an optional live check, run `./dev live-test` after building. It uses `URI` (an HTTPS API base URL), `MODEL` and `OPENROUTER_API_KEY` from the ignored local `.env`. The driver fills the settings form in a disposable profile and makes a billable text-only request using a synthetic workspace. CI never runs this test.
+
 For native development use Node 24, npm, Git and a native build toolchain for node-pty. Run `npm ci`, `node node_modules/electron/install.js` and `npm start` in a desktop session. Run `npm run verify` with a display available. Keep platform-specific installations of `node_modules` separate.
 
 ## Packaging
 
-Build the Linux package with `./dev npm run deb`. Exercise its staged application with `GUI_BINARY=release/linux-unpacked/cline-gui ./dev desktop-test`. On Windows use `npm ci` and `npm run win`. For an unsigned Windows preview from Linux, after the frontend build run
-
-```sh
-./dev node_modules/.bin/electron-builder --win portable --x64 -c.win.signAndEditExecutable=false
-```
+Build the Linux package with `./dev npm run deb`. Exercise its staged application with `GUI_BINARY=release/linux-unpacked/cline-gui ./dev desktop-test`. On Windows use `npm ci` and `npm run win`. The per-user NSIS installer and the Debian package are generated in `release/`. The Windows runner installs the package, checks the launch privilege manifest and exercises a local conversation and PowerShell. Use a standard Windows 11 account to confirm enterprise trust and signing behavior before rollout.
 
 To verify the installed package on Ubuntu 24.04, run `./packaging/test-install` after building the Debian package with the Docker wrapper. This installs the package inside a disposable image, checks dynamic linking and compares the installed archive with staging. Playwright then runs the desktop workflow as an ordinary user with external networking disabled. The driver receives a separate Node binary outside PATH.
 
@@ -92,10 +100,10 @@ The packaging check validates the version, compares every built file with its co
 
 ## Continuous integration
 
-[GitHub Actions](.github/workflows/ci.yml) runs on pushes and pull requests and supports manual runs. The Ubuntu job runs the full verification suite, builds the Debian package and tests the installed application. The Windows job builds the portable executable on a Windows runner. Both jobs upload unsigned x64 artifacts for seven days. The desktop tests use loopback fixtures for the model and MCP server and require no API credentials.
+[GitHub Actions](.github/workflows/ci.yml) runs on pushes and pull requests and supports manual runs. The Ubuntu job runs the full verification suite, builds the Debian package and tests the installed application. The Windows job builds and tests the per-user installer on a Windows runner. Both jobs upload unsigned x64 artifacts with checksums for seven days. The desktop tests use loopback fixtures for the model and MCP server and require no API credentials.
 
 ## Before production
 
 - Test on clean Windows and Ubuntu machines, including install, ordinary-user sandboxed launch, terminal, keyring, upgrade and removal. Verify the company endpoint. Git and ripgrep are Debian dependencies. On Windows workspace tools must be available on PATH.
-- Resolve dependency advisories, review licenses and sign release artifacts. The initial production audit reports 18 entries including two critical entries in the SDK's simple-git dependency chain.
+- Audit production dependencies with `./dev npm audit --omit=dev`. Review build-time dependency advisories separately, review licenses and sign the distribution packages.
 - Finish extension parity. This version handles one workspace and active turn at a time. It lacks hook management, interactive MCP OAuth, subagents, browser automation, multi-root navigation, notebook actions, rich attachments and conversation export. Checkpoint restore is workspace-only. Task history lists up to 500 recent SDK sessions before folder filtering. The editor supports one UTF-8 file up to 3 MiB. Performance targets remain unverified.

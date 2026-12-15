@@ -50,7 +50,7 @@ test('SDK instruction discovery, slash expansion and managed files', async (t) =
   t.after(() => rm(dir, { recursive: true, force: true }))
   process.env.CLINE_DIR = join(dir, 'global')
   process.env.HOME = dir
-  const { instructions, expandCommand, setEnabled } = await import('../src/runtime/instructions.ts')
+  const { instructions, commandContext, setEnabled } = await import('../src/runtime/instructions.ts')
   const folder = join(dir, 'workspace')
   await mkdir(folder)
   const run = (request) => instructions(folder, request)
@@ -71,13 +71,17 @@ test('SDK instruction discovery, slash expansion and managed files', async (t) =
     await assert.rejects(run(create), /EEXIST/)
     if (kind !== 'rule') {
       assert.equal(item.command, name)
-      const expanded = await expandCommand(folder, '/' + name + ' argument')
+      const expanded = await commandContext(folder, '/' + name + ' argument')
       assert.match(expanded, /Run the custom/)
-      assert.match(expanded, /argument/)
+      assert.equal(expanded, await commandContext(folder, '/' + kind + ' ' + name))
+      assert.equal(
+        expanded,
+        await commandContext(folder, 'continue', [{ role: 'user', content: '/' + kind + ' ' + name }]),
+      )
     }
     const off = await run({ action: 'toggle', path, enabled: false, before: content })
     assert.equal(off.items.find((i) => i.path === path)?.enabled, false)
-    assert.equal(await expandCommand(folder, '/' + name), '/' + name)
+    assert.equal(await commandContext(folder, '/' + name), '')
     await assert.rejects(run({ action: 'delete', path, before: content }), /changed/)
     const saved = await run({
       action: 'save',
@@ -86,7 +90,16 @@ test('SDK instruction discovery, slash expansion and managed files', async (t) =
       content: 'Updated instructions',
     })
     assert.equal(saved.items.find((i) => i.path === path)?.enabled, true)
-    await run({ action: 'delete', path, before: saved.content })
+    const moved = await run({
+      action: 'save',
+      scope: scope === 'global' ? 'workspace' : 'global',
+      path,
+      before: saved.content,
+      content: saved.content,
+    })
+    assert.notEqual(moved.path, path)
+    assert.equal(await readFile(moved.path, 'utf8'), saved.content)
+    await run({ action: 'delete', path: moved.path, before: saved.content })
     await assert.rejects(readFile(path), /ENOENT/)
   }
   const create = {
@@ -97,7 +110,7 @@ test('SDK instruction discovery, slash expansion and managed files', async (t) =
     name: '../oops',
   }
   await assert.rejects(run(create), /file name/)
-  await symlink(dir, join(folder, '.cline', 'skills'), 'dir')
+  await symlink(dir, join(folder, '.cline', 'skills', 'linked'), 'dir')
   await assert.rejects(run({ ...create, name: 'linked' }), /linked/)
   const imported = join(folder, 'AGENTS.md')
   await writeFile(imported, 'Do stuff.')
@@ -206,4 +219,25 @@ test('SSE uses the configured headers on the event stream and message requests',
   })
   assert.deepEqual(tools, [])
   assert.ok(headers.length >= 3 && headers.every((value) => value === 'ok'))
+})
+
+test('workspace MCP overrides are isolated, including a disabled override', async () => {
+  const { activeServers, visibleServers } = await import('../src/shared/servers.ts')
+  const project = { ...draft, workspace: '/project', id: 'local' }
+  const other = { ...draft, workspace: '/other', id: 'external' }
+  assert.deepEqual(activeServers([project, draft, other], '/project'), [project])
+  assert.deepEqual(activeServers([draft, project, other], '/other'), [other])
+  assert.deepEqual(visibleServers([draft, project, other], ''), [draft])
+  assert.deepEqual(activeServers([draft, { ...project, enabled: false }], '/project'), [])
+})
+test('command prefixes distinguish commands, paths and parameters', async () => {
+  const { commandPrefix, suggestions } = await import('../src/shared/commands.ts')
+  const skill = { kind: 'skill', command: 'audit', enabled: true }
+  const flow = { kind: 'workflow', command: 'publish', enabled: true }
+  const entries = [flow, skill, { ...skill, enabled: false }]
+  assert.deepEqual(suggestions(entries, '/skill au'), [skill])
+  assert.deepEqual(suggestions(entries, '/workflow'), [flow])
+  assert.deepEqual(suggestions(entries, '/aud'), [skill])
+  assert.deepEqual(suggestions(entries, '/etc/project'), [])
+  assert.equal(commandPrefix('/workflow publish with arguments').name, 'publish')
 })

@@ -4,6 +4,7 @@
   import { version } from '../../package.json'
   import ContextUsage from './ContextUsage.svelte'
   import { recordUsage } from '../shared/usage'
+  import Welcome from './Welcome.svelte'
   import Composer from './Composer.svelte'
   import FileBrowser from './FileBrowser.svelte'
   import {
@@ -55,6 +56,7 @@
   let browser = $state<ReturnType<typeof FileBrowser>>()
   let path = $state('')
   const darkMode = new MediaQuery('(prefers-color-scheme: dark)')
+  const light = $derived(prefs.theme === 'system' ? !darkMode.current : prefs.theme === 'light')
   let checkpoints = $state<Promise<typeof import('./Checkpoints.svelte')>>()
   let selectedTask = $derived(tasks.find((t) => t.id === session))
   let title = $derived(
@@ -351,11 +353,7 @@
     }
   }}
 />
-<div
-  class="app"
-  class:split={path}
-  data-theme={prefs.theme === 'system' ? (darkMode.current ? 'dark' : 'light') : prefs.theme}
->
+<div class="app" class:split={path} data-theme={light ? 'light' : 'dark'}>
   {#if rail}
     <aside>
       <div class="brand"><Mark size={30} />ClineGUI<small>v{version}</small></div>
@@ -373,10 +371,9 @@
         </span><ChevronDown />
       </button>
       <div class="tabs">
-        <button class:active={!files} onclick={() => (files = false)}><History />History</button><button
-          class:active={files}
-          onclick={() => browse()}
-        >
+        <button aria-pressed={!files} class:active={!files} onclick={() => (files = false)}>
+          <History />History
+        </button><button aria-pressed={files} class:active={files} onclick={() => browse()}>
           <Files />Files
         </button>
       </div>
@@ -459,10 +456,7 @@
               {respond}
             />{/key}
         {:else}
-          <div class="intro">
-            <div class="halo"><span>✦</span><Mark size={64} /><span>✧</span></div>
-            <h1>What are we working on?</h1>
-          </div>
+          <Welcome folder={prefs.folder} connected={!!profile} />
         {/if}
         <div class="column composer">
           <Composer
@@ -470,6 +464,8 @@
             bind:text
             bind:mode
             {profile}
+            folder={prefs.folder}
+            {openCustomize}
             {busy}
             {loading}
             {path}
@@ -483,7 +479,7 @@
       </div>
       {#if path && editor}
         {#await editor then component}
-          {#key path}<component.default {path} {attach} bind:dirty close={closeFile} />{/key}
+          {#key path}<component.default {light} {path} {attach} bind:dirty close={closeFile} />{/key}
         {/await}
       {/if}
     </div>
@@ -539,7 +535,7 @@
         close={() => (customization = undefined)}
         insert={(command) => {
           customization = undefined
-          text = command + ' ' + text
+          text = command + ' ' + text.replace(/^\/(?:skill|workflow)?\s*$/, '')
           tick().then(() => composer.focusEnd())
         }}
       />

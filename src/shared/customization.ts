@@ -1,6 +1,7 @@
 import type { Header } from './api'
 
 export type Server = {
+  workspace?: string
   id: string
   name: string
   enabled: boolean
@@ -28,7 +29,7 @@ export type InstructionAction =
   | { action: 'list' }
   | { action: 'read'; path: string }
   | { action: 'create'; kind: InstructionKind; scope: Scope; name: string; content: string }
-  | { action: 'save'; path: string; before: string; content: string }
+  | { action: 'save'; scope?: Scope; path: string; before: string; content: string }
   | { action: 'delete'; path: string; before: string }
   | { action: 'toggle'; path: string; enabled: boolean; before: string }
 export type Library = { items: Instruction[]; content?: string; path?: string }

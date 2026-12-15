@@ -1,10 +1,12 @@
+import type { ClineCore } from '@cline/sdk'
+import { commandPrefix } from '../shared/commands.ts'
 import {
   createUserInstructionConfigService,
   parseRuleConfigFromMarkdown,
   parseSkillConfigFromMarkdown,
   parseWorkflowConfigFromMarkdown,
 } from '@cline/sdk'
-import { lstat, mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readFile, readdir, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { createWriteQueue } from '../shared/write-queue.ts'
 import type {
@@ -46,9 +48,56 @@ async function withInstructions<T>(
   }
 }
 
-export function expandCommand(folder: string, prompt: string) {
-  if (!prompt.startsWith('/')) return prompt
-  return withInstructions(folder, (service) => service.resolveRuntimeSlashCommand(prompt))
+type History = Awaited<ReturnType<ClineCore['readMessages']>>
+
+// Rebuild the active instructions from the full transcript on every turn.
+// SDK compaction can replace earlier model messages with a lossy summary.
+export function commandContext(folder: string, prompt: string, history: History = []) {
+  const references: string[] = []
+  const skills = new Map<string, string>()
+  for (const message of history) {
+    const parts =
+      typeof message.content === 'string'
+        ? [{ type: 'text' as const, text: message.content }]
+        : message.content
+    for (const part of parts) {
+      if (part.type === 'text' && message.role === 'user') {
+        const text = part.text.replace(/^<user_input\b[^>]*>/, '').replace(/<\/user_input>$/, '')
+        if (text.startsWith('/')) references.push(text)
+      }
+      if (part.type === 'tool_use' && part.name === 'skills' && typeof part.input.skill === 'string')
+        skills.set(part.id, part.input.skill)
+      if (part.type === 'tool_result' && !part.is_error && skills.has(part.tool_use_id))
+        references.push('/skill ' + skills.get(part.tool_use_id))
+    }
+  }
+  if (prompt.startsWith('/')) references.push(prompt)
+  if (!references.length) return ''
+  return withInstructions(folder, (service) => {
+    const commands = service.listRuntimeCommands()
+    const active = new Map<string, string>()
+    for (const text of references) {
+      const prefix = commandPrefix(text)
+      if (!prefix) continue
+      const command = commands.find(
+        (c) => (!prefix.kind || prefix.kind === c.kind) && c.name.toLowerCase() === prefix.name,
+      )
+      if (!command) {
+        if (text === prompt && prefix.kind)
+          throw Error('Choose an enabled ' + prefix.kind + ' from Customize or the / menu.')
+        continue
+      }
+      const { kind, name, instructions } = command
+      active.set(
+        kind === 'workflow' ? kind : name + ' skill',
+        '## /' + kind + ' ' + name + '\n' + instructions,
+      )
+    }
+    return active.size
+      ? '\n\n# Loaded task instructions\nUse these instructions for the current task. Continue from completed steps. The commands are already loaded.\n' +
+          [...active.values()].join('\n\n')
+      : ''
+  })
 }
 
 async function discover(folder: string) {
@@ -57,7 +106,10 @@ async function discover(folder: string) {
     const items: Instruction[] = []
     for (const kind of kinds)
       for (const { filePath: path, item, id } of service.listRecords(kind)) {
-        const scope = folder && inside(folder, path) ? 'workspace' : 'global'
+        const scope =
+          folder && inside(folder, path) && !inside(root('global', folder), path)
+            ? 'workspace'
+            : 'global'
         const managed = inside(join(root(scope, folder), kind + 's'), path)
         const command =
           kind === 'rule' || item.disabled
@@ -147,6 +199,20 @@ export function instructions(folder: string, request: InstructionAction): Promis
     const content =
       request.action === 'toggle' ? setEnabled(request.before, request.enabled) : request.content
     validate(item.kind, content, path)
+    if (request.action === 'save' && request.scope && request.scope !== item.scope) {
+      const base = root(request.scope, folder)
+      const destination = join(base, relative(root(item.scope, folder), path))
+      await checkPath(base, destination)
+      if (item.kind === 'skill' && (await readdir(dirname(path))).length > 1)
+        throw Error('Move the entire skill folder in your file manager to include its supporting files.')
+      await mkdir(dirname(destination), { recursive: true })
+      await writeFile(destination, content, { flag: 'wx' })
+      // An interrupted move may leave a copy. Never remove an externally edited source.
+      if ((await readFile(path, 'utf8')) !== request.before)
+        throw Error('Source changed during move. Both copies were kept.')
+      await unlink(path)
+      return { items: await discover(folder), path: destination, content }
+    }
     await writeFile(path, content)
     return { items: await discover(folder), path, content }
   })

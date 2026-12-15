@@ -1,20 +1,45 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { EditorView, basicSetup } from 'codemirror'
-  import type { Text } from '@codemirror/state'
-  import { javascript } from '@codemirror/lang-javascript'
-  import { markdown } from '@codemirror/lang-markdown'
-  import { python } from '@codemirror/lang-python'
+  import { Compartment, type Text } from '@codemirror/state'
+  import { openSearchPanel, gotoLine } from '@codemirror/search'
+  import { detectLanguage, languageExtension, languages } from './languages'
+  import { untrack } from 'svelte'
   import { oneDark } from '@codemirror/theme-one-dark'
-  import { Save, X, RefreshCw, MessageSquarePlus, FileCode2 } from '@lucide/svelte'
+  import { Search, WrapText, Save, X, RefreshCw, MessageSquarePlus, FileCode2 } from '@lucide/svelte'
   import { api, getErrorReporter, nameOf } from './utils'
   const reportError = getErrorReporter()
   let {
     path,
+    light,
     close,
     attach,
     dirty = $bindable(false),
-  }: { path: string; close: () => void; attach: (text: string) => void; dirty: boolean } = $props()
+  }: {
+    light: boolean
+    path: string
+    close: () => void
+    attach: (text: string) => void
+    dirty: boolean
+  } = $props()
+  const syntax = new Compartment(),
+    theme = new Compartment(),
+    wrap = new Compartment()
+  let language = $state(untrack(() => detectLanguage(path)))
+  let position = $state('Ln 1, Col 1'),
+    wrapped = $state(false)
+  $effect(() => {
+    const palette = light ? [] : oneDark
+    view?.dispatch({ effects: theme.reconfigure(palette) })
+  })
+  function setLanguage(name: string) {
+    language = name
+    view?.dispatch({ effects: syntax.reconfigure(languageExtension(name)) })
+  }
+  function toggleWrap() {
+    wrapped = !wrapped
+    view?.dispatch({ effects: wrap.reconfigure(wrapped ? EditorView.lineWrapping : []) })
+  }
   let mount: HTMLDivElement,
     view: EditorView | undefined,
     original = '',
@@ -54,21 +79,21 @@
       if (!mount?.isConnected || snapshot !== view?.state.doc) return
       original = text
       view?.destroy()
-      const lang = /\.([jt]sx?|json)$/.test(path)
-        ? javascript({ typescript: true, jsx: true })
-        : path.endsWith('.py')
-          ? python()
-          : path.endsWith('.md')
-            ? markdown()
-            : []
+      position = 'Ln 1, Col 1'
       view = new EditorView({
         parent: mount,
         doc: text,
         extensions: [
           basicSetup,
-          oneDark,
-          lang,
+          theme.of(light ? [] : oneDark),
+          syntax.of(languageExtension(language)),
+          wrap.of(wrapped ? EditorView.lineWrapping : []),
           EditorView.updateListener.of((u) => {
+            if (u.selectionSet || u.docChanged) {
+              const { head } = u.state.selection.main
+              const line = u.state.doc.lineAt(head)
+              position = 'Ln ' + line.number + ', Col ' + (head - line.from + 1)
+            }
             if (u.docChanged) dirty = !u.state.doc.eq(savedDoc)
           }),
         ],
@@ -91,7 +116,7 @@
 
 <svelte:window
   onkeydown={(e) => {
-    if (e.ctrlKey && e.key === 's') {
+    if (e.ctrlKey && e.key === 's' && !document.querySelector('dialog[open]')) {
       e.preventDefault()
       void save()
     }
@@ -101,6 +126,23 @@
   <header>
     <FileCode2 /><span class="truncate" title={path}>{nameOf(path)}{dirty ? ' •' : ''}</span>
     <div class="grow"></div>
+    <button
+      class="icon"
+      title="Find and replace (Ctrl+F)"
+      disabled={!loaded}
+      onclick={() => view && openSearchPanel(view)}
+    >
+      <Search />
+    </button>
+    <button
+      class="icon"
+      title="Word wrap"
+      aria-pressed={wrapped}
+      class:chosen={wrapped}
+      onclick={toggleWrap}
+    >
+      <WrapText />
+    </button>
     <button class="icon" title="Add selection or path to chat" onclick={selection} disabled={!loaded}>
       <MessageSquarePlus />
     </button>
@@ -112,4 +154,19 @@
   </header>
   {#if error}<div class="error">{error}</div>{/if}
   <div class="code" bind:this={mount}></div>
+  <div class="row editor-info">
+    <select
+      aria-label="Syntax highlighting"
+      value={language}
+      onchange={(e) => setLanguage(e.currentTarget.value)}
+    >
+      <option>Plain text</option>
+      {#each languages as mode}<option>{mode.name}</option>{/each}
+    </select>
+    <div class="grow"></div>
+    <button title="Go to line (Alt+G)" disabled={!loaded} onclick={() => view && gotoLine(view)}>
+      {position}
+    </button>
+    UTF-8
+  </div>
 </div>

@@ -37,9 +37,11 @@ The main window loads local assets with context isolation and sandboxing enabled
 
 ## Customization
 
-- The renderer loads `Customize.svelte` on demand. `shared/customization.ts` defines the server and instruction messages. Main resolves MCP secrets in `desktop/servers.ts`. Settings updates run on a single write queue and replace only the credential slots owned by that edit. Server values are bound to their destination and kept out of the preferences returned to the renderer.
+- The renderer loads `Customize.svelte` on demand. `shared/customization.ts` defines the server and instruction messages. `shared/servers.ts` selects global entries and overrides by the canonical workspace path. Main resolves MCP secrets in `desktop/servers.ts`. Settings updates run on a single write queue and replace only the credential slots owned by that edit. Server values are bound to their destination and kept out of the preferences returned to the renderer.
 - The worker uses the SDK's in-memory MCP manager for a connection test or a single turn. `runtime/servers.ts` discovers tools concurrently across servers and exposes them through `localRuntime.extraTools`. Plan filters on the server's read-only hint. The normal read preset only auto-approves built-in file reads and searches. Failed connections add an inline error. The worker disposes the manager at turn end.
-- `runtime/instructions.ts` starts the SDK instruction service for discovery and slash-command expansion, then stops its watchers. Cline handles rule and skill context during the turn. The app manages Markdown under the workspace's `.cline` and the app's `CLINE_DIR`. Mutations use a separate queue, check the last-read content for conflicting edits and reject linked paths. Imported files are available for inspection.
+- `runtime/instructions.ts` starts the SDK instruction service for discovery and command resolution, then stops its watchers. Cline handles rule and skill context during the turn. The app manages Markdown under the workspace's `.cline` and the app's `CLINE_DIR`. Mutations use a separate queue, check the last-read content for conflicting edits and reject linked paths. Imported files are available for inspection.
+
+- `shared/commands.ts` parses the leading command for the picker and the worker. The UI sends the original user prompt. On each turn the worker reads the full SDK history, identifies explicit commands and successful skill tool calls, and puts the current instructions for enabled skills and the latest workflow in the system prompt. The model can compact the rest of the conversation independently. Rules and the MCP catalog are rebuilt through the usual session startup.
 
 ## Interactive turns and context
 
@@ -60,7 +62,7 @@ The main window loads local assets with context isolation and sandboxing enabled
 - `App.svelte` coordinates selected workspace, task, draft, editor, terminal and dialogs. `TaskHistory.svelte` owns filtering and focus. `FileBrowser.svelte` owns directory navigation. Older async results cannot replace a newer listing.
 - `Composer.svelte` owns prompt input and mode controls. `Thread.svelte` appends streaming text without replacing the selected text node, then sanitizes rendered Markdown. Scrolling up or selecting text pauses following. `ToolApproval.svelte` keeps decisions visible while the input scrolls.
 - `Settings.svelte` edits a draft. `ModelPicker.svelte` debounces discovery and discards stale responses. Picking a model changes only the targeted field.
-- `Editor.svelte`, `Terminal.svelte`, `Checkpoints.svelte` and `CheckpointDiff.svelte` load on demand. Global CSS lives in `src/ui/styles/` and loads in the order specified in `main.ts`.
+- `Editor.svelte`, `Terminal.svelte`, `Checkpoints.svelte` and `CheckpointDiff.svelte` load on demand. `languages.ts` loads with the editor. CodeMirror compartments switch syntax, word wrapping and theme without discarding history. Global CSS lives in `src/ui/styles/` and loads in the order specified in `main.ts`.
 
 ## Data and concurrency
 
@@ -78,6 +80,8 @@ Put deterministic module tests in `test/`. For a desktop scenario, stage the nex
 
 ## Delivery decisions
 
-Electron bundles Chromium and Node for Windows 11 and Ubuntu Desktop x64. The Ubuntu Debian package gives Chromium a stable installation path for sandbox configuration. An earlier unpacked launch on Ubuntu 26.04.1 had no usable sandbox. Installation may require administrator authorization. Ordinary application use runs as the developer.
+Electron bundles Chromium and Node for Windows 11 and Ubuntu Desktop x64. The Ubuntu Debian package gives Chromium a stable installation path for sandbox configuration. An earlier unpacked launch on Ubuntu 26.04.1 had no usable sandbox. Ubuntu installation uses APT with sudo. Windows uses a per-user NSIS installer with an asInvoker manifest. Ordinary application use runs as the developer.
 
 Vite builds the renderer first. `packaging/desktop.mjs` bundles main, preload and worker with esbuild. Electron Builder packages these with the SDK and native PTY. `packaging/check.cjs` verifies staged contents. `packaging/test-install` exercises the installed Debian package on Ubuntu 24.04 in Docker. See [the packaging instructions](README.md#packaging) and [release qualification targets](ROADMAP.md#delivery-and-performance).
+
+The pinned SDK imports the old default export from simple-git. `packaging/sdk-compat.mjs` changes this one import at install time and fails if the pinned import changes. Revisit this patch and the npm dependency overrides on the next SDK upgrade. A clean install, production audit, checkpoint restore and packaged runtime tests cover this boundary.

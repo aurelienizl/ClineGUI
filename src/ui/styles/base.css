@@ -8,19 +8,22 @@ body {
   overflow: hidden;
 }
 .app {
-  --bg: #14161b;
-  --sidebar: #101216;
-  --surface: #1d2027;
-  --hover: #252930;
+  --bg: #11151d;
+  --sidebar: #0c1017;
+  --surface: #191f2a;
+  --hover: #222c39;
   --ink: #f0f3f6;
-  --sub: #a4a9b5;
-  --dim: #818896;
-  --line: #2a2e36;
-  --edge: #383e48;
-  --mint: #7de6c6;
-  --accent: #7de6c6;
-  --tint: #1f3633;
+  --sub: #b0bbca;
+  --dim: #8795aa;
+  --line: #27303e;
+  --edge: #364456;
+  --mint: #6de5c6;
+  --accent: #6de5c6;
+  --tint: #183634;
   --error: #ff998b;
+  --blue: #84beff;
+  --violet: #c1a8ff;
+  --amber: #ffbd7c;
   display: flex;
   height: 100dvh;
   color: var(--ink);
@@ -41,6 +44,9 @@ body {
   --accent: #087258;
   --tint: #d9f4ed;
   --error: #b74939;
+  --blue: #165c9f;
+  --violet: #6841ab;
+  --amber: #974d0d;
   color-scheme: light;
 }
 button,
@@ -72,7 +78,7 @@ h3 {
   gap: 8px;
 }
 button {
-  border-radius: 7px;
+  border-radius: 9px;
   cursor: pointer;
   padding: 7px 10px;
   justify-content: center;
@@ -89,11 +95,14 @@ button:hover:not(:disabled),
   color: var(--ink);
 }
 button:focus-visible,
+input:focus-visible,
+select:focus-visible,
 summary:focus-visible {
   outline: 2px solid var(--accent);
 }
 button:disabled {
   opacity: 0.55;
+  cursor: default;
   cursor: default;
 }
 .lucide {
@@ -160,4 +169,16 @@ small .lucide {
 }
 footer {
   justify-content: flex-end;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+}
+* {
+  scrollbar-color: var(--edge) transparent;
+  scrollbar-width: thin;
+}
+.thread {
+  scrollbar-color: auto;
+  scrollbar-width: auto;
 }

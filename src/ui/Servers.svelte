@@ -1,14 +1,17 @@
 <script lang="ts">
+  import { visibleServers } from '../shared/servers'
+
   import { Plus, Trash2, ArrowLeft, Cable, SquareTerminal, Globe, Check, X } from '@lucide/svelte'
   import type { Preferences } from '../shared/api'
   import type { Server, McpTool } from '../shared/customization'
-  import { api, getErrorReporter } from './utils'
+  import { api, getErrorReporter, nameOf } from './utils'
   let {
     prefs,
     saved,
     pending = $bindable(),
     dirty = $bindable(),
   }: { prefs: Preferences; saved: (p: Preferences) => void; pending: boolean; dirty: boolean } = $props()
+  let servers = $derived(visibleServers(prefs.servers, prefs.folder))
   const report = getErrorReporter()
   let draft = $state<Server>()
   let tools = $state<McpTool[]>()
@@ -26,6 +29,7 @@
       : {
           id: crypto.randomUUID(),
           type: 'stdio',
+          workspace: prefs.folder || undefined,
           name: '',
           enabled: true,
           target: '',
@@ -81,7 +85,7 @@
       <button class="icon" disabled={pending} aria-label="Back to servers" onclick={back}>
         <ArrowLeft />
       </button>
-      <b>{prefs.servers.some((s) => s.id === draft?.id) ? 'Edit server' : 'Add server'}</b>
+      <b>{servers.some((s) => s.id === draft?.id) ? 'Edit server' : 'Add server'}</b>
       <div class="grow"></div>
       <label class="checkbox">
         <input
@@ -114,6 +118,14 @@
           </select>
         </label>
       </div>
+      <label>
+        Scope<select bind:value={draft.workspace} onchange={changed}>
+          <option value={undefined}>Global · All workspaces</option>
+          <option value={prefs.folder} disabled={!prefs.folder}>
+            Workspace · {nameOf(prefs.folder) || 'Open a folder first'}
+          </option>
+        </select>
+      </label>
       {#if local}
         <label>
           Executable<input placeholder="python3 or an absolute path" bind:value={draft.target} />
@@ -221,16 +233,19 @@
 {:else}
   <section>
     <div class="row">
-      <p>Connect tools across all workspaces. Changes apply on the next turn.</p>
+      <p>A workspace server overrides a global server with the same name.</p>
       <div class="grow"></div>
       <button disabled={pending} class="primary" onclick={() => edit()}><Plus />Add server</button>
     </div>
-    {#each prefs.servers as server (server.id)}
+    {#each servers as server (server.id)}
       <div class="row entry">
         <button class="item" disabled={pending} onclick={() => edit(server)}>
           {#if server.type === 'stdio'}<SquareTerminal />{:else}<Globe />{/if}
           <span class="truncate">
             <b>{server.name}</b><small>
+              {server.workspace ? 'Workspace' : 'Global'} · {#if !server.workspace && servers.some((s) => s.workspace && s.name.toLowerCase() === server.name.toLowerCase())}Overridden
+                ·
+              {/if}
               {server.type === 'stdio'
                 ? 'Local command'
                 : server.type === 'sse'

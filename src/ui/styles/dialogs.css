@@ -4,7 +4,7 @@ dialog {
   border: 1px solid var(--edge);
   border-radius: 17px;
   padding: 0;
-  width: min(510px, 92vw);
+  width: min(620px, 92vw);
   box-shadow: 0 12px 60px #0005;
 }
 dialog::backdrop {
@@ -12,6 +12,7 @@ dialog::backdrop {
   backdrop-filter: blur(4px);
 }
 dialog header {
+  background: color-mix(in srgb, var(--tint) 34%, var(--surface));
   justify-content: space-between;
 }
 h2 {
@@ -57,6 +58,7 @@ select:focus {
   gap: 12px;
 }
 dialog footer {
+  background: color-mix(in srgb, var(--bg) 42%, var(--surface));
   border-top: 1px solid var(--line);
   padding: 14px 22px;
 }
@@ -117,4 +119,30 @@ dialog form section {
   white-space: normal;
   overflow-wrap: anywhere;
   text-align: left;
+}
+
+dialog h3 svg {
+  color: var(--accent);
+}
+dialog h3 {
+  margin-top: 22px;
+}
+dialog .advanced {
+  margin: 18px 0 0;
+  padding: 13px;
+  background: var(--bg);
+}
+dialog .advanced summary {
+  font-weight: 550;
+}
+dialog .advanced[open] summary {
+  color: var(--accent);
+}
+dialog .advanced input,
+dialog .advanced select {
+  background: var(--surface);
+}
+dialog input:focus-visible,
+dialog select:focus-visible {
+  outline: none;
 }

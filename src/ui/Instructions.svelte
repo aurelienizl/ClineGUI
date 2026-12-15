@@ -18,8 +18,8 @@
   } = $props()
   const hints = {
     rule: 'Instructions Cline includes while working. Use them for project conventions.',
-    skill: 'Guides Cline can load for specific tasks. You can also invoke them with /name.',
-    workflow: 'Repeatable procedures you start from chat with /name.',
+    skill: 'Guides Cline can load for specific tasks. You can also invoke them with /skill name.',
+    workflow: 'Repeatable procedures you start from chat with /workflow name.',
   }
   const report = getErrorReporter()
   let items = $state<Instruction[]>([]),
@@ -55,6 +55,7 @@
       dirty = false
       if (request.action === 'read') {
         current = items.find((i) => i.path === request.path)
+        scope = current?.scope ?? 'global'
         before = body = data.content ?? ''
         editing = true
       } else back()
@@ -65,7 +66,7 @@
     }
   }
   function save() {
-    if (current) void run({ action: 'save', path: current.path, before, content: body })
+    if (current) void run({ action: 'save', scope, path: current.path, before, content: body })
     else void run({ action: 'create', kind, scope, name, content: body })
   }
   onMount(() => {
@@ -73,6 +74,15 @@
   })
 </script>
 
+{#snippet scopePicker()}
+  <label>
+    Scope<select bind:value={scope} disabled={pending} onchange={() => (dirty = true)}>
+      <option value="workspace" disabled={!folder}>Workspace</option><option value="global">
+        Global
+      </option>
+    </select>
+  </label>
+{/snippet}
 {#if editing}
   <section class="editing">
     <div class="row">
@@ -81,6 +91,10 @@
       </button><b>{current?.name ?? 'New ' + kind}</b>
     </div>
     {#if current}
+      {#if current.managed}{@render scopePicker()}{/if}
+      {#if current.scope !== scope}<small>
+          Saving moves this file to {scope === 'global' ? 'your global library' : 'the workspace'}.
+        </small>{/if}
       <small class="location">{current.path}</small>
       {#if !current.managed}<small>
           Imported from another directory. Edit the original file to change it.
@@ -90,13 +104,7 @@
         <label>
           File name<input placeholder="project-guide" bind:value={name} oninput={() => (dirty = true)} />
         </label>
-        <label>
-          Scope<select bind:value={scope} onchange={() => (dirty = true)}>
-            <option value="workspace" disabled={!folder}>Workspace</option><option value="global">
-              Global
-            </option>
-          </select>
-        </label>
+        {@render scopePicker()}
       </div>
       <small>
         {scope === 'global' ? 'ClineGUI data folder' : '.cline'}/{kind}s/{name || 'name'}{kind ===

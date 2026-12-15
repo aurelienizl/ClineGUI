@@ -6,11 +6,11 @@ import { startModelServer } from './model-server.mjs'
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, writeFile, readFile, rm } from 'node:fs/promises'
 
 const lines = (label) => Array.from({ length: 400 }, (_, i) => label + ' ' + (i + 1)).join('\n')
 
-test('desktop workflow', { timeout: 90000 }, async (t) => {
+test('desktop workflow', { timeout: 150000 }, async (t) => {
   const folder = await mkdtemp(join(tmpdir(), 'clinegui-'))
   let app
   t.after(async () => {
@@ -20,6 +20,7 @@ test('desktop workflow', { timeout: 90000 }, async (t) => {
       await rm(folder, { recursive: true, force: true, maxRetries: 3 })
     }
   })
+  await writeFile(join(folder, 'sample.cpp'), 'int main() { return 7; }')
   await writeFile(join(folder, 'hello.md'), '# Hello')
   await writeFile(join(folder, 'scroll.txt'), lines('Before'))
   await writeFile(join(folder, 'sparse.txt'), lines('Unchanged'))
@@ -143,6 +144,16 @@ async function exerciseTerminal({ page, click, folder }) {
 }
 async function editDocument({ app, page, click, folder, git }) {
   await click('Files')
+  await click('sample.cpp')
+  const syntax = page.getByLabel('Syntax highlighting')
+  await page.locator('.cm-content .cm-line span').first().waitFor()
+  assert.equal(await syntax.inputValue(), 'C++')
+  await page.getByTitle('Word wrap').click()
+  await page.locator('.cm-lineWrapping').waitFor()
+  await page.getByTitle('Find and replace (Ctrl+F)').click()
+  await page.locator('.cm-search input').first().fill('return')
+  if (process.env.CAPTURE) await page.screenshot({ path: 'release/editor.png' })
+  await page.keyboard.press('Escape')
   await click('hello.md')
   await page.locator('.cm-content').click()
   await page.keyboard.press('Control+End')
@@ -480,7 +491,7 @@ async function checkRetries({ page, click, server }) {
   await page.locator('.issue[data-state="recovered"]').waitFor()
 }
 
-async function checkAgentControls({ page, click, server }) {
+async function checkAgentControls({ page, click, server, folder }) {
   const prompt = page.locator('.box textarea')
   const ready = () => page.getByRole('button', { name: 'Send', exact: true }).waitFor()
   const send = async (text) => {
@@ -584,8 +595,12 @@ async function checkAgentControls({ page, click, server }) {
   await page.getByLabel('Summary model ID').fill('summary')
   await page.getByLabel('Summary context window (tokens)').fill('64000')
   await click('Save settings')
+  const flows = join(folder, '.cline', 'workflows')
+  await mkdir(flows, { recursive: true })
+  const workflow = join(flows, 'summarize.md')
+  await writeFile(workflow, 'Remember task code tau-417.')
   server.stream(['bravo '.repeat(15000)], 0)
-  await send('Create material for a summary')
+  await send('/workflow summarize Create material for a summary')
   await ready()
   await send('Use the summary')
   await ready()
@@ -594,6 +609,8 @@ async function checkAgentControls({ page, click, server }) {
   assert.equal(server.headers.at(-2)['x-tenant'], 'alpha-private')
   assert.equal(server.requests.at(-1).model, 'test')
   assert.doesNotMatch(JSON.stringify(server.requests.at(-1).messages), /bravo bravo/)
+  assert.match(server.requests.at(-1).messages.find((m) => m.role === 'system').content, /tau-417/)
+  await rm(workflow)
   if (process.env.CAPTURE) await page.screenshot({ path: 'release/compaction.png' })
 }
 
@@ -615,6 +632,7 @@ async function checkCustomization({ app, page, click, server }) {
   assert.deepEqual(customize, settings)
   await page.keyboard.press('Control+.')
   await click('Add server')
+  assert.match(await page.getByLabel('Scope').inputValue(), /clinegui-/)
   await page.getByLabel('Transport').selectOption({ label: 'Streamable HTTP' })
   await page.getByLabel('Server name').fill('builds')
   await page.getByLabel('Server URL').fill(new URL('/mcp', server.url).href)
@@ -626,6 +644,14 @@ async function checkCustomization({ app, page, click, server }) {
   if (process.env.CAPTURE) await page.screenshot({ path: 'release/mcp.png' })
   await click('Save server')
   await page.getByText('builds', { exact: true }).waitFor()
+  await selectEntry('builds')
+  await page.getByLabel('Scope').selectOption({ label: 'Global · All workspaces' })
+  await click('Save server')
+  await page.getByText('Global · Streamable HTTP').waitFor()
+  await selectEntry('builds')
+  await page.getByLabel('Scope').selectOption({ index: 1 })
+  await click('Save server')
+  await page.getByText('Workspace · Streamable HTTP').waitFor()
   const dir = await app.evaluate(({ app }) => app.getPath('userData'))
   assert.doesNotMatch(await readFile(join(dir, 'settings.json'), 'utf8'), /mcp-private/)
   for (const [kind, name, content] of [
@@ -635,6 +661,7 @@ async function checkCustomization({ app, page, click, server }) {
   ]) {
     await click(kind[0].toUpperCase() + kind.slice(1) + 's')
     await click('New ' + kind)
+    if (kind === 'skill') await page.getByLabel('Scope').selectOption('global')
     await page.getByLabel('File name').fill(name)
     await page.getByLabel('Markdown').fill(content)
     if (kind === 'workflow' && process.env.CAPTURE)
@@ -644,6 +671,19 @@ async function checkCustomization({ app, page, click, server }) {
   }
   await click('/release-review')
   assert.equal(await prompt.inputValue(), '/release-review for this project')
+  await prompt.fill('/')
+  await page.getByRole('option', { name: /audit/ }).waitFor()
+  await prompt.press('ArrowDown')
+  await page.getByRole('option', { name: /release-review/, selected: true }).waitFor()
+  if (process.env.CAPTURE) await page.screenshot({ path: 'release/all-commands.png' })
+  await prompt.press('Escape')
+  assert.equal(await prompt.inputValue(), '/')
+  await prompt.fill('/workflow rel')
+  await page.getByRole('option', { name: /release-review/ }).waitFor()
+  if (process.env.CAPTURE) await page.screenshot({ path: 'release/commands.png' })
+  await prompt.press('Tab')
+  assert.equal(await prompt.inputValue(), '/workflow release-review ')
+  await prompt.pressSequentially('for this project')
   await click('Send')
   await ready()
   const request = server.requests.at(-1)
@@ -671,6 +711,32 @@ async function checkCustomization({ app, page, click, server }) {
     await click('Approve')
   await ready()
   assert.match(JSON.stringify(server.requests.at(-1).messages), /Check glossary/)
+  await prompt.fill('/skill')
+  await page.getByRole('option', { name: /audit/ }).waitFor()
+  await prompt.press('Enter')
+  assert.equal(await prompt.inputValue(), '/skill audit ')
+  server.stream(['sample '.repeat(19000)], 0)
+  await click('Send')
+  await ready()
+  await prompt.fill('Continue after custom context compaction')
+  await click('Send')
+  await ready()
+  await page.getByText('Context compacted', { exact: true }).first().waitFor()
+  const checkActive = () => {
+    const system = server.requests.at(-1).messages.find((m) => m.role === 'system').content
+    assert.match(system, /Check release omega-23/)
+    assert.match(system, /Check glossary/)
+    assert.match(system, /Follow convention alpha-92/)
+    assert.ok(findTool())
+  }
+  checkActive()
+  await click('New task')
+  await page.locator('.task .nav').filter({ hasText: 'release-review' }).first().click()
+  await page.locator('.thread .user').first().waitFor()
+  await prompt.fill('Continue after reopening')
+  await click('Send')
+  await ready()
+  checkActive()
   await click('Customize')
   await click('Disable builds')
   await click('Rules')

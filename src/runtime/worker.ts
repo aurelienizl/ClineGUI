@@ -1,5 +1,5 @@
 import { createTurnServers, inspectServer, serverValues } from './servers'
-import { instructions, expandCommand } from './instructions'
+import { instructions, commandContext } from './instructions'
 import { compare, preview, restore } from './checkpoints'
 import { ClineCore } from '@cline/sdk'
 import { randomUUID } from 'node:crypto'
@@ -103,13 +103,14 @@ async function run(input: RuntimeTurn) {
   const { mode, sessionId } = input
   try {
     const { config, toolPolicies } = turnConfig(input)
-    const prompt = await expandCommand(input.folder, input.prompt)
+
     const extraTools = await servers.tools(input, toolPolicies, (text) => {
       if (!cancelled)
         activity.emit({ kind: 'append', message: { role: 'error', label: 'MCP server', text } })
     })
     if (cancelled) return
     const previous = sessionId ? await core.readMessages(sessionId) : undefined
+    config.systemPrompt += await commandContext(input.folder, input.prompt, previous)
     const initialCompactionState = sessionId
       ? await core.readSessionCompactionState(sessionId)
       : undefined
@@ -123,7 +124,7 @@ async function run(input: RuntimeTurn) {
     activeSession = started.sessionId
     activity.emit({ kind: 'session', id: activeSession })
     if (cancelled) return
-    const result = await core.send({ sessionId: activeSession, prompt, mode })
+    const result = await core.send({ sessionId: activeSession, prompt: input.prompt, mode })
     if (!cancelled && result?.finishReason === 'error')
       throw Error(result.text || 'Model request failed')
     if (!cancelled && result?.finishReason === 'max_iterations')

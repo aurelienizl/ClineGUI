@@ -106,13 +106,21 @@ export function changeServer(change: Commands['servers'][0]) {
   return enqueue(async () => {
     const id = 'remove' in change ? change.remove : change.id
     const previous = prefs.servers.find((s) => s.id === id)
+    if (previous?.workspace && previous.workspace !== prefs.folder)
+      throw Error('Open the server workspace first.')
     const removed = previous?.values.map((row) => slot(id, row.name)) ?? []
     const next = new Map<string, string>()
     const servers = prefs.servers.filter((s) => s.id !== id)
     if (!('remove' in change)) {
       const { server } = resolveServer(change, previous, secrets, (key, value) => next.set(key, value))
-      if (servers.some((s) => s.name.toLowerCase() === server.name.toLowerCase()))
-        throw Error('An MCP server with that name already exists.')
+      if (server.workspace && server.workspace !== prefs.folder)
+        throw Error('Open the server workspace first.')
+      if (
+        servers.some(
+          (s) => s.workspace === server.workspace && s.name.toLowerCase() === server.name.toLowerCase(),
+        )
+      )
+        throw Error('An MCP server with that name already exists in this scope.')
       servers.splice(previous ? prefs.servers.indexOf(previous) : servers.length, 0, server)
     }
     return persist({ servers }, removed, next)

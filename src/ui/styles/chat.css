@@ -5,53 +5,16 @@
 .empty {
   overflow: auto;
   justify-content: safe center;
-  padding-bottom: 5vh;
+  padding-bottom: 3vh;
+  background: radial-gradient(
+    ellipse 52% 43% at 50% 30%,
+    color-mix(in srgb, var(--accent) 4%, transparent),
+    transparent
+  );
 }
 .column {
   width: min(740px, 92%);
   margin: 0 auto;
-}
-.intro {
-  text-align: center;
-}
-.halo {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 14px;
-  position: relative;
-  width: min(380px, 100%);
-  height: 84px;
-  margin: auto;
-  color: var(--accent);
-  font-size: 20px;
-}
-.halo:before {
-  content: '';
-  position: absolute;
-  inset: -48px 0;
-  background-image: radial-gradient(var(--dim) 0.8px, transparent 1px);
-  background-size: 13px 13px;
-  mask-image: radial-gradient(ellipse, transparent 17%, #000 37%, transparent 71%);
-  opacity: 0.28;
-  pointer-events: none;
-}
-.halo svg {
-  transform: rotate(-6deg);
-  filter: drop-shadow(0 0 28px #5be3be26);
-}
-.halo span:first-child {
-  margin-top: -28px;
-}
-.halo span:last-child {
-  margin-bottom: -28px;
-  font-size: 24px;
-}
-h1 {
-  font-size: clamp(23px, 2.4vw, 34px);
-  font-weight: 560;
-  letter-spacing: -1.45px;
-  margin: 12px 0 30px;
 }
 .composer {
   padding: 0 0 22px;
@@ -61,15 +24,17 @@ h1 {
   padding-bottom: 0;
 }
 .box {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: flex-end;
-  gap: 6px;
-  border-radius: 29px;
-  padding: 9px 10px 9px 12px;
+  gap: 3px;
+  border-radius: 30px;
+  padding: 11px 12px;
   border: 1px solid var(--edge);
   background: var(--surface);
   box-shadow:
-    0 6px 24px #0000000a,
+    0 8px 26px #0002,
     0 1px 3px #0001;
 }
 .box .icon,
@@ -85,7 +50,7 @@ textarea {
   display: block;
   width: 100%;
   resize: none;
-  padding: 6px 2px;
+  padding: 6px;
   flex: 1;
   font-size: 15px;
   line-height: 1.6;
@@ -98,7 +63,7 @@ textarea {
 }
 .controls {
   gap: 4px;
-  margin: 6px 8px 0;
+  margin: 9px 8px 0;
 }
 .model {
   font-size: 12px;
@@ -133,32 +98,107 @@ textarea {
 .stop svg {
   width: 12px;
 }
-.starters {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px;
-  margin-top: 19px;
+.box .slash {
+  color: var(--accent);
 }
-.starters button,
-.outline {
+.model:hover {
+  color: var(--ink);
+}
+.switch {
   border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.switch button {
+  border-radius: 9px;
+}
+.outline {
+  border: 1px solid var(--edge);
   padding: 7px 12px;
   font-size: 12px;
 }
+.starters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 25px auto 0;
+}
 .starters button {
-  border-radius: 20px;
-  font-weight: 450;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 66%, transparent);
+  padding: 14px 12px;
+  justify-content: flex-start;
+  border-radius: 14px;
+  text-align: left;
+  gap: 11px;
 }
-.starters svg {
-  width: 15px;
+.starters button:hover {
+  border-color: var(--edge);
+  background: var(--surface);
+}
+.starters small {
+  margin: 2px 0 0;
+  font-weight: 400;
+  white-space: normal;
+  line-height: 1.4;
+}
+.starter-icon {
+  width: 33px;
+  height: 33px;
+  display: grid;
+  place-items: center;
+  flex: none;
   color: var(--accent);
+  border-radius: 10px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
 }
-.starters button:nth-child(2) svg {
-  color: #ac94ff;
+.starters button:nth-child(2) .starter-icon {
+  color: var(--violet);
 }
-.starters button:nth-child(3) svg {
-  color: #e0a45f;
+.starters button:nth-child(3) .starter-icon {
+  color: var(--amber);
+}
+.chat {
+  container-type: inline-size;
+}
+@container (max-width:700px) {
+  .starters small {
+    display: none;
+  }
+  .starters button {
+    justify-content: center;
+    gap: 6px;
+    padding: 8px;
+    font-size: 12px;
+  }
+}
+@container (max-width:520px) {
+  .starters {
+    gap: 6px;
+  }
+  .starters button {
+    flex-direction: column;
+    white-space: normal;
+    text-align: center;
+  }
+  .box {
+    padding: 8px 9px;
+  }
+  .box textarea {
+    font-size: 13px;
+    padding: 7px 2px;
+  }
+  .box .icon {
+    width: 30px;
+  }
+}
+.box:has(.commands) {
+  z-index: 5;
+}
+.empty:has(.commands) .intro {
+  visibility: hidden;
 }
 .withTerminal .intro {
   display: none;
@@ -202,7 +242,8 @@ textarea {
 .user {
   border-radius: 15px 15px 3px 15px;
   padding: 11px 16px;
-  background: var(--hover);
+  background: color-mix(in srgb, var(--tint) 62%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--accent) 14%, var(--line));
   margin: 12px 0 22px auto;
   max-width: 88%;
   width: fit-content;
@@ -260,8 +301,9 @@ details pre,
 }
 details {
   border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 8px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+  padding: 10px 12px;
   margin: 6px 0;
 }
 summary {
