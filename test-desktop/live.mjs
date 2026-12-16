@@ -96,7 +96,7 @@ async function exerciseCode(page, click, prompt) {
     })
   })
   await prompt.fill(
-    '/skill debug-failure Fix the addition bug in sum.py. Read sum.py and check.py, use editor to change only the operator, run exactly python3 check.py with run_commands and quote its PASS marker. Use no other commands.',
+    '/skill debug-failure Fix the addition bug in sum.py. Read sum.py and check.py, use editor to change only the operator, run exactly python3 check.py with run_commands and quote its PASS marker. Use no other commands. Already in sample. For run_commands use exactly {"commands":["python3 check.py"]} without any prefix, cd, full path or suffix.',
   )
   await click('Send')
   const ready = page.getByRole('button', { name: 'Send', exact: true })
@@ -120,7 +120,10 @@ async function exerciseCode(page, click, prompt) {
       request.name === 'run_commands' &&
       JSON.stringify(input.commands) === '["python3 check.py"]' &&
       (!input.cwd || input.cwd === folder)
-    if (!validEdit && !validCheck) throw Error('Unexpected approval')
+    if (!validEdit && !validCheck) {
+      stage = 'tool approval (request outside the expected edit and test command)'
+      throw Error('Unexpected approval')
+    }
     await click('Approve')
     await page.waitForFunction(
       (i) => window.requests.length > i || !document.querySelector('.review'),
