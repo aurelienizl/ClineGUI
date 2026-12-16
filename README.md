@@ -6,12 +6,19 @@ Release candidate **1.0.0-rc.3** for Windows 11 and Ubuntu Desktop x64. ClineGUI
 
 These builds are unsigned. Extract the CI artifact and compare its SHA-256 digest with the accompanying `SHA256SUMS`. For pilot deployments, back up your previous user data and workspace first. Compatibility with preview builds is not guaranteed.
 
-| Platform           | Launch                                                                                                                                |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Ubuntu Desktop x64 | Install with `sudo apt install ./cline-gui_1.0.0-rc.3_amd64.deb`. Run `cline-gui` as your normal user.                                |
-| Windows 11 x64     | Run `ClineGUI-1.0.0-rc.3-win-x64.exe` as your normal user. The installer targets your local user profile. Launch ClineGUI from Start. |
+| Platform                | Launch                                                                                                                                |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Ubuntu Desktop x64      | Install with `sudo apt install ./cline-gui_1.0.0-rc.3_amd64.deb`. Run `cline-gui` as your normal user.                                |
+| Windows 11 x64          | Run `ClineGUI-1.0.0-rc.3-win-x64.exe` as your normal user. The installer targets your local user profile. Launch ClineGUI from Start. |
+| Windows 11 x64 portable | Put `ClineGUI-1.0.0-rc.3-win-x64-portable.exe` in a writable folder and double-click it. No installation or elevation is required.    |
 
-Run the commands from the extracted download folder. After installation both apps run as the signed-in developer. Git and ripgrep are Debian dependencies. On Windows, install the workspace tools you use and make them available on PATH. The app version appears beside the logo in the sidebar.
+Run the commands from the extracted download folder. All builds run as the signed-in developer. Git and ripgrep are Debian dependencies. On Windows, install the workspace tools you use and make them available on PATH. The app version appears beside the logo in the sidebar.
+
+### Windows portable
+
+The single EXE unpacks its runtime into a temporary directory on each launch. Allow space for that copy. The first launch creates `ClineGUI-Data` beside the EXE with a separate profile, chat history and global customizations. For an update, close the app and replace only the EXE. To move it, close the app and move both the EXE and the data folder together. Distribute only the EXE to other developers.
+
+Windows protects saved credentials for the current account. You may need to re-enter API keys and private header values on a different PC or account. Workspace folders, tools and workspace-specific settings still use their original paths. Keep the data folder private.
 
 ## Connect and work
 
@@ -22,7 +29,7 @@ Run the commands from the extracted download folder. After installation both app
 
 To revise a prompt, click the pencil beside your message, edit it and choose **Resend** (Enter). This replaces the message and everything after it in the same conversation. Earlier turns remain available. **Previous changes to files and commands already run stay in effect.** Use **Cancel** (Esc) to leave the conversation intact. Your unsent draft returns either way.
 
-Settings and SDK history live in the per-user Electron data directory. API keys and custom header values are encrypted with Electron safeStorage when an OS-backed service is available. Otherwise these values last for the current launch. Re-enter them after restarting. Treat transcripts and command output as sensitive. The application does not read a project .env file for connection settings.
+Installed builds store settings and SDK history in the per-user Electron data directory. API keys and custom header values are encrypted with Electron safeStorage when an OS-backed service is available. Otherwise these values last for the current launch. Re-enter them after restarting. Treat transcripts and command output as sensitive. The application does not read a project .env file for connection settings.
 
 The prompt expands as you type. Shift+Enter adds a line. Scroll up or select text during a reply to stop following it. The chat scrollbar hides while following a live reply and reappears when you scroll up. Use the down arrow to jump to the latest response. Long approval requests scroll independently so the decision buttons stay visible. Markdown is formatted after streaming ends and any selection in the answer is cleared.
 
@@ -114,7 +121,7 @@ For native development use Node 24, npm, Git and a native build toolchain for no
 
 ## Packaging
 
-Build the Linux package with `./dev npm run deb`. Exercise its staged application with `GUI_BINARY=release/linux-unpacked/cline-gui ./dev desktop-test`. On Windows use `npm ci` and `npm run win`. The per-user NSIS installer and the Debian package are generated in `release/`. The Windows runner installs the package, checks the launch privilege manifest and exercises a local conversation and PowerShell. Use a standard Windows 11 account to confirm enterprise trust and signing behavior before rollout.
+Build the Linux package with `./dev npm run deb`. Exercise its staged application with `GUI_BINARY=release/linux-unpacked/cline-gui ./dev desktop-test`. On Windows use `npm ci`, then `npm run win` for the installer or `npm run win:portable` for the single-file launcher. The per-user NSIS installer and the Debian package are generated in `release/`. The Windows runner installs the package, checks the launch privilege manifest and exercises a local conversation and PowerShell. Use a standard Windows 11 account to confirm enterprise trust and signing behavior before rollout.
 
 To verify the installed package on Ubuntu 24.04, run `./packaging/test-install` after building the Debian package with the Docker wrapper. This installs the package inside a disposable image, checks dynamic linking and compares the installed archive with staging. Playwright then runs the desktop workflow as an ordinary user with external networking disabled. The driver receives a separate Node binary outside PATH.
 
@@ -122,7 +129,7 @@ The packaging check validates the version, compares every built file with its co
 
 ## Continuous integration
 
-[GitHub Actions](.github/workflows/ci.yml) runs on pushes and pull requests and supports manual runs. The Ubuntu job runs the full verification suite, builds the Debian package and tests the installed application. The Windows job builds and tests the per-user installer on a Windows runner. Both jobs upload unsigned x64 artifacts with checksums for seven days. The desktop tests use loopback fixtures for the model and MCP server and require no API credentials.
+[GitHub Actions](.github/workflows/ci.yml) runs on pushes and pull requests and supports manual runs. The Ubuntu job runs the full verification suite, builds the Debian package and tests the installed application. Windows runners test the per-user installer and the portable EXE separately. The portable test moves the app with its data and resumes a conversation. All jobs upload unsigned x64 artifacts with checksums for seven days. The desktop tests use loopback fixtures for the model and MCP server and require no API credentials.
 
 ## Before production
 

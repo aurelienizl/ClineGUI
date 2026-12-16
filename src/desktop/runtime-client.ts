@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import type { EventData } from '../shared/api'
 import type { Work, WorkResult, RuntimeRequest, RuntimeResponse } from '../shared/runtime'
 
-export function createRuntimeClient(onActivity: (event: EventData) => void) {
+export function createRuntimeClient(onActivity: (event: EventData) => void, portable: boolean) {
   let worker: Electron.UtilityProcess | undefined
   let nextId = 0
   const pending = new Map<
@@ -11,10 +11,14 @@ export function createRuntimeClient(onActivity: (event: EventData) => void) {
     { resolve: (value: unknown) => void; reject: (reason: Error) => void }
   >()
   function startWorker() {
-    const child = utilityProcess.fork(join(import.meta.dirname, 'worker.mjs'), [], {
-      serviceName: 'Cline runtime',
-      env: { ...process.env, CLINE_DIR: join(app.getPath('userData'), 'cline') },
-    })
+    const child = utilityProcess.fork(
+      join(import.meta.dirname, 'worker.mjs'),
+      portable ? ['--portable'] : [],
+      {
+        serviceName: 'Cline runtime',
+        env: { ...process.env, CLINE_DIR: join(app.getPath('userData'), 'cline') },
+      },
+    )
     child.on('message', (message: RuntimeResponse) => {
       if ('event' in message) {
         onActivity(message.event)

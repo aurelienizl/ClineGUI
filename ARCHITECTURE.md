@@ -83,7 +83,9 @@ Put deterministic module tests in `test/`. Add Electron scenarios to the relevan
 
 ## Delivery decisions
 
-Electron bundles Chromium and Node for Windows 11 and Ubuntu Desktop x64. The Ubuntu Debian package gives Chromium a stable installation path for sandbox configuration. An earlier unpacked launch on Ubuntu 26.04.1 had no usable sandbox. Ubuntu installation uses APT with sudo. Windows uses a per-user NSIS installer with an asInvoker manifest. Ordinary application use runs as the developer.
+Electron bundles Chromium and Node for Windows 11 and Ubuntu Desktop x64. The Ubuntu Debian package gives Chromium a stable installation path for sandbox configuration. An earlier unpacked launch on Ubuntu 26.04.1 had no usable sandbox. Ubuntu installation uses APT with sudo. Windows offers a per-user NSIS installer and a self-extracting portable EXE. Both request asInvoker privileges. Ordinary application use runs as the developer.
+
+The portable launcher sets `PORTABLE_EXECUTABLE_DIR`. Before Electron becomes ready, main points the profile and session data at `ClineGUI-Data` beside the launcher. The runtime receives the portable flag and its usual profile-specific `CLINE_DIR`. SDK 0.2.2 stores absolute transcript paths. On portable startup, `runtime/portable.ts` corrects those entries in the SDK index for the current location. Workspace paths remain unchanged. Recheck this mapping against the SDK schema when upgrading.
 
 Vite builds the renderer first. `packaging/desktop.mjs` bundles main, preload and worker with esbuild. Electron Builder packages these with the SDK and native PTY. `packaging/check.cjs` verifies staged contents. `packaging/test-install` exercises the installed Debian package on Ubuntu 24.04 in Docker. See [the packaging instructions](README.md#packaging) and [release qualification targets](ROADMAP.md#delivery-and-performance).
 

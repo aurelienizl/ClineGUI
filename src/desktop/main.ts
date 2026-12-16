@@ -3,6 +3,7 @@ import { terminalAction, closeTerminal } from './terminal'
 import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { mkdirSync } from 'node:fs'
 import { realpath } from 'node:fs/promises'
 import {
   prefs,
@@ -22,9 +23,10 @@ import type { Commands } from '../shared/api'
 const root = import.meta.dirname
 const page = join(root, 'index.html')
 let window: BrowserWindow
+const portableDir = process.platform === 'win32' && app.isPackaged && process.env.PORTABLE_EXECUTABLE_DIR
 const runtime = createRuntimeClient((event) => {
   if (!window.isDestroyed()) window.webContents.send('activity', event)
-})
+}, !!portableDir)
 
 type Actions = {
   [K in keyof Commands]: (input: Commands[K][0]) => Commands[K][1] | Promise<Commands[K][1]>
@@ -78,6 +80,29 @@ const actions: Actions = {
   approve: (payload) => runtime.request({ name: 'approve', payload }),
 }
 app.setName('ClineGUI')
+// The portable launcher extracts Electron to a temporary path on each run.
+// Resolve the persistent profile from the original executable before Chromium starts.
+if (portableDir) {
+  const profile = join(portableDir, 'ClineGUI-Data')
+  try {
+    mkdirSync(join(profile, 'Crashpad'), { recursive: true })
+    mkdirSync(join(profile, 'logs'), { recursive: true })
+    app.setPath('userData', profile)
+    app.setPath('sessionData', profile)
+    app.setPath('crashDumps', join(profile, 'Crashpad'))
+    app.setAppLogsPath(join(profile, 'logs'))
+  } catch {
+    dialog.showErrorBox(
+      'Unable to open the portable profile',
+      'Move ClineGUI and its ClineGUI-Data folder to a writable location.\n' + profile,
+    )
+    app.exit(1)
+  }
+  // Terminals and other applications launched by Cline must use their own profiles.
+  delete process.env.PORTABLE_EXECUTABLE_DIR
+  delete process.env.PORTABLE_EXECUTABLE_FILE
+  delete process.env.PORTABLE_EXECUTABLE_APP_FILENAME
+}
 app
   .whenReady()
   .then(async () => {
