@@ -7,6 +7,7 @@ import { createActivityStream, display, readConversation } from './activity'
 import type { Usage } from '../shared/api'
 import { redact } from '../shared/errors'
 import { observeRequests } from './requests'
+import { prepareHistory } from './conversation'
 import { turnConfig } from './turn-config'
 
 const port = process.parentPort
@@ -98,20 +99,17 @@ async function run(input: RuntimeTurn) {
     fetch,
     input.profile.advanced?.timeoutSeconds,
   )
-  const { mode, sessionId } = input
+  const { mode } = input
   try {
     const { config, toolPolicies } = turnConfig(input)
 
+    const { previous, initialCompactionState, retainedUsage } = await prepareHistory(core, input)
+    config.systemPrompt += await commandContext(input.folder, input.prompt, previous)
     const extraTools = await servers.tools(input, toolPolicies, (text) => {
       if (!cancelled)
         activity.emit({ kind: 'append', message: { role: 'error', label: 'MCP server', text } })
     })
     if (cancelled) return
-    const previous = sessionId ? await core.readMessages(sessionId) : undefined
-    config.systemPrompt += await commandContext(input.folder, input.prompt, previous)
-    const initialCompactionState = sessionId
-      ? await core.readSessionCompactionState(sessionId)
-      : undefined
     const started = await core.start({
       config,
       toolPolicies,
@@ -120,8 +118,8 @@ async function run(input: RuntimeTurn) {
       localRuntime: { extraTools },
     })
     activeSession = started.sessionId
-    activity.emit({ kind: 'session', id: activeSession })
     if (cancelled) return
+    activity.emit({ kind: 'session', id: activeSession, sourceIndex: previous.length, retainedUsage })
     const result = await core.send({ sessionId: activeSession, prompt: input.prompt, mode })
     if (!cancelled && result?.finishReason === 'error')
       throw Error(result.text || 'Model request failed')
@@ -163,7 +161,6 @@ async function handle(work: Work): Promise<WorkResult<Work['name']>> {
     case 'messages': {
       const usage: Usage = { totals: {} }
       const rows = await readConversation(core, work.payload, usage)
-      usage.compactedAt = (await core.readSessionCompactionState(work.payload))?.updated_at
       return { rows, usage }
     }
     case 'remove':

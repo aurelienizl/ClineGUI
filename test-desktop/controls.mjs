@@ -1,0 +1,152 @@
+import assert from 'node:assert/strict'
+import { desktop } from './fixture.mjs'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+
+desktop('Plan mode tools and headers', async ({ page, server, send }) => {
+  const { requests, headers } = server
+  await page.locator('.switch button').first().click()
+  await send('Make a plan')
+  await page.getByText('Hello developer', { exact: true }).first().waitFor()
+  assert.equal(requests.at(-1).model, 'other')
+  const available = requests.at(-1).tools.map((t) => t.function.name)
+  for (const name of ['read_files', 'search_codebase', 'project_map', 'git_changes'])
+    assert.ok(
+      available.some((t) => t.includes(name)),
+      available.join(' '),
+    )
+  assert.ok(headers.every((h) => h.authorization === 'Bearer dummy'))
+  assert.ok(
+    !requests
+      .at(-1)
+      .tools?.some((tool) => ['run_commands', 'editor', 'apply_patch'].includes(tool.function.name)),
+  )
+  assert.ok(headers.every((h) => h['x-tenant'] === 'alpha-private'))
+})
+
+desktop('questions, usage and unsent drafts', async ({ page, click, server, prompt, ready, send }) => {
+  const ask = async (text) => {
+    server.tool('ask_question', {
+      question: 'Where should the report go?',
+      options: ['README', 'New document'],
+    })
+    await send(text)
+    await page.locator('.question').waitFor()
+  }
+  await ask('Prepare a report')
+  const request = server.requests.at(-1)
+  assert.ok(request.tools.some((t) => t.function.name === 'ask_question'))
+  assert.equal(request.temperature, 0.42)
+  assert.equal(request.max_tokens, 1234)
+  assert.equal(request.reasoning_effort, 'high')
+  if (process.env.CAPTURE) await page.screenshot({ path: 'release/question.png' })
+  await click('Context usage')
+  await page.keyboard.press('Escape')
+  await page.locator('.question').waitFor()
+  await click('New document')
+  await ready()
+  assert.ok(
+    server.requests.at(-1).messages.some((m) => m.role === 'tool' && m.content === 'New document'),
+  )
+  await click('Context usage')
+  const usage = page.locator('#context-usage')
+  await usage.waitFor()
+  assert.match(await usage.innerText(), /1,600\s+3,200/)
+  assert.match(await page.getByLabel('Context usage').innerText(), /5%/)
+  if (process.env.CAPTURE) await page.screenshot({ path: 'release/usage.png' })
+  await page.keyboard.press('Escape')
+  await click('New task')
+  await page.locator('.task .nav').filter({ hasText: 'Prepare a report' }).click()
+  await page.locator('.question-text').waitFor()
+  assert.doesNotMatch(await page.locator('.thread').innerText(), /hook_context/)
+  assert.match(await page.getByLabel('Context usage').innerText(), /5%/)
+  await ask('Pick another location')
+  await prompt.fill('my unsent draft')
+  await page.getByLabel('Custom answer').fill('docs/notes.md')
+  await page.getByLabel('Custom answer').press('Enter')
+  await ready()
+  assert.ok(
+    server.requests.at(-1).messages.some((m) => m.role === 'tool' && m.content === 'docs/notes.md'),
+  )
+  assert.equal(await prompt.inputValue(), 'my unsent draft')
+  await ask('Cancel question')
+  const count = server.requests.length
+  await click('Stop')
+  await ready()
+  assert.equal(server.requests.length, count)
+  assert.equal(await page.locator('.question').count(), 0)
+})
+
+desktop('live command output', async ({ page, click, server, ready, send }) => {
+  server.tool('run_commands', { commands: ['echo step-one; sleep 1; echo step-two >&2; sleep 1'] })
+  await send('Show live progress')
+  await click('Approve')
+  const live = page.locator('.live pre')
+  await live.getByText('step-one').waitFor()
+  assert.doesNotMatch(await live.innerText(), /step-two/)
+  await live.getByText(/step-two/).waitFor()
+  if (process.env.CAPTURE) await page.screenshot({ path: 'release/live.png' })
+  await ready()
+  assert.equal(await live.count(), 0)
+  await page.locator('summary time').waitFor()
+  await page.locator('summary').filter({ hasText: 'Command output' }).click()
+  await page
+    .locator('details[open] pre')
+    .getByText(/step-two/)
+    .waitFor()
+})
+
+desktop('basic compaction and task history', async ({ page, click, server, ready, send }) => {
+  const usage = page.locator('#context-usage')
+  server.stream(['alpha '.repeat(19000)], 0)
+  await send('Fill the context window')
+  await ready()
+  await send('Summarize')
+  await ready()
+  await page.getByText('Context compacted', { exact: true }).waitFor()
+  await click('Context usage')
+  await usage.getByText(/Last compacted/).waitFor()
+  await page.keyboard.press('Escape')
+  await click('New task')
+  await page.locator('.task .nav').filter({ hasText: 'Fill the context window' }).click()
+  await page.locator('.thread .user').first().waitFor()
+  await click('Context usage')
+  await usage.getByText(/Last compacted/).waitFor()
+  await page.keyboard.press('Escape')
+  await send('Continue from compacted history')
+  await ready()
+  assert.match(JSON.stringify(server.requests.at(-1).messages), /Continue from compacted history/)
+  assert.equal(await page.locator('.issue').count(), 0)
+})
+
+desktop(
+  'agentic compaction preserves workflows',
+  async ({ page, click, folder, server, ready, send }) => {
+    await click('Settings')
+    await page.getByText('Advanced model settings').click()
+    await page
+      .getByLabel('Context compaction')
+      .selectOption({ label: 'Agentic · summarize with a model' })
+    await page.getByLabel('Recent tokens to preserve').fill('10')
+    await page.getByLabel('Summary model ID').fill('summary')
+    await page.getByLabel('Summary context window (tokens)').fill('64000')
+    await click('Save settings')
+    const flows = join(folder, '.cline', 'workflows')
+    await mkdir(flows, { recursive: true })
+    const workflow = join(flows, 'summarize.md')
+    await writeFile(workflow, 'Remember task code tau-417.')
+    server.stream(['bravo '.repeat(15000)], 0)
+    await send('/workflow summarize Create material for a summary')
+    await ready()
+    await send('Use the summary')
+    await ready()
+    await page.getByText('Context compacted', { exact: true }).waitFor()
+    assert.equal(server.requests.at(-2).model, 'summary')
+    assert.equal(server.headers.at(-2)['x-tenant'], 'alpha-private')
+    assert.equal(server.requests.at(-1).model, 'test')
+    assert.doesNotMatch(JSON.stringify(server.requests.at(-1).messages), /bravo bravo/)
+    assert.match(server.requests.at(-1).messages.find((m) => m.role === 'system').content, /tau-417/)
+    await rm(workflow)
+    if (process.env.CAPTURE) await page.screenshot({ path: 'release/compaction.png' })
+  },
+)

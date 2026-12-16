@@ -4,6 +4,8 @@
   import { marked } from 'marked'
   import {
     ArrowDown,
+    Pencil,
+    RotateCw,
     ChevronRight,
     Copy,
     Check,
@@ -19,6 +21,10 @@
   import ToolApproval from './ToolApproval.svelte'
   import type { Message, Interaction } from '../shared/api'
   let {
+    editMessage,
+    retryLast,
+    loading,
+    editing,
     messages,
     streamIndex,
     retrying,
@@ -26,6 +32,10 @@
     review,
     respond,
   }: {
+    editMessage: (index: number) => void
+    retryLast: () => void
+    loading: boolean
+    editing?: number
     messages: Message[]
     streamIndex: number
     retrying: boolean
@@ -95,7 +105,7 @@
     // in the same frame. Use that new position as the baseline for user scrolls.
     if (!review) lastTop = thread.scrollTop
   })
-  function bottom() {
+  export function bottom() {
     follow = true
     thread.scrollTop = thread.scrollHeight
     lastTop = thread.scrollTop
@@ -152,7 +162,20 @@
 <div class="thread" class:following={busy && follow} bind:this={thread} onscroll={track}>
   <div class="column">
     {#each messages as row, i}
-      {#if row.role === 'user'}<div class="user">{row.text}</div>
+      {#if row.role === 'user'}
+        <div class="user" class:editing={editing === i}>
+          {row.text}{#if row.sourceIndex !== undefined}
+            <button
+              class="icon edit-message"
+              title="Edit message"
+              aria-label="Edit message"
+              disabled={busy || loading || editing !== undefined}
+              onclick={() => editMessage(i)}
+            >
+              <Pencil />
+            </button>
+          {/if}
+        </div>
       {:else if row.role === 'question'}
         <p class="question-text">{row.text}</p>
       {:else if row.role === 'notice'}
@@ -204,7 +227,16 @@
               <pre use:followOutput={row.progress}></pre>
             </div>
           {/if}
-          {#if issue?.hint && i === messages.length - 1}<p>{issue.hint}</p>{/if}
+          {#if issue?.retry && i === messages.length - 1 && !busy && editing === undefined}
+            <div class="retry-action row">
+              <span class="grow">
+                {issue.retry === 'continue'
+                  ? 'Resume from the last saved step.'
+                  : 'Send the original prompt again.'}
+              </span>
+              <button class="outline" disabled={loading} onclick={retryLast}><RotateCw />Retry</button>
+            </div>
+          {/if}
         </div>
       {/if}
     {/each}

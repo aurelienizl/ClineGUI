@@ -1,6 +1,6 @@
 # ClineGUI
 
-Release candidate **1.0.0-rc.2** for Windows 11 and Ubuntu Desktop x64. ClineGUI runs the Cline SDK locally and connects to an OpenAI-compatible Chat Completions server of your choice. See the [architecture guide](ARCHITECTURE.md) for the current design and the [release review](ROADMAP.md) for pilot checks and known limits.
+Release candidate **1.0.0-rc.3** for Windows 11 and Ubuntu Desktop x64. ClineGUI runs the Cline SDK locally and connects to an OpenAI-compatible Chat Completions server of your choice. See the [architecture guide](ARCHITECTURE.md) for the current design and the [release review](ROADMAP.md) for pilot checks and known limits.
 
 ## Install the release candidate
 
@@ -8,8 +8,8 @@ These builds are unsigned. Extract the CI artifact and compare its SHA-256 diges
 
 | Platform           | Launch                                                                                                                                |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Ubuntu Desktop x64 | Install with `sudo apt install ./cline-gui_1.0.0-rc.2_amd64.deb`. Run `cline-gui` as your normal user.                                |
-| Windows 11 x64     | Run `ClineGUI-1.0.0-rc.2-win-x64.exe` as your normal user. The installer targets your local user profile. Launch ClineGUI from Start. |
+| Ubuntu Desktop x64 | Install with `sudo apt install ./cline-gui_1.0.0-rc.3_amd64.deb`. Run `cline-gui` as your normal user.                                |
+| Windows 11 x64     | Run `ClineGUI-1.0.0-rc.3-win-x64.exe` as your normal user. The installer targets your local user profile. Launch ClineGUI from Start. |
 
 Run the commands from the extracted download folder. After installation both apps run as the signed-in developer. Git and ripgrep are Debian dependencies. On Windows, install the workspace tools you use and make them available on PATH. The app version appears beside the logo in the sidebar.
 
@@ -20,13 +20,15 @@ Run the commands from the extracted download folder. After installation both app
 3. **Files** opens a text editor. Use Ctrl+S to save. Add selected text or a file path to the prompt with the editor toolbar. The terminal button opens an interactive shell. **Add output to chat** inserts the active terminal buffer, including up to 4,000 retained scrollback lines. When text is selected, **Add selection** inserts just that selection. Review the draft for secrets before sending. Hiding the terminal keeps the session alive. Its close button ends the shell.
 4. Search **History** for the selected folder to resume a task. Ctrl+N starts a new task, Ctrl+K focuses search, Ctrl+, opens settings and Esc requests cancellation. A command that has already run may have changed the workspace.
 
+To revise a prompt, click the pencil beside your message, edit it and choose **Resend** (Enter). This replaces the message and everything after it in the same conversation. Earlier turns remain available. **Previous changes to files and commands already run stay in effect.** Use **Cancel** (Esc) to leave the conversation intact. Your unsent draft returns either way.
+
 Settings and SDK history live in the per-user Electron data directory. API keys and custom header values are encrypted with Electron safeStorage when an OS-backed service is available. Otherwise these values last for the current launch. Re-enter them after restarting. Treat transcripts and command output as sensitive. The application does not read a project .env file for connection settings.
 
 The prompt expands as you type. Shift+Enter adds a line. Scroll up or select text during a reply to stop following it. The chat scrollbar hides while following a live reply and reappears when you scroll up. Use the down arrow to jump to the latest response. Long approval requests scroll independently so the decision buttons stay visible. Markdown is formatted after streaming ends and any selection in the answer is cleared.
 
 ## Git and recovery
 
-Use the integrated terminal for version control. RC2 removes automatic Git checkpoints and in-app restore. A chat conversation records the discussion and tool results. Reopening or deleting one does not roll back files. Save or commit important work before an editing task. Inspect changes with `git status --short`, `git diff` and `git diff --cached`. Review new files separately. The bundled Git MCP server can read status and patches for the model. In Act the model can also propose shell commands that modify the repository.
+Use the integrated terminal for version control. A chat conversation records the discussion and tool results. Reopening or deleting one does not roll back files. Save or commit important work before an editing task. Inspect changes with `git status --short`, `git diff` and `git diff --cached`. Review new files separately. The bundled Git MCP server can read status and patches for the model. In Act the model can also propose shell commands that modify the repository.
 
 ## Editor
 
@@ -34,7 +36,7 @@ Select a file under **Files**. The editor detects syntax for common source files
 
 ## Global starter configuration
 
-The first launch after installing or upgrading to RC2 adds seven enabled examples to the current user's global library. They work across folders. Existing files and same-name global servers take precedence. Edit, disable, move or remove examples in **Customize** (Ctrl+.). Removed examples stay removed on subsequent launches.
+The first launch on a new profile or an upgrade from before RC2 adds seven enabled examples to the current user's global library. They work across folders. Existing files and same-name global servers take precedence. Edit, disable, move or remove examples in **Customize** (Ctrl+.). Removed examples stay removed on subsequent launches.
 
 | Entry                       | Purpose                                                                                        | Try it                                                               |
 | --------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
@@ -81,7 +83,7 @@ Cline can compact long conversations automatically. **Basic** trims context loca
 
 Expand an error in the conversation to read the details. For a connection failure, rate limit or temporary server error, the same block shows retry progress and the final outcome. The usual request delays are 2, 4 and 8 seconds. A server retry hint can change the wait. **Stop** cancels the turn, including a pending retry. Model discovery shows its own retry progress in Settings.
 
-If retries run out or a connection breaks after partial output, check the last response and any completed tool calls. Send **continue** in the same conversation to resume with that context. If the task could not start, resend your prompt. A draft you typed while waiting is preserved. Correct authentication or configuration errors in Settings before trying again. ClineGUI never automatically resubmits an entire turn, a local edit or a command.
+If retries run out or a connection breaks after partial output, check the last response and any completed tool calls. Click **Retry** on the latest failed request. This sends **continue** in the same conversation. If the task failed before starting, **Retry** sends the original prompt instead. A draft you typed while waiting is preserved. Correct authentication or configuration errors in Settings before trying again. ClineGUI never automatically resubmits an entire turn, a local edit or a command.
 
 ## Development
 
@@ -101,6 +103,8 @@ The Linux wrapper uses Docker with Node 24, Git, the PTY toolchain and a virtual
 | `./dev npm test`       | Exercise workspace I/O, connections, SDK events, turn configuration, the SDK and the actual renderer build        |
 | `./dev desktop-test`   | Rebuild and run Electron under Playwright. Set `CAPTURE=1` to save screenshots in `release/`.                     |
 | `./dev npm run build`  | Rebuild the renderer, main process, preload and utility process into `dist/`                                      |
+
+Each desktop scenario has its own Electron profile, temporary repository and model server. For a focused run on the current build, use `./dev desktop-test conversation` or `./dev desktop-test retries`. Other suites are `controls`, `workspace`, `customization` and `scrolling`. Run `./dev npm run build` first after changing the application.
 
 The Docker verification and desktop runs disable external networking inside the test container. They use a loopback model server, a disposable Git repository and a stubbed folder picker. Playwright disables Chromium sandboxing in its test launcher. Test ordinary sandboxed startup separately.
 

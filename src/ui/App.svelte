@@ -44,6 +44,9 @@
   let retry = $state<ChatError>()
   let stopping = false
   let turnStarted = false
+  let sentIndex = -1
+  let editing = $state<{ index: number; draft: string }>()
+  let thread = $state<ReturnType<typeof Thread>>()
   let composer: ReturnType<typeof Composer>
   let historyPanel = $state<ReturnType<typeof TaskHistory>>()
   let customization = $state<Promise<typeof import('./Customize.svelte')>>()
@@ -108,6 +111,14 @@
     if (e.kind === 'session') {
       session = e.id
       turnStarted = true
+      const sent = messages[sentIndex]
+      if (sent?.role === 'user') sent.sourceIndex = e.sourceIndex
+      if (editing && e.retainedUsage) {
+        messages.splice(editing.index, sentIndex - editing.index)
+        usage = e.retainedUsage
+        editing = undefined
+        tick().then(() => thread?.bottom())
+      }
     }
     if (e.kind === 'retry' && !stopping) {
       if (!retry) {
@@ -169,6 +180,7 @@
     if (!busy && !loading) resetTask()
   }
   function resetTask() {
+    editing = undefined
     session = undefined
     messages = []
     text = ''
@@ -191,7 +203,7 @@
       if (!next) return false
       path = ''
       dirty = false
-      const draft = text
+      const draft = editing?.draft ?? text
       terminal = undefined
       terminalVisible = false
       prefs.folder = next
@@ -258,30 +270,72 @@
       fail(error)
     })
   }
-  async function send() {
+  function editMessage(index: number) {
+    const row = messages[index]
+    if (busy || loading || row?.role !== 'user' || row.sourceIndex === undefined) return
+    editing = { index, draft: editing?.draft ?? text }
+    text = row.text
+    tick().then(() => composer.focusEnd())
+  }
+  function cancelEdit() {
+    if (!editing || busy) return
+    text = editing.draft
+    editing = undefined
+    tick().then(() => composer.focusEnd())
+  }
+  function retryLast() {
+    const last = messages.at(-1)
+    if (last?.role !== 'error' || !last.retry || editing) return
+    if (last.retry === 'continue') return send('continue')
+    const original = messages[sentIndex]
+    if (original?.role === 'user') return send(original.text)
+  }
+  async function send(retryPrompt?: string) {
     if (busy || loading) return
     if (!profile) {
       settings = true
       return
     }
-    if (!text.trim()) {
+    const input = retryPrompt ?? text.trim()
+    if (!input) {
       composer.focus()
       return
     }
     if (!prefs.folder && !(await chooseWorkspace())) return
-    const input = text.trim()
-    text = ''
-    messages.push({ role: 'user', text: input })
+    const target = editing && messages[editing.index]
+    const edit =
+      target?.role === 'user' && target.sourceIndex !== undefined
+        ? { sourceIndex: target.sourceIndex, before: target.text }
+        : undefined
+    if (editing && !edit) return
+    const last = messages.at(-1)
+    if (
+      !editing &&
+      last?.role === 'error' &&
+      last.retry === 'resend' &&
+      messages[sentIndex]?.text === input
+    )
+      messages.splice(sentIndex)
+    if (editing) text = editing.draft
+    else if (!retryPrompt || (last?.role === 'error' && last.retry === 'resend' && text === input))
+      text = ''
+    sentIndex = messages.push({ role: 'user', text: input }) - 1
     stopping = false
     turnStarted = false
     busy = true
     try {
-      await api('turn', { prompt: input, mode, sessionId: session })
+      await api('turn', { prompt: input, mode, sessionId: session, edit })
       await browser?.refresh()
     } catch (e) {
-      turnFailed(e)
-      if (!turnStarted && !text) text = input
+      if (editing && !turnStarted) fail(e, 'Could not edit message')
+      else turnFailed(e)
+      if (!turnStarted && !editing && !text) text = input
     } finally {
+      if (editing && !turnStarted) {
+        messages.splice(sentIndex, 1)
+        editing.draft = text
+        text = input
+      }
       endRetry()
       for (const index of activeTools.values()) {
         const row = messages[index]
@@ -339,6 +393,7 @@
         settings = true
       }
     }
+    if (e.key === 'Escape' && editing && !busy) cancelEdit()
     if (e.key === 'Escape' && busy && !document.querySelector(':popover-open')) stop()
   }
 </script>
@@ -441,6 +496,11 @@
       <div class="chat" class:empty={!messages.length}>
         {#if messages.length}
           {#key messages[0]}<Thread
+              bind:this={thread}
+              {editMessage}
+              {retryLast}
+              {loading}
+              editing={editing?.index}
               retrying={!!retry}
               {messages}
               {streamIndex}
@@ -454,6 +514,8 @@
         <div class="column composer">
           <Composer
             bind:this={composer}
+            editing={!!editing && !busy}
+            {cancelEdit}
             bind:text
             bind:mode
             {profile}

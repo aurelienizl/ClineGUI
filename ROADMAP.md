@@ -12,7 +12,8 @@ The acceptance target is one developer working in a local repository with a chos
 | Review work               | Run `/workflow review-changes` in Plan. Compare findings with `git status`, `git diff` and `git diff --cached`.                                | Git manages history and recovery. No automatic snapshots or in-app rollback.                       |
 | Resume long tasks         | Check usage, trigger compaction and reopen a task. Verify the enabled rules, loaded skills, latest workflow and MCP tools.                     | History shows up to 500 recent SDK sessions before folder filtering.                               |
 | Customize the environment | Override a global server for one workspace. Verify another workspace still uses the global entry. Restart after editing or deleting a starter. | Files live in the global library or the workspace. Server registrations stay in the local profile. |
-| Recover from failures     | Interrupt a turn, reject a tool request and try an unavailable model. Verify the inline explanation and recovery path.                         | Stopping a task cannot undo completed actions.                                                     |
+| Revise a prompt           | Edit a middle prompt, cancel, then resend and reopen the same task. Check the draft and retained context.                                      | Later messages are replaced. Earlier file changes remain on disk.                                  |
+| Recover from failures     | Try an unavailable model. Fix the connection and click Retry. Check the draft and prior tool results.                                          | Stopping a task cannot undo completed actions.                                                     |
 
 ## Known boundaries
 

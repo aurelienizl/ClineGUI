@@ -15,8 +15,8 @@ if [ "${1:-}" = live-test ]; then
 elif [ "${1:-}" = desktop-test ]; then
   shift
   network=none
-  if [ -n "${GUI_BINARY:-}" ]; then
-    set -- xvfb-run -a node --test test-desktop/app.mjs
+  if [ -n "${GUI_BINARY:-}" ] || [ "$#" -gt 0 ]; then
+    set -- xvfb-run -a node --test "test-desktop/${1:-app}.mjs"
   else
     set -- xvfb-run -a npm run e2e
   fi

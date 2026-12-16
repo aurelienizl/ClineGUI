@@ -6,7 +6,7 @@ export function requestFailure(text: string, resumable = true): ChatError {
     state: 'failed',
     label: 'Request failed',
     text,
-    hint: resumable ? 'Type “continue” to resume when ready.' : 'Send your prompt again when ready.',
+    retry: resumable ? 'continue' : 'resend',
   }
 }
 

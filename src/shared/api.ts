@@ -24,7 +24,7 @@ export type ChatError = {
   text: string
   label: string
   state?: 'retrying' | 'recovered' | 'stopped' | 'failed'
-  hint?: string
+  retry?: 'continue' | 'resend'
 }
 export type Metrics = {
   inputTokens?: number
@@ -41,11 +41,17 @@ export type Message =
       role: 'user' | 'assistant' | 'tool' | 'result' | 'reasoning' | 'question' | 'notice'
       text: string
       label?: string
+      sourceIndex?: number
       toolId?: string
       durationMs?: number
       progress?: string
     }
-export type Turn = { prompt: string; sessionId?: string; mode: 'act' | 'plan' }
+export type Turn = {
+  prompt: string
+  sessionId?: string
+  mode: 'act' | 'plan'
+  edit?: { sourceIndex: number; before: string }
+}
 export type Approval = { kind: 'ask'; id: string; name: string; input: string }
 export type Question = { kind: 'question'; id: string; question: string; options: string[] }
 export type Interaction = Approval | Question
@@ -53,7 +59,7 @@ export type EventData =
   | { kind: 'retry'; text: string; attempt: number; maxRetries: number }
   | { kind: 'append'; message: Message; completed?: string; durationMs?: number }
   | { kind: 'delta'; text: string }
-  | { kind: 'session'; id: string }
+  | { kind: 'session'; id: string; sourceIndex: number; retainedUsage?: Usage }
   | { kind: 'usage'; metrics: Metrics }
   | { kind: 'progress'; id: string; text: string }
   | { kind: 'compaction'; phase: string; text: string }

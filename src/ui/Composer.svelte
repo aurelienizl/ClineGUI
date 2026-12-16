@@ -6,6 +6,7 @@
   import { modelFor } from '../shared/profiles'
   import {
     ArrowUp,
+    Pencil,
     BookOpen,
     Box,
     ChevronDown,
@@ -21,6 +22,8 @@
     profile,
     busy,
     loading,
+    editing,
+    cancelEdit,
     empty,
     send,
     stop,
@@ -33,6 +36,8 @@
     profile?: Profile
     busy: boolean
     loading: boolean
+    editing: boolean
+    cancelEdit: () => void
     empty: boolean
     send: () => void
     stop: () => void
@@ -99,7 +104,17 @@
   ]
 </script>
 
-<div class="box">
+{#if editing}
+  <div class="edit-banner row" role="status">
+    <Pencil />
+    <span class="grow">
+      <b>Editing message</b>Resending replaces this message and everything after it. Previous file
+      changes remain.
+    </span>
+    <button onclick={cancelEdit} title="Cancel edit (Esc)">Cancel</button>
+  </div>
+{/if}
+<div class="box" class:editing>
   {#if editingCommand && prefix && !busy && !loading}
     {#key folder}<CommandMenu
         bind:this={menu}
@@ -148,7 +163,22 @@
   {#if busy}<button class="send stop" aria-label="Stop" onclick={stop}>
       <Square fill="currentColor" />
     </button>
-  {:else}<button class="send" disabled={loading} title="Send (Enter)" aria-label="Send" onclick={send}>
+  {:else if editing}
+    <button
+      class="primary"
+      disabled={loading || !text.trim()}
+      title="Resend (Enter)"
+      onclick={() => send()}
+    >
+      Resend
+    </button>
+  {:else}<button
+      class="send"
+      disabled={loading}
+      title="Send (Enter)"
+      aria-label="Send"
+      onclick={() => send()}
+    >
       <ArrowUp />
     </button>{/if}
 </div>

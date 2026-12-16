@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createActivityStream, readConversation } from '../src/runtime/activity.ts'
+import { prepareHistory } from '../src/runtime/conversation.ts'
 import { turnConfig } from '../src/runtime/turn-config.ts'
 
 test('stream batches deltas in order across reasoning, tool results and approvals', () => {
@@ -31,15 +32,37 @@ test('stream batches deltas in order across reasoning, tool results and approval
 test('resuming a conversation only unwraps SDK tags around user input', async () => {
   const text = '<user_input>one\ntwo</user_input>'
   const core = {
-    readDisplayMessages: async () => [
-      { message: { role: 'user', content: text } },
-      { message: { role: 'assistant', content: [{ type: 'text', text }] } },
+    readMessages: async () => [
+      { role: 'user', content: text },
+      { role: 'assistant', content: [{ type: 'text', text }] },
     ],
   }
   assert.deepEqual(await readConversation(core, 'id'), [
-    { role: 'user', text: 'one\ntwo' },
+    { role: 'user', text: 'one\ntwo', sourceIndex: 0 },
     { role: 'assistant', text },
   ])
+})
+
+test('edits can only replace matching prompts in their workspace and keep previous usage', async () => {
+  const metrics = { inputTokens: 10, outputTokens: 3 }
+  const history = [
+    { role: 'user', content: '<user_input>first</user_input>' },
+    { role: 'assistant', content: 'first answer', metrics },
+    { role: 'user', content: [{ type: 'tool_result', content: 'second' }] },
+    { role: 'user', content: '<user_input>second</user_input>', metadata: { displayRole: 'status' } },
+    { role: 'user', content: [{ type: 'text', text: '<user_input>second</user_input>' }] },
+    { role: 'assistant', content: 'discarded answer', metrics },
+  ]
+  const core = { readMessages: async () => history, get: async () => ({ cwd: 'project' }) }
+  const replace = (sourceIndex, before = 'second', folder = 'project') =>
+    prepareHistory(core, { sessionId: 'session', folder, edit: { sourceIndex, before } })
+  assert.deepEqual(await replace(4), {
+    previous: history.slice(0, 4),
+    retainedUsage: { latest: metrics, totals: metrics },
+  })
+  for (const index of [-1, 0, 1, 2, 3, 10]) await assert.rejects(replace(index), /Reopen/)
+  await assert.rejects(replace(4, 'second', 'other'), /Reopen/)
+  await assert.rejects(replace(4, 'stale'), /Reopen/)
 })
 
 test('Plan and Act use the configured models and tool approvals', () => {
@@ -82,18 +105,16 @@ test('SDK notices and failed tools appear inline while the turn reports terminal
     ],
   )
   const core = {
-    readDisplayMessages: async () => [
+    readMessages: async () => [
       {
-        message: {
-          role: 'user',
-          content: [{ type: 'tool_result', is_error: true, content: 'Read failed' }],
-        },
+        role: 'user',
+        content: [{ type: 'tool_result', is_error: true, content: 'Read failed' }],
       },
-      { message: { role: 'assistant', metadata: { displayRole: 'error' }, content: 'Final failure' } },
+      { role: 'assistant', metadata: { displayRole: 'error' }, content: 'Final failure' },
     ],
   }
   const rows = await readConversation(core, 'id')
   assert.deepEqual(rows[0], events[1].message)
   assert.equal(rows[1].role, 'error')
-  assert.match(rows[1].hint, /continue/)
+  assert.equal(rows[1].retry, 'continue')
 })

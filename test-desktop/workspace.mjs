@@ -1,0 +1,149 @@
+import assert from 'node:assert/strict'
+import { desktop } from './fixture.mjs'
+import { setTimeout as delay } from 'node:timers/promises'
+import { readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+
+desktop(
+  'connection and authenticated discovery',
+  async ({ app, page, click, server }) => {
+    await page.locator('textarea').waitFor()
+    const version = await app.evaluate(({ app }) => app.getVersion())
+    await page
+      .locator('.brand')
+      .getByText('v' + version, { exact: true })
+      .waitFor()
+    if (process.env.CAPTURE) await page.screenshot({ path: 'release/home.png' })
+    await click('Set up model')
+    await page.getByPlaceholder('https://server.example/v1').fill(server.url)
+    await click('Add header')
+    await page.getByPlaceholder('Header name').fill('X-Tenant')
+    await page.getByPlaceholder('Header value').fill('incorrect')
+    await page
+      .locator('dialog')
+      .getByText(/HTTP 401/)
+      .waitFor()
+    await page.getByPlaceholder('Model ID').fill('manual')
+    await page.getByPlaceholder('Header value').fill('alpha-private')
+    await page.getByPlaceholder('Optional').fill('dummy')
+    await page.getByText('2 models available').waitFor()
+    if (process.env.CAPTURE) await page.screenshot({ path: 'release/settings.png' })
+    assert.equal(await page.getByPlaceholder('Model ID').inputValue(), 'manual')
+    await page.getByTitle('Use test for Act').click()
+    assert.equal(await page.getByPlaceholder('Model ID').inputValue(), 'test')
+    await page.getByPlaceholder('Same as Act').focus()
+    await page.getByTitle('Use other for Plan').click()
+    assert.equal(await page.getByPlaceholder('Same as Act').inputValue(), 'other')
+    await page.getByText('Advanced model settings').click()
+    await page.getByLabel('Temperature').fill('0.42')
+    await page.getByLabel('Context window (tokens)').fill('32000')
+    await page.getByLabel('Max output tokens').fill('1234')
+    await page.getByLabel('Reasoning effort').selectOption({ label: 'high' })
+    await page.getByLabel('Context compaction').selectOption({ label: 'Basic · trim older context' })
+    await page.locator('dialog .advanced').evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    if (process.env.CAPTURE) await page.screenshot({ path: 'release/advanced.png' })
+    await click('Save settings')
+    await page.locator('dialog').waitFor({ state: 'detached' })
+    const dataDir = await app.evaluate(({ app }) => app.getPath('userData'))
+    assert.doesNotMatch(await readFile(join(dataDir, 'settings.json'), 'utf8'), /dummy|alpha-private/)
+    const previous = server.models.length
+    server.failDiscovery(1)
+    await click('Settings')
+    await page
+      .locator('dialog')
+      .getByText(/Retrying 1 of 3/)
+      .waitFor()
+    await page.getByText('2 models available').waitFor()
+    assert.equal(server.models.length - previous, 2)
+    assert.equal(await page.getByLabel('Temperature').inputValue(), '0.42')
+    assert.equal(server.models.at(-1)['x-tenant'], 'alpha-private')
+    await click('Save settings')
+  },
+  { fresh: true },
+)
+
+desktop('interactive terminal and output', async ({ page, click, folder }) => {
+  await page.getByTitle('Toggle terminal').click()
+  await page.locator('.xterm-helper-textarea').waitFor()
+  await page.keyboard.type('echo terminal-ready > probe.txt')
+  await page.keyboard.press('Enter')
+  for (let i = 0; i < 60; i++) {
+    if ((await readFile(join(folder, 'probe.txt'), 'utf8').catch(() => '')).includes('terminal-ready'))
+      break
+    await delay(100)
+  }
+  assert.match(await readFile(join(folder, 'probe.txt'), 'utf8'), /terminal-ready/)
+  await page.keyboard.type('echo second-line')
+  await page.keyboard.press('Enter')
+  await delay(200)
+  await click('Add output to chat')
+  assert.match(await page.locator('.box textarea').inputValue(), /terminal-ready[\s\S]*second-line/)
+  await page.locator('.box textarea').fill('')
+  await page.getByTitle('End shell').click()
+})
+
+desktop('editor syntax, saving and undo', async ({ app, page, click, folder, git }) => {
+  await click('Files')
+  await click('sample.cpp')
+  const syntax = page.getByLabel('Syntax highlighting')
+  await page.locator('.cm-content .cm-line span').first().waitFor()
+  assert.equal(await syntax.inputValue(), 'C++')
+  await page.getByTitle('Word wrap').click()
+  await page.locator('.cm-lineWrapping').waitFor()
+  await page.getByTitle('Find and replace (Ctrl+F)').click()
+  await page.locator('.cm-search input').first().fill('return')
+  if (process.env.CAPTURE) await page.screenshot({ path: 'release/editor.png' })
+  await page.keyboard.press('Escape')
+  await click('hello.md')
+  await page.locator('.cm-content').click()
+  await page.keyboard.press('Control+End')
+  await page.keyboard.type(' world')
+  await click('hello.md')
+  await page.getByText('hello.md •').waitFor()
+  await app.evaluate(({ dialog }) => {
+    dialog.showOpenDialog = async () => ({ canceled: true, filePaths: [] })
+  })
+  page.once('dialog', (dialog) => dialog.accept())
+  await page.locator('main .crumb').click()
+  await page.locator('main .crumb:enabled').waitFor()
+  assert.equal(await page.locator('.editor .cm-content').innerText(), '# Hello world')
+  await page.keyboard.press('Control+s')
+  await page.waitForFunction(() => document.querySelector('[title="Save (Ctrl+S)"]').disabled)
+  assert.equal(await readFile(join(folder, 'hello.md'), 'utf8'), '# Hello world')
+  await page.locator('.editor .cm-content').click()
+  await page.keyboard.press('Control+End')
+  await page.keyboard.type('!')
+  await page.getByText('hello.md •').waitFor()
+  await page.keyboard.press('Control+z')
+  await page.waitForFunction(() => document.querySelector('[title="Save (Ctrl+S)"]').disabled)
+  await click('Close editor')
+  assert.match(git('diff').toString(), /Hello world/)
+})
+
+desktop(
+  'approved edit survives retries and cancelled edit leaves disk intact',
+  async ({ page, click, folder, server, send, ready }) => {
+    await writeFile(join(folder, 'hello.md'), '# Hello world')
+    const requestEdit = (before, after) =>
+      server.tool('editor', {
+        path: join(folder, 'hello.md'),
+        old_text: before,
+        new_text: after,
+      })
+    requestEdit('# Hello world', '# Updated')
+    await send('Update the title')
+    await page.getByText('Approve', { exact: true }).waitFor()
+    server.fail(503, 1)
+    await click('Approve')
+    await page.locator('.issue[data-state="recovered"]').waitFor()
+    assert.equal(await page.locator('.review').count(), 0)
+    await ready()
+    assert.equal(await readFile(join(folder, 'hello.md'), 'utf8'), '# Updated')
+    requestEdit('# Updated', '# Cancelled')
+    await send('Cancel me')
+    await page.getByText('Approve', { exact: true }).waitFor()
+    await click('Stop')
+    await ready()
+    assert.equal(await readFile(join(folder, 'hello.md'), 'utf8'), '# Updated')
+  },
+)

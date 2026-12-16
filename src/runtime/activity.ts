@@ -1,5 +1,7 @@
 import { requestFailure } from '../shared/errors.ts'
 import type { AgentEvent, ClineCore } from '@cline/sdk'
+import { projectSessionMessagesForDisplay, projectSessionCompactionState } from '@cline/sdk'
+import { promptText } from './conversation.ts'
 import { recordUsage } from '../shared/usage.ts'
 import type { EventData, Message, Usage } from '../shared/api'
 
@@ -185,7 +187,12 @@ export function createActivityStream(send: (event: EventData) => void) {
 
 export async function readConversation(core: ClineCore, id: string, usage?: Usage) {
   const rows: Message[] = []
-  for (const { message } of await core.readDisplayMessages(id)) {
+  const history = await core.readMessages(id)
+  if (usage) {
+    const state = await core.readSessionCompactionState(id)
+    if (state && projectSessionCompactionState(state, history)) usage.compactedAt = state.updated_at
+  }
+  for (const { message, sourceIndex } of projectSessionMessagesForDisplay(history)) {
     if (usage && message.metrics) recordUsage(usage, message.metrics)
     const parts =
       typeof message.content === 'string'
@@ -204,12 +211,9 @@ export async function readConversation(core: ClineCore, id: string, usage?: Usag
           continue
         }
         const user = message.role === 'user'
-        rows.push({
-          role: user ? 'user' : 'assistant',
-          text: user
-            ? part.text.replace(/^<user_input\b[^>]*>([\s\S]*)<\/user_input>$/, '$1')
-            : part.text,
-        })
+        const prompt = promptText(message)
+        if (prompt !== undefined) rows.push({ role: 'user', text: prompt, sourceIndex })
+        else rows.push({ role: user ? 'user' : 'assistant', text: part.text })
       } else if (part.type === 'tool_use') {
         if (part.name === 'ask_question')
           rows.push({ role: 'question', text: display(part.input.question) })
