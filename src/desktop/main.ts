@@ -21,7 +21,6 @@ import { listEntries, readDocument, saveDocument } from './workspace'
 import type { Commands } from '../shared/api'
 
 const root = import.meta.dirname
-const page = join(root, 'index.html')
 let window: BrowserWindow
 const portableDir = process.platform === 'win32' && app.isPackaged && process.env.PORTABLE_EXECUTABLE_DIR
 const runtime = createRuntimeClient((event) => {
@@ -106,6 +105,9 @@ if (portableDir) {
 app
   .whenReady()
   .then(async () => {
+    // Windows can launch from a short TEMP path (e.g. RUNNER~1). Chromium
+    // expands it, so use the same canonical URL for loading and IPC validation.
+    const pageUrl = pathToFileURL(await realpath(join(root, 'index.html'))).href
     await loadSettings()
     window = new BrowserWindow({
       width: 1320,
@@ -140,13 +142,13 @@ app
     ipcMain.handle('desktop', (event, name: string, arg) => {
       if (
         event.senderFrame !== window.webContents.mainFrame ||
-        event.senderFrame.url !== pathToFileURL(page).href ||
+        event.senderFrame.url !== pageUrl ||
         !Object.hasOwn(actions, name)
       )
         throw Error('Unknown request')
       return (actions[name as keyof Commands] as (input: unknown) => unknown)(arg)
     })
-    await window.loadFile(page)
+    await window.loadURL(pageUrl)
   })
   .catch((e) => {
     dialog.showErrorBox('Unable to start ClineGUI', e.message)

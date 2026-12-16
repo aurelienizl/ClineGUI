@@ -38,7 +38,7 @@ async function launch(folder, check) {
       .locator('.brand')
       .getByText('v' + pkg.version, { exact: true })
       .waitFor()
-    console.log('Application ready')
+    console.log('Application ready', page.url())
     try {
       await check(page)
     } catch (error) {
@@ -80,6 +80,7 @@ test('portable EXE keeps profiles and chat after moving its folder', { timeout: 
     await page.getByPlaceholder('https://server.example/v1').fill(server.url)
     await page.getByPlaceholder('Model ID').fill('test')
     await click('Save settings')
+    await page.locator('dialog').waitFor({ state: 'detached' })
     await page.getByLabel('Prompt', { exact: true }).fill(task)
     await click('Send')
     await page.getByText('Hello developer', { exact: true }).waitFor()
