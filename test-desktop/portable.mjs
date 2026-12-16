@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
 import { access, copyFile, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -15,7 +15,8 @@ import pkg from '../package.json' with { type: 'json' }
 async function launch(folder, check) {
   const portFile = join(folder, 'ClineGUI-Data', 'DevToolsActivePort')
   await rm(portFile, { force: true })
-  const child = spawn(join(folder, 'ClineGUI.exe'), ['--remote-debugging-port=0'])
+  console.log('Launching portable EXE in', folder)
+  const child = spawn(join(folder, 'ClineGUI.exe'), ['--remote-debugging-port=0'], { stdio: 'ignore' })
   const exit = once(child, 'exit')
   try {
     let port
@@ -28,20 +29,34 @@ async function launch(folder, check) {
       await delay(200)
     }
     assert.ok(port, 'Portable browser did not open its profile, exit code ' + child.exitCode)
-    const browser = await chromium.connectOverCDP('http://127.0.0.1:' + port)
+    console.log('Connecting to the portable browser')
+    const browser = await chromium.connectOverCDP('http://127.0.0.1:' + port, { timeout: 15000 })
     const [context] = browser.contexts()
-    const page = context.pages()[0] ?? (await context.waitForEvent('page'))
+    const page = context.pages()[0] ?? (await context.waitForEvent('page', { timeout: 15000 }))
     page.setDefaultTimeout(15000)
     await page
       .locator('.brand')
       .getByText('v' + pkg.version, { exact: true })
       .waitFor()
-    await check(page)
+    console.log('Application ready')
+    try {
+      await check(page)
+    } catch (error) {
+      console.log((await page.locator('body').innerText()).slice(0, 800))
+      throw error
+    }
+    console.log('Closing the portable app')
     await page.close()
-    const [code] = await exit
+    const [code] = await Promise.race([exit, delay(15000, ['launcher still running'], { ref: false })])
     assert.equal(code, 0)
   } finally {
-    if (child.exitCode === null) child.kill()
+    if (child.exitCode === null && child.pid) {
+      // The launcher owns the Electron process and any Chromium helpers.
+      if (process.platform === 'win32') {
+        spawnSync('tasklist', ['/FI', 'IMAGENAME eq ClineGUI.exe', '/V'], { stdio: 'inherit' })
+        spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { timeout: 5000 })
+      } else child.kill()
+    }
   }
 }
 
