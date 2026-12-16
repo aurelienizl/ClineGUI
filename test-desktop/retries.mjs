@@ -93,6 +93,14 @@ desktop('interrupted streams and dropped requests', async ({ page, click, server
   await page.locator('article').getByText('Partial answer').waitFor()
   assert.equal(server.requests.length - start, 1)
 
+  await click('Retry')
+  await ready()
+  const resumed = server.requests.at(-1).messages
+  assert.ok(resumed.some((m) => m.content === 'Keep partial output'))
+  assert.equal(resumed.at(-1).content, 'continue')
+  await page.locator('article').getByText('Partial answer').waitFor()
+  await page.locator('article').getByText('Hello developer').waitFor()
+
   await click('New task')
   server.interrupt()
   start = server.requests.length

@@ -28,23 +28,25 @@ export function desktop(name, run, { fresh = false } = {}) {
     git('add', 'hello.md')
     git('-c', 'user.name=Tester', '-c', 'user.email=test@example.com', 'commit', '-qm', 'Initial')
     const server = await startModelServer(t)
-    const launch = () =>
-      _electron.launch({
+    const pageErrors = []
+    async function launch() {
+      app = await _electron.launch({
         executablePath: process.env.GUI_BINARY || 'node_modules/electron/dist/electron',
         args: [...(process.env.GUI_BINARY ? [] : ['.']), '--user-data-dir=' + profile],
         timeout: 15000,
       })
-    app = await launch()
-    const page = await app.firstWindow()
-    page.setDefaultTimeout(7500)
-    const pageErrors = []
-    page.on('pageerror', (err) => pageErrors.push(err.message))
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') console.error(msg.text())
-    })
-    await app.evaluate(({ dialog }, folder) => {
-      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] })
-    }, folder)
+      const page = await app.firstWindow()
+      page.setDefaultTimeout(7500)
+      page.on('pageerror', (err) => pageErrors.push(err.message))
+      page.on('console', (msg) => {
+        if (msg.type() === 'error') console.error(msg.text())
+      })
+      await app.evaluate(({ dialog }, folder) => {
+        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] })
+      }, folder)
+      return page
+    }
+    const page = await launch()
     const click = (name) => page.getByRole('button', { name, exact: true }).first().click()
 
     const prompt = page.getByLabel('Prompt', { exact: true })
@@ -55,9 +57,8 @@ export function desktop(name, run, { fresh = false } = {}) {
     }
     async function restart(prepare) {
       await app.close()
-      await prepare()
-      app = await launch()
-      return app.firstWindow()
+      await prepare?.()
+      return launch()
     }
     try {
       await prompt.waitFor()

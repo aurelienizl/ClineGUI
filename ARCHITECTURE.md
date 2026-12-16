@@ -79,7 +79,7 @@ The main window loads local assets with context isolation and sandboxing enabled
 
 Add an IPC operation to `Commands`, implement its handler in main and call it through the typed renderer bridge. For SDK work, add its private payload in `shared/runtime.ts` and route it in the worker. Keep the SDK and Node imports out of the renderer. Read the [local SDK skill](.agents/skills/cline-sdk/SKILL.md) before changing SDK integration.
 
-Put deterministic module tests in `test/`. For a desktop scenario, stage the next tool or stream through `test-desktop/model-server.mjs` and exercise the UI in `test-desktop/app.mjs`. Run `./dev verify`.
+Put deterministic module tests in `test/`. Add Electron scenarios to the relevant feature module under `test-desktop/`. The `desktop()` helper in `fixture.mjs` starts each scenario with its own profile, Git repository and model server. Stage the next tool or stream through `server` and exercise the UI with `send`, `click` and `ready`. Use `{ fresh: true }` to start without a configured connection. Register new modules in `app.mjs` so both the development build and the installed Debian package run them. Run `./dev verify` before delivery.
 
 ## Delivery decisions
 
