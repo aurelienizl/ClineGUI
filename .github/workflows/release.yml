@@ -1,0 +1,45 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    if: github.event.created
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Publish the tested installers from main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(jq -er .version package.json)
+          [[ "$GITHUB_REF_NAME" == "v$version" && "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          notes="docs/releases/$version.md"
+          test -s "$notes"
+          run=$(gh run list --workflow ci.yml --branch main --event push --commit "$(git rev-parse HEAD)" \
+            --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          if [[ ! "$run" =~ ^[0-9]+$ ]]; then
+            echo 'No successful main CI run found for this commit.'
+            exit 1
+          fi
+          exe="ClineGUI-$version-win-x64.exe"
+          deb="cline-gui_${version}_amd64.deb"
+          for platform in windows ubuntu; do
+            gh run download "$run" --name "cline-gui-$platform-x64" --dir "$platform"
+            (cd "$platform" && tr -d '\r' < SHA256SUMS | sha256sum --check --strict -)
+          done
+          mv "windows/$exe" "ubuntu/$deb" .
+          sha256sum "$exe" "$deb" > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "ClineGUI $GITHUB_REF_NAME" \
+            --notes-file "$notes" "$exe" "$deb" SHA256SUMS

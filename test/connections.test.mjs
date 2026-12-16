@@ -58,3 +58,17 @@ test('model discovery preserves the URL prefix and explicit authorization, dedup
   assert.equal(request.url, '/team/v1/models?version=1')
   assert.equal(request.headers.authorization, 'Custom value')
 })
+
+test('malformed model lists do not expose response bodies in discovery errors', async (t) => {
+  const payloads = ['private gateway response', 'null', '{"data":{}}']
+  const server = createServer((_req, res) => res.end(payloads.shift()))
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => server.close())
+  const endpoint = 'http://127.0.0.1:' + server.address().port
+  for (let i = 0; i < 3; i++) {
+    await assert.rejects(discoverModels(endpoint, { key: '', headers: {} }), {
+      message: 'Expected an OpenAI model list.',
+    })
+  }
+})

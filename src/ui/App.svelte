@@ -283,12 +283,15 @@
     editing = undefined
     tick().then(() => composer.focusEnd())
   }
+  // A local error (e.g. model discovery while correcting credentials) must
+  // not hide the latest failed request. A new conversation turn supersedes it.
+  const retryIndex = $derived(messages.findLastIndex((row) => row.role !== 'error' || !!row.retry))
   function retryLast() {
-    const last = messages.at(-1)
+    const last = messages[retryIndex]
     if (last?.role !== 'error' || !last.retry || editing) return
     if (last.retry === 'continue') return send('continue')
-    const original = messages[sentIndex]
-    if (original?.role === 'user') return send(original.text)
+    const original = messages.findLast((row) => row.role === 'user')
+    if (original) return send(original.text)
   }
   async function send(retryPrompt?: string) {
     if (busy || loading) return
@@ -308,17 +311,17 @@
         ? { sourceIndex: target.sourceIndex, before: target.text }
         : undefined
     if (editing && !edit) return
-    const last = messages.at(-1)
-    if (
-      !editing &&
-      last?.role === 'error' &&
-      last.retry === 'resend' &&
-      messages[sentIndex]?.text === input
-    )
-      messages.splice(sentIndex)
+    const last = messages[retryIndex]
+    const resending = !editing && last?.role === 'error' && last.retry === 'resend'
+    if (resending) {
+      const original = messages.findLastIndex((row) => row.role === 'user')
+      if (original >= 0 && messages[original]?.text === input) {
+        messages.splice(retryIndex, 1)
+        messages.splice(original, 1)
+      }
+    }
     if (editing) text = editing.draft
-    else if (!retryPrompt || (last?.role === 'error' && last.retry === 'resend' && text === input))
-      text = ''
+    else if (!retryPrompt || (resending && text === input)) text = ''
     sentIndex = messages.push({ role: 'user', text: input }) - 1
     stopping = false
     turnStarted = false
@@ -499,6 +502,7 @@
               bind:this={thread}
               {editMessage}
               {retryLast}
+              {retryIndex}
               {loading}
               editing={editing?.index}
               retrying={!!retry}

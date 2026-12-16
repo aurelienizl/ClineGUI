@@ -23,6 +23,7 @@
   let {
     editMessage,
     retryLast,
+    retryIndex,
     loading,
     editing,
     messages,
@@ -34,6 +35,7 @@
   }: {
     editMessage: (index: number) => void
     retryLast: () => void
+    retryIndex: number
     loading: boolean
     editing?: number
     messages: Message[]
@@ -227,7 +229,7 @@
               <pre use:followOutput={row.progress}></pre>
             </div>
           {/if}
-          {#if issue?.retry && i === messages.length - 1 && !busy && editing === undefined}
+          {#if issue?.retry && i === retryIndex && !busy && editing === undefined}
             <div class="retry-action row">
               <span class="grow">
                 {issue.retry === 'continue'

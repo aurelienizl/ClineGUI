@@ -1,8 +1,8 @@
-# ClineGUI v1 release review
+# ClineGUI 1.0 release validation
 
-The acceptance target is one developer working in a local repository with a chosen OpenAI-compatible endpoint. The reference workflows are [OpenCode's coding tools](https://opencode.ai/docs/tools/) and [Cline's VS Code extension](https://github.com/cline/cline/tree/df56020eed56a6f375e39f04746968d41d0b4df6/apps/vscode). ClineGUI uses the local Cline SDK 0.2.2. This review covers the daily coding workflow. It makes no claim of complete product parity.
+This checklist covers one developer working in a local repository with an OpenAI-compatible endpoint. Use a disposable workspace and record results for each target environment. See the [user guide](../README.md), [development guide](../CONTRIBUTING.md) and [release notes](releases/1.0.0.md).
 
-## What to verify during the pilot
+## Daily workflow
 
 | Task                      | Expected behavior                                                                                                                              | Scope                                                                                              |
 | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
@@ -20,12 +20,18 @@ The acceptance target is one developer working in a local repository with a chos
 - Single workspace, active turn, text editor and interactive terminal. The editor supports one UTF-8 file up to 3 MiB. No multi-root or notebook interface.
 - Code search, file reads, commands and test output provide codebase context. No persistent language server diagnostics, browser automation, rich attachments or multi-agent orchestration.
 - Connection profiles use OpenAI-compatible Chat Completions. No proprietary accounts, hosted sessions, billing, provider catalog or interactive MCP OAuth flow.
-- Tool behavior, reasoning, usage and context capacity depend on the endpoint and selected model. Review the [configuration guide](README.md#connect-and-work).
+- Tool behavior, reasoning, usage and context capacity depend on the endpoint and selected model. Review the [configuration guide](../README.md#connect-and-work).
+
+## Automated coverage
+
+- The Linux job checks formatting, types, unit and integration tests and Electron workflows. It repeats the desktop scenarios on the APT-installed Debian package in an Ubuntu 24.04 container. The test user has no administrator privileges.
+- The Windows Server 2025 job installs the EXE in the user profile, checks the privilege manifest and runs a conversation, a workflow, a built-in MCP tool, prompt editing, manual recovery and a PowerShell command.
+- Each desktop test uses a loopback model server. CI makes no calls to the company endpoint.
 
 ## Delivery and performance
 
-1. Run the [automated checks](README.md#development) on a clean dependency installation. Inspect the production audit, build advisories and third-party notices. Run the opt-in live tests against a representative model.
+1. Run the [automated checks](../CONTRIBUTING.md#development) on a clean dependency installation. Inspect the production audit, build advisories and third-party notices. Run the opt-in live tests against a representative model.
 2. Install both packages on clean pilot machines. Verify ordinary-user Windows 11 installation without elevation and Ubuntu installation through APT. Check sandboxed launch, credential storage, updates, removal and paths containing spaces or accented characters. Hosted Windows Server and container tests cover only part of this matrix.
 3. Exercise the tasks above on a disposable copy of a representative repository. Include a large workspace, a long conversation, a connection interruption and a restart. Confirm existing profiles and developer customizations survive upgrades.
 4. Measure startup, idle memory, typing latency during streaming and scrolling on company hardware. Record OS, CPU, RAM, workspace size and model. No performance guarantee has been established.
-5. Sign the approved build, verify checksums and distribute it through the company's normal software channel. Keep the prior installer and a backup of pilot data for rollback.
+5. The GitHub installers are unsigned. Follow the company signing process where required and verify the checksums of the files you distribute. Keep the prior installer and a backup of pilot data for rollback.

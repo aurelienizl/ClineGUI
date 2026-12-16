@@ -1,6 +1,6 @@
 {
   "name": "cline-gui",
-  "version": "1.0.0-rc.3",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,7 +11,6 @@
     "start": "npm run build && electron .",
     "deb": "npm run build && electron-builder --linux deb --x64 --publish never",
     "win": "npm run build && electron-builder --win nsis --x64 --publish never",
-    "win:portable": "npm run build && electron-builder --win portable --x64 --publish never",
     "e2e": "npm run build && node --test test-desktop/app.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -120,11 +119,6 @@
     ],
     "compression": "normal",
     "afterPack": "packaging/check.cjs",
-    "portable": {
-      "artifactName": "ClineGUI-${version}-win-x64-portable.exe",
-      "requestExecutionLevel": "user",
-      "unpackDirName": true
-    },
     "nsis": {
       "oneClick": true,
       "perMachine": false,

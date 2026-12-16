@@ -1,4 +1,5 @@
-import { readFile, readdir, realpath, stat, writeFile } from 'node:fs/promises'
+import { writeAtomic } from '../shared/atomic-write.ts'
+import { readFile, readdir, realpath, stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { createWriteQueue } from '../shared/write-queue.ts'
 import type { Commands, Entry } from '../shared/api'
@@ -44,10 +45,11 @@ export async function readDocument(folder: string, path: string) {
 const enqueue = createWriteQueue()
 export function saveDocument(folder: string, { path, before, after }: Commands['write'][0]) {
   return enqueue(async () => {
+    if (typeof before !== 'string') throw Error('Reload the file before saving.')
+    checkSize(Buffer.byteLength(before))
     checkSize(Buffer.byteLength(after))
-    if (after.includes('\0')) throw Error('Binary files cannot be edited.')
+    if (before.includes('\0') || after.includes('\0')) throw Error('Binary files cannot be edited.')
     const target = await resolveEntry(folder, path)
-    if ((await readText(target)) !== before) throw Error('File changed on disk. Reload before saving.')
-    await writeFile(target, after)
+    await writeAtomic(target, after, before)
   })
 }

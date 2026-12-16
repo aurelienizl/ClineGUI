@@ -24,7 +24,6 @@ desktop(
     await ready()
     const request = server.requests.at(-1)
     const names = request.tools.map((t) => t.function.name)
-    console.log('Act tools', names.join(' '))
     for (const name of [
       'read_files',
       'search_codebase',

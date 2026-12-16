@@ -13,8 +13,14 @@ export function resolveCredentials(
   keyDraft?: string,
 ) {
   const { id, url } = profile
-  const endpoint = new URL(url)
-  if (!/^https?:$/.test(endpoint.protocol) || endpoint.username || endpoint.password || endpoint.hash)
+  const endpoint = URL.parse(url)
+  if (
+    !endpoint ||
+    !/^https?:$/.test(endpoint.protocol) ||
+    endpoint.username ||
+    endpoint.password ||
+    endpoint.hash
+  )
     throw Error('Use an HTTP(S) base URL without credentials or a fragment.')
   function saved(slot: string) {
     const value = secrets.get(slot)
@@ -66,8 +72,16 @@ export async function discoverModels(
     if (isTransient(response.status)) return { error, delay: retryAfter(response.headers) }
     throw Error(error)
   }
-  const json = (await response.json()) as { data?: { id: unknown }[] }
-  if (!Array.isArray(json.data)) throw Error('Expected an OpenAI model list.')
+  let json: { data?: { id: unknown }[] } | null
+  try {
+    json = await response.json()
+  } catch (error) {
+    if (controller.signal.aborted) throw error
+    // A JSON parse error can include the server's response body.
+    if (error instanceof SyntaxError) throw Error('Expected an OpenAI model list.')
+    return { error: 'Could not finish loading the model list' }
+  }
+  if (!Array.isArray(json?.data)) throw Error('Expected an OpenAI model list.')
   return [
     ...new Set(
       json.data.map((m) => m?.id).filter((id): id is string => typeof id === 'string' && !!id.trim()),

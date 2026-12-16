@@ -1,3 +1,4 @@
+import { writeAtomic } from '../shared/atomic-write.ts'
 import { checkPath } from '../shared/instruction-path.ts'
 import type { ClineCore } from '@cline/sdk'
 import { commandPrefix } from '../shared/commands.ts'
@@ -207,7 +208,7 @@ export function instructions(folder: string, request: InstructionAction): Promis
       await unlink(path)
       return { items: await discover(folder), path: destination, content }
     }
-    await writeFile(path, content)
+    await writeAtomic(path, content, request.before)
     return { items: await discover(folder), path, content }
   })
 }

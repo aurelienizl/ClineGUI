@@ -69,6 +69,18 @@ desktop('credentials and cancellation during backoff', async ({ page, click, ser
   assert.equal(server.requests.length - start, 1)
   assert.match(await failed.textContent(), /401/)
 
+  // A discovery error in Settings must leave the failed chat request actionable.
+  await click('Settings')
+  await page.getByLabel('Header value', { exact: true }).fill('invalid')
+  await page
+    .locator('dialog')
+    .getByText(/HTTP 401/)
+    .waitFor()
+  await click('Cancel')
+  await failed.getByRole('button', { name: 'Retry' }).click()
+  await ready()
+  assert.equal(server.requests.at(-1).messages.at(-1).content, 'continue')
+
   await click('New task')
   server.fail(429, 1, 1)
   start = server.requests.length

@@ -1,3 +1,4 @@
+import { writeAtomic } from '../shared/atomic-write.ts'
 import { installStarters } from './starters'
 import { resolveServer, slot } from './servers'
 import type { Server } from '../shared/customization'
@@ -5,7 +6,7 @@ import { validateAdvanced } from '../shared/advanced'
 import { createWriteQueue } from '../shared/write-queue'
 import { app, safeStorage } from 'electron'
 import { join } from 'node:path'
-import { readFile, rename, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { resolveCredentials, discoverModels, headerId } from './connections'
 import { redact } from '../shared/errors'
 import { defaultPreferences } from '../shared/profiles'
@@ -92,10 +93,7 @@ async function persist(
   if (prefs.secure)
     for (const [key, value] of next) keys[key] = safeStorage.encryptString(value).toString('base64')
   const values = { ...prefs, ...patch }
-  const destination = file()
-  const temporary = destination + '.' + process.pid + '.tmp'
-  await writeFile(temporary, JSON.stringify({ values, keys, startersInstalled: true }), { mode: 0o600 })
-  await rename(temporary, destination)
+  await writeAtomic(file(), JSON.stringify({ values, keys, startersInstalled: true }))
   encrypted = keys
   for (const key of removed) secrets.delete(key)
   next.forEach((value, key) => secrets.set(key, value))

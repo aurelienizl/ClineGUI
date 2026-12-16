@@ -8,7 +8,6 @@ import type { Usage } from '../shared/api'
 import { redact } from '../shared/errors'
 import { observeRequests } from './requests'
 import { prepareHistory } from './conversation'
-import { relocatePortableHistory } from './portable'
 import { turnConfig } from './turn-config'
 
 const port = process.parentPort
@@ -32,7 +31,6 @@ function rejectAll() {
   for (const resolve of questions.values()) resolve('Task cancelled')
   questions.clear()
 }
-if (process.argv.includes('--portable')) relocatePortableHistory()
 const core = await ClineCore.create({
   backendMode: 'local',
   clientName: 'ClineGUI',
