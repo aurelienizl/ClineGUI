@@ -163,6 +163,7 @@ desktop('basic compaction and task history', async ({ page, click, server, ready
   await click('Task notebook')
   await page.getByLabel('Task instructions').fill('Always report temperature in kelvin-73')
   await click('Save notes')
+  await page.getByRole('dialog', { name: 'Task notebook' }).waitFor({ state: 'hidden' })
   server.stream(['alpha '.repeat(19000)], 0)
   await send('Fill the context window')
   await ready()

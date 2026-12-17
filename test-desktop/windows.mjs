@@ -73,6 +73,7 @@ test(
     await click('Task notebook')
     await page.getByLabel('Task instructions').fill('Windows task marker 381')
     await click('Save notes')
+    await page.getByRole('dialog', { name: 'Task notebook' }).waitFor({ state: 'hidden' })
     server.tool('job_start', { command: 'Write-Output "job-proof"; Start-Sleep 40' })
     await page.getByLabel('Prompt', { exact: true }).fill('Start job')
     await click('Send')
