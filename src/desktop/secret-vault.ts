@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { validateNotes, type Notes, type Password } from '../shared/task.ts'
+import { validateNotes, type Notes, type Secret } from '../shared/task.ts'
 import type { RuntimeServer } from '../shared/runtime'
 
 type Storage = { encryptString: (text: string) => Buffer; decryptString: (bytes: Buffer) => string }
@@ -13,9 +13,8 @@ export function bundledSSH(server: RuntimeServer, bin: string) {
     : t.command === join(bin, 'ssh-mcp')
 }
 
-// Bind each sealed value to the conversation and exact SSH login. A copied
-// token cannot be reassigned to another destination by editing notes.json.
-export class NotebookVault {
+// The encrypted payload includes the task, name and permitted destination.
+export class SecretVault {
   private memory = new Map<string, { scope: string; text: string }>()
   private storage: Storage
   constructor(storage: Storage) {
@@ -24,32 +23,43 @@ export class NotebookVault {
 
   seal(scope: string, notes: Notes, previous: Notes, secure: boolean): Notes {
     validateNotes(notes)
-    const passwords = notes.passwords.map(({ host, port, value }) => {
+    const secrets = notes.secrets.map(({ name, ssh, value }) => {
       if (!value) {
-        const old = previous.passwords.find((row) => row.host === host && row.port === port)
-        if (!old) throw Error('Provide a password for the new SSH destination.')
+        const old = previous.secrets.find(
+          (row) => row.name === name && row.ssh?.host === ssh?.host && row.ssh?.port === ssh?.port,
+        )
+        if (!old) throw Error('Provide a value for the new secret or changed destination.')
         return old
       }
-      const text = JSON.stringify([scope, host, port, value])
+      const text = JSON.stringify([scope, name, ssh?.host, ssh?.port, value])
       if (secure)
-        return { host, port, value: 'os:' + this.storage.encryptString(text).toString('base64') }
+        return { name, ssh, value: 'os:' + this.storage.encryptString(text).toString('base64') }
       const token = 'ram:' + randomUUID()
       this.memory.set(token, { scope, text })
-      return { host, port, value: token }
+      return { name, ssh, value: token }
     })
-    return { ...notes, passwords }
+    return { ...notes, secrets }
   }
 
-  private open(scope: string, { host, port, value }: Password, secure: boolean) {
+  private open(scope: string, { name, ssh, value }: Secret, secure: boolean) {
     try {
       const text =
         secure && value.startsWith('os:')
           ? this.storage.decryptString(Buffer.from(value.slice(3), 'base64'))
           : this.memory.get(value)?.text
       if (!text) return
-      const [saved, user, number, password] = JSON.parse(text)
-      if (saved === scope && user === host && number === port && typeof password === 'string')
-        return password
+      const data = JSON.parse(text)
+      // Previous SSH-only vault records predate user-defined secret names.
+      if (data.length === 4 && ssh) data.splice(1, 0, name)
+      const [saved, key, host, port, secret] = data
+      if (
+        saved === scope &&
+        key === name &&
+        host === (ssh?.host ?? null) &&
+        port === (ssh?.port ?? null) &&
+        typeof secret === 'string'
+      )
+        return secret
     } catch {
       /* Keep the token if the user's keyring is unavailable. */
     }
@@ -58,25 +68,26 @@ export class NotebookVault {
   visible(scope: string, notes: Notes, secure: boolean): Notes {
     return {
       ...notes,
-      passwords: notes.passwords.map((row) => ({
-        host: row.host,
-        port: row.port,
+      secrets: notes.secrets.map((row) => ({
+        name: row.name,
+        ssh: row.ssh,
         value: '',
         saved: !!this.open(scope, row, secure),
       })),
     }
   }
 
-  credentials(scope: string, notes: Notes, secure: boolean): Password[] {
-    return notes.passwords.flatMap((row) => {
+  credentials(scope: string, notes: Notes, secure: boolean): Secret[] {
+    return notes.secrets.flatMap((row) => {
+      if (!row.ssh) return []
       const value = this.open(scope, row, secure)
-      return value ? [{ host: row.host, port: row.port, value }] : []
+      return value ? [{ name: row.name, ssh: row.ssh, value }] : []
     })
   }
 
   forget(scope: string, keep?: Notes) {
     for (const [token, entry] of this.memory)
-      if (entry.scope === scope && !keep?.passwords.some((p) => p.value === token))
+      if (entry.scope === scope && !keep?.secrets.some((p) => p.value === token))
         this.memory.delete(token)
   }
 }

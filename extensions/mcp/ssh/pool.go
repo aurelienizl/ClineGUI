@@ -39,8 +39,8 @@ func (p *pool) acquire(ctx context.Context, in arguments) (*routeConn, func(bool
 		port = *in.Port
 	}
 	key := fmt.Sprintf("%s/%d/%s", in.Host, port, in.Shell)
-	if in.NotebookPassword != nil {
-		key += fmt.Sprintf("/%x", sha256.Sum256([]byte(in.NotebookPassword.Value)))
+	if in.Credential != nil {
+		key += fmt.Sprintf("/%x", sha256.Sum256([]byte(in.Credential.Value)))
 	}
 	p.mu.Lock()
 	if p.busy[key] {
@@ -84,8 +84,8 @@ func (p *pool) acquire(ctx context.Context, in arguments) (*routeConn, func(bool
 			return nil, nil, err
 		}
 		for i, hop := range hops {
-			if i == len(hops)-1 && in.NotebookPassword != nil {
-				hop.password = in.NotebookPassword.Value
+			if i == len(hops)-1 && in.Credential != nil {
+				hop.password = in.Credential.Value
 			}
 			client, err := hop.connect(ctx, c.client)
 			if err != nil {

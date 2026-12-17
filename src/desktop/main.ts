@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { NotebookVault, bundledSSH } from './notebook'
+import { SecretVault, bundledSSH } from './secret-vault'
 import { blankNotes } from '../shared/task'
 import { activeServers } from '../shared/servers'
 import { terminalAction, closeTerminal } from './terminal'
@@ -23,7 +23,7 @@ import { listEntries, readDocument, saveDocument } from './workspace'
 import type { Commands } from '../shared/api'
 
 const root = import.meta.dirname
-const vault = new NotebookVault(safeStorage)
+const vault = new SecretVault(safeStorage)
 const scopeFor = (folder: string, session: string) => JSON.stringify([folder, session])
 let window: BrowserWindow
 const runtime = createRuntimeClient((event) => {

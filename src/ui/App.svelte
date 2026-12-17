@@ -4,7 +4,7 @@
   import { version } from '../../package.json'
   import { blankNotes } from '../shared/task'
   import { NotebookPen, Activity } from '@lucide/svelte'
-  import TaskNotes from './TaskNotes.svelte'
+  import TaskMemory from './TaskMemory.svelte'
   import TaskOutput from './TaskOutput.svelte'
   import ContextUsage from './ContextUsage.svelte'
   import { recordUsage } from '../shared/usage'
@@ -538,10 +538,11 @@
       <div class="grow"></div>
       <button
         class="icon"
-        title="Task notebook"
+        title="Task memory"
         class:chosen={!!notes.instructions ||
-          !!notes.entries.length ||
-          !!notes.passwords.length ||
+          !!notes.markdown ||
+          !!notes.variables.length ||
+          !!notes.secrets.length ||
           !!notes.privateNote}
         disabled={loading || (busy && !session)}
         onclick={() => pin('')}
@@ -664,7 +665,7 @@
     </div>
   </main>
   {#if notebook !== undefined}
-    <TaskNotes
+    <TaskMemory
       secure={prefs.secure}
       {session}
       {notes}

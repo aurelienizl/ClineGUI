@@ -40,17 +40,21 @@ For a job already running in the background, try “Wait 30 seconds, then check 
 - Scroll up or select text to pause automatic scrolling. Click the down arrow to return to the latest response. Long approval requests scroll independently.
 - **Stop** or Esc requests cancellation, including during retry delays. Review completed operations before resuming.
 
-### Task notebook
+### Task memory
 
-Open **Task notebook** in the top bar. Task instructions (up to 8,000 characters) go to the model on every turn, including after compaction and restart. Use them for the current goal, constraints and acceptance criteria. For a new conversation, send the first prompt to persist the draft.
+Open **Task memory** in the top bar. Each conversation has its own memory. Click **Save changes**. New conversations persist the draft when you send the first prompt. Editing a prompt keeps this memory. Deleting the conversation removes it.
 
-Use **Add entry** for facts such as `Build user → alice`, `Ubuntu → 24.04` or `Observed failure → Disk full on /var`. Search keys, values and SSH logins, edit a row inline or pin a response, tool block or output page. Click **Save notes**. Each conversation holds up to 200 unique keys and 32,000 characters of values.
+**Notebook** is one shared Markdown document. Use headings to build the outline, add findings and next steps, or pin a response, tool block or output page. The model can read the notebook in Plan and Act. In Act it can append text or replace one exact excerpt under your usual approval settings. If another edit conflicts with yours, copy your draft and reopen Task memory.
 
-The model receives the table each turn. In tool-enabled sessions, long values start with a 500-character preview. The model can search full values with `notebook_read` in Plan or Act and add, replace or delete facts with `notebook_write` in Act. Writes use your normal approval setting. Try “Record the installed versions in our notebook, then update them after the upgrade.” If a second edit conflicts with yours, copy your changes and reopen the notebook.
+**Task instructions** are editable only by you. Up to 8,000 characters are sent on every turn, even after compaction. The notebook holds 64,000 characters. With tools enabled, each turn starts with a 4,000-character preview and the model can load the rest with `notebook_read`.
 
-**Use SSH password for credentials.** Enter the exact `user@host`, port and password. The model sees the login and port. The bundled SSH client can use the password locally for that destination in Act. Only you can supply or replace a password. With secure OS storage available, passwords persist encrypted. Otherwise re-enter them after restarting. Instructions and SSH changes take effect next turn.
+**Variables & secrets** is a searchable table. Names use uppercase letters, digits and underscores and must start with a letter or underscore. For example, add `HOST` with value `build-01.internal`. The model can list variables and secret names in Plan or Act. In Act it can create, update and delete ordinary variables. Only you can manage secrets.
 
-Ordinary entries, instructions and output are plain text in your profile. Keep secrets out of these fields and chat. Older private notes stay local until you choose **Move to shared entries**. Deleted facts can remain in earlier messages. Editing a prompt preserves the notebook. Deleting a conversation removes its notebook and output.
+- Use `{{HOST}}` in commands, jobs and MCP string arguments. Expansion runs once before approval. Review the expanded command, including shell quoting. Unknown names stop the call. References in chat, notebook text and file edits stay literal.
+- For SSH, select **Add secret**, name it `SSH_PASSWORD`, and enter the password, exact login (for example `alice@build-01.internal`) and port. The model can call the bundled SSH tool with `{"host":"alice@{{HOST}}","port":22,"password":"{{SSH_PASSWORD}}","command":"hostname"}`. Approval shows the expanded target and the secret reference. Changing the host, user or port to another destination blocks that credential.
+- Only the bundled SSH password field currently accepts secret references. **Store only** keeps a named secret unavailable to tools. Re-create the entry to change its binding. The app encrypts saved secrets with OS storage where available. Otherwise re-enter them after restarting. Instructions and secret changes apply on the next turn.
+
+Notebook text, instructions, variable values and saved output are plain text. Keep credentials out of these fields and chat. Older shared entries become Markdown sections. Earlier SSH logins are named `SSH_PASSWORD`, `SSH_PASSWORD_2` and so on. Private notes stay local until you choose **Move to shared notebook**.
 
 ### Background jobs and saved output
 
@@ -105,7 +109,7 @@ The installer supplies a standalone `ssh-mcp` executable and registers it as a *
 
 To restore it, add a local command named `ssh` and choose the executable under `resources/defaults/bin` in the installation directory. On Windows, set the working directory to that folder and use `.\ssh-mcp.exe` as the executable.
 
-1. Use a private key, SSH agent or [notebook password](#task-notebook). Obtain the server's verified public host key from your administrator and put it in `~/.ssh/known_hosts` under the actual hostname or IP. Use `[hostname]:port` for a nonstandard port. The [SSH setup guide](extensions/README.md#ssh) covers aliases, key locations and jump hosts. Linux and Windows accept the same tool arguments and SSH configuration syntax.
+1. Use a private key, SSH agent or [named SSH secret](#task-memory). Obtain the server's verified public host key from your administrator and put it in `~/.ssh/known_hosts` under the actual hostname or IP. Use `[hostname]:port` for a nonstandard port. The [SSH setup guide](extensions/README.md#ssh) covers aliases, key locations and jump hosts. Linux and Windows accept the same tool arguments and SSH configuration syntax.
 2. In **Act**, specify the target and symptom. Calling `ssh_exec` with just `host` checks the remote hostname and account using `hostname && whoami`. Supply `command` to run a specific check. You can also specify a `port`. Calls use a fresh shell by default. Supply a shell name to reuse a noninteractive POSIX session for up to five idle minutes.
 3. Review each command. **Auto-approve all** also allows remote changes without prompting. Commands and results enter the conversation and can reach your model provider. Keep secrets out of both.
 

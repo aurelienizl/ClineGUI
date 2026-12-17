@@ -1,5 +1,6 @@
 import { SessionServers, createTurnServers, inspectServer, serverValues } from './servers'
 import { instructions, commandContext } from './instructions'
+import { expansionHook } from './expansion'
 import { notebookTools } from './notebook'
 import { Jobs, taskTools, outputHooks } from './jobs'
 import { join, resolve } from 'node:path'
@@ -158,7 +159,14 @@ async function run(input: RuntimeTurn) {
       initialMessages: previous,
       initialCompactionState,
       localRuntime: {
-        hooks: outputHooks(store),
+        hooks: {
+          ...outputHooks(store),
+          ...expansionHook(
+            store,
+            mcpTools.map((t) => t.name),
+            servers.credentialTools,
+          ),
+        },
         extraTools: config.enableTools
           ? [
               sleepTool,

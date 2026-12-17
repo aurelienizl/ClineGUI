@@ -17,8 +17,9 @@ This checklist covers one developer working in a local repository with an OpenAI
 
 ### Task continuity
 
-- Set task instructions and add a version. Pin a response. Approve a model edit, search by value and update the row. Check Plan can read the change. Verify the instructions and facts survive compaction and restart. A new task starts empty.
-- Add an SSH password for a loopback test account. Check the exact login and port work. Inspect requests, approvals, history and notes for the test password. Restart with and without secure storage and verify saved and unavailable states.
+- Set instructions, add Markdown headings and pin a response. Approve a model edit and check Plan can read the change. Verify the instructions and notebook survive compaction and restart. A new task starts empty.
+- Set `HOST` and use `{{HOST}}` in a job. Verify the resolved command appears before approval. Change the variable and verify the next call sees the new value. Ensure missing variables and secret references in shell commands stop the call.
+- Add an SSH password for a loopback test account. Check that the secret reference works with the exact login and port. Change the host and verify the reference is rejected. Inspect requests, approvals, history and notes for the test password. Restart with and without secure storage and verify saved and unavailable states.
 - Start a local background job, run a second turn, read an output range and stop the job. Reopen to check saved output. Delete the conversation and check the profile for cleanup.
 - Run a long command in a disposable SSH session. Check incremental reads and verify the remote state after cancellation. Try a stale file revision and confirm the server rejects the replacement.
 

@@ -9,7 +9,7 @@ import { createDefaultMcpServerClientFactory } from '@cline/sdk'
 import { SessionServers, createTurnServers } from '../src/runtime/servers.ts'
 import { stageExtensions } from '../extensions/build.mjs'
 import { installStarters } from '../src/desktop/starters.ts'
-import { bundledSSH } from '../src/desktop/notebook.ts'
+import { bundledSSH } from '../src/desktop/secret-vault.ts'
 import { resolveServer } from '../src/desktop/servers.ts'
 
 test('standalone MCP server validates inputs and executes bounded SSH commands', async (t) => {
@@ -102,14 +102,11 @@ Host external
     await assert.rejects(call({ ...valid, command }), /remote command/)
   await assert.rejects(call({ ...valid, password: 'secret' }), /only host/)
   const login = { host: 'fixture@127.0.0.1', port }
-  const notebookPassword = { ...login, value: 'test-password-431' }
+  const credential = { ...login, value: 'test-password-431' }
+  await assert.rejects(call({ ...login, credential: { ...credential, port: port + 1 } }), /mismatch/)
+  assert.match(await call({ ...login, credential }), /hostname && whoami/)
   await assert.rejects(
-    call({ ...login, notebookPassword: { ...notebookPassword, port: port + 1 } }),
-    /mismatch/,
-  )
-  assert.match(await call({ ...login, notebookPassword }), /hostname && whoami/)
-  await assert.rejects(
-    call({ ...login, notebookPassword: { ...notebookPassword, value: 'expired' } }),
+    call({ ...login, credential: { ...credential, value: 'expired' } }),
     /handshake failed/,
   )
   await assert.rejects(call(login), /handshake failed/)
@@ -189,14 +186,14 @@ Host external
       await session.dispose()
     }
   }
-  const output = await turn('ssh-test', login, { server: 0, values: [notebookPassword] })
+  const secret = { name: 'SSH_PASSWORD', ssh: login, value: credential.value }
+  const args = { ...login, password: '{{SSH_PASSWORD}}' }
+  const output = await turn('ssh-test', args, { server: 0, values: [secret] })
+  assert.deepEqual(args, { ...login, password: '{{SSH_PASSWORD}}' })
   assert.match(output, /hostname && whoami/)
-  assert.ok(!output.includes(notebookPassword.value))
+  assert.ok(!output.includes(credential.value))
   assert.deepEqual(Object.keys(login), ['host', 'port'])
-  assert.match(
-    await turn('ssh-test', login, { server: 1, values: [notebookPassword] }),
-    /handshake failed/,
-  )
+  assert.match(await turn('ssh-test', login, { server: 1, values: [secret] }), /handshake failed/)
   assert.match(await turn('task-a'), /line 1/)
   assert.match(await turn('task-a'), /line 2/)
   assert.match(await turn('task-b'), /line 1/)

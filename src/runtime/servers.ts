@@ -1,4 +1,5 @@
 import { createDefaultMcpServerClientFactory, createMcpTools, InMemoryMcpManager } from '@cline/sdk'
+import { loginTools, withPasswordReference, sshArguments } from './ssh.ts'
 import { redact } from '../shared/errors.ts'
 import type { McpTool } from '../shared/customization'
 import type { RuntimeServer, RuntimeTurn } from '../shared/runtime'
@@ -98,7 +99,9 @@ export class SessionServers {
 
 export function createTurnServers(cache?: SessionServers, task?: string) {
   const close: (() => Promise<void>)[] = []
+  const credentialTools = new Set<string>()
   return {
+    credentialTools,
     async tools(
       { servers, mode, approval, sshSecrets }: RuntimeTurn,
       policies: Record<string, { enabled: boolean; autoApprove: boolean }>,
@@ -115,27 +118,19 @@ export function createTurnServers(cache?: SessionServers, task?: string) {
             const visible = descriptors.filter(
               (tool) => mode === 'act' || tool.annotations?.readOnlyHint === true,
             )
+            const isLogin = (name: string) => index === sshSecrets?.server && loginTools.includes(name)
             const tools = await createMcpTools({
               serverName: server.name,
               provider: {
-                listTools: async () => visible,
+                listTools: async () =>
+                  visible.map((tool) => (isLogin(tool.name) ? withPasswordReference(tool) : tool)),
                 callTool: (request) => {
                   lease?.use()
-                  if (
-                    index === sshSecrets?.server &&
-                    ['ssh_exec', 'ssh_files', 'ssh_job_start'].includes(request.toolName)
-                  ) {
-                    const args = request.arguments ?? {}
-                    if (Object.keys(args).some((key) => key.toLowerCase() === 'notebookpassword'))
-                      throw Error('Use the SSH password field in Task notebook.')
-                    const match = sshSecrets.values.find(
-                      (row) => row.host === args.host && row.port === args.port,
-                    )
-                    if (match)
-                      return provider.callTool({
-                        ...request,
-                        arguments: { ...args, notebookPassword: match },
-                      })
+                  if (sshSecrets && isLogin(request.toolName)) {
+                    return provider.callTool({
+                      ...request,
+                      arguments: sshArguments(request.arguments ?? {}, sshSecrets.values),
+                    })
                   }
                   return provider.callTool(request)
                 },
@@ -143,8 +138,14 @@ export function createTurnServers(cache?: SessionServers, task?: string) {
               retryable: false,
               timeoutMs: server.timeoutSeconds ? server.timeoutSeconds * 1000 : undefined,
             })
-            for (const tool of tools)
+            for (const tool of tools) {
+              if (
+                index === sshSecrets?.server &&
+                loginTools.some((name) => tool.name.endsWith('__' + name))
+              )
+                credentialTools.add(tool.name)
               policies[tool.name] = { enabled: true, autoApprove: approval === 'all' }
+            }
             return tools
           } catch (error) {
             report(failure(server, error))

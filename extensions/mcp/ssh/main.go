@@ -25,7 +25,7 @@ type credential struct {
 	Value string
 }
 type arguments struct {
-	NotebookPassword                      *credential
+	Credential                            *credential
 	Host                                  string
 	Port                                  *int
 	Command, Shell                        string
@@ -48,7 +48,7 @@ func descriptors() object {
 	str := object{"type": "string"}
 	integer := object{"type": "integer", "minimum": 0}
 	host := func(fields object) object {
-		fields["host"] = object{"type": "string", "description": "SSH alias, hostname or IP, optionally user@host. For a notebook login use the exact user@host and explicit port"}
+		fields["host"] = object{"type": "string", "description": "SSH alias, hostname or IP, optionally user@host. For a named secret use the exact user@host and explicit port"}
 		fields["port"] = object{"type": "integer", "minimum": 1, "maximum": 65535}
 		return fields
 	}
@@ -90,8 +90,8 @@ func (s *service) run(ctx context.Context, name string, args json.RawMessage) (s
 	if decoder.Decode(&input) != nil {
 		return "Provide only host, optional integer port and valid fields for this tool.", true
 	}
-	if secret := input.NotebookPassword; secret != nil && (secret.Host != input.Host || input.Port == nil || secret.Port != *input.Port || !strings.Contains(input.Host, "@") || secret.Value == "") {
-		return "SSH notebook destination mismatch.", true
+	if secret := input.Credential; secret != nil && (secret.Host != input.Host || input.Port == nil || secret.Port != *input.Port || !strings.Contains(input.Host, "@") || secret.Value == "") {
+		return "SSH credential destination mismatch.", true
 	}
 	if name == "ssh_job" {
 		return s.poll(input)

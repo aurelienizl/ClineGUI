@@ -1,6 +1,14 @@
 import { createTool } from '@cline/sdk'
-import { normalizeKey, type Notes } from '../shared/task.ts'
-import type { TaskStore } from './task-store'
+import { type Notes } from '../shared/task.ts'
+import { sharedValues, type TaskStore } from './task-store.ts'
+
+const failure = (output: string) => ({ isError: true, output })
+const schema = (...fields: string[]) => ({
+  type: 'object',
+  properties: Object.fromEntries(fields.map((field) => [field, { type: 'string' }])),
+  required: fields,
+  additionalProperties: false,
+})
 
 export function notebookTools(
   store: TaskStore,
@@ -10,66 +18,91 @@ export function notebookTools(
 ) {
   const read = createTool({
     name: 'notebook_read',
-    description:
-      'Search the shared task notebook by key, value or SSH destination, case insensitive. Omit query to list all. SSH passwords are never returned.',
-    inputSchema: {
-      type: 'object',
-      properties: { query: { type: 'string' } },
-      additionalProperties: false,
-    },
+    description: 'Read the shared Markdown notebook for this task.',
+    inputSchema: schema(),
     executionMode: 'sequential',
-    execute: async (input: unknown) => {
-      const query = normalizeKey((input as { query?: string }).query ?? '')
+    execute: async () => {
       current = await store.notes()
-      return {
-        output: {
-          entries: current.entries
-            .filter(({ key, value }) => [key, value].some((text) => normalizeKey(text).includes(query)))
-            .map(({ key, value }) => ({ key, value })),
-          sshTargets: current.passwords
-            .map(({ host, port }) => ({ host, port }))
-            .filter(({ host, port }) => normalizeKey(host + ':' + port).includes(query)),
-        },
-      }
+      return { output: { markdown: current.markdown } }
     },
   })
-  if (!act) return [read]
-  const write = createTool({
-    name: 'notebook_write',
+  const list = createTool({
+    name: 'variables_read',
     description:
-      'Set or replace a shared task fact by key. Delete only when requested. Use notebook_read after a conflict. Never enter passwords, tokens or other secrets.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        action: { type: 'string', enum: ['set', 'delete'] },
-        key: { type: 'string' },
-        value: { type: 'string' },
-      },
-      required: ['key', 'action'],
-      additionalProperties: false,
-    },
+      'List task variables, secret names and permitted destinations. Secret contents stay local.',
+    inputSchema: schema(),
     executionMode: 'sequential',
-    retryable: false,
-    execute: async (input: unknown) => {
-      const { action, key, value } = input as { action: string; key: string; value?: string }
-      const entries = current.entries.slice()
-      const index = entries.findIndex((entry) => normalizeKey(entry.key) === normalizeKey(key))
-      if (action === 'set' && typeof value === 'string')
-        entries[index < 0 ? entries.length : index] = { key, value }
-      else if (action === 'delete' && index >= 0) entries.splice(index, 1)
-      else
-        return { isError: true, output: 'Provide a key and value to set or an existing key to delete.' }
-      try {
-        current = await store.notes({ ...current, entries })
-      } catch (error) {
-        return {
-          isError: true,
-          output: error instanceof Error ? error.message : 'Notebook update failed.',
-        }
-      }
-      notify(current)
-      return { output: { action, key, revision: current.revision } }
+    execute: async () => {
+      current = await store.notes()
+      return { output: sharedValues(current) }
     },
   })
-  return [read, write]
+  if (!act) return [read, list]
+
+  // Use the last observed revision. A stale tool must re-read before attempting another write.
+  async function save(change: Pick<Notes, 'markdown'> | Pick<Notes, 'variables'>) {
+    try {
+      current = await store.notes({ ...current, ...change })
+    } catch (e) {
+      return failure(e instanceof Error ? e.message : 'Could not save task memory.')
+    }
+    notify(current)
+    return { output: { saved: true, revision: current.revision } }
+  }
+  const write = { executionMode: 'sequential', retryable: false } as const
+  const append = createTool({
+    ...write,
+    name: 'notebook_append',
+    description:
+      'Append Markdown findings or decisions to the shared task notebook. Never include secrets.',
+    inputSchema: schema('text'),
+    execute: async (input: unknown) => {
+      const { text } = input as { text: string }
+      if (typeof text !== 'string' || !text.trim()) return failure('Provide Markdown text.')
+      return save({ markdown: [current.markdown, text].filter(Boolean).join('\n\n') })
+    },
+  })
+  const edit = createTool({
+    ...write,
+    name: 'notebook_edit',
+    description:
+      'Replace one exact, unique Markdown excerpt. Use an empty replacement to delete. Read first if unsure.',
+    inputSchema: schema('before', 'after'),
+    execute: async (input: unknown) => {
+      const { before, after } = input as { before: string; after: string }
+      const text = current.markdown
+      if (
+        typeof before !== 'string' ||
+        !before ||
+        typeof after !== 'string' ||
+        !text.includes(before) ||
+        text.indexOf(before) !== text.lastIndexOf(before)
+      )
+        return failure('Provide a unique, nonempty excerpt from notebook_read.')
+      return save({ markdown: text.replace(before, () => after) })
+    },
+  })
+  function variableTool(remove: boolean) {
+    return createTool({
+      ...write,
+      name: remove ? 'variable_delete' : 'variable_set',
+      description: remove
+        ? 'Delete a task variable by name.'
+        : 'Create or update a shared non-secret variable. Use uppercase names such as HOST. Never store credentials.',
+      inputSchema: remove ? schema('name') : schema('name', 'value'),
+      execute: async (input: unknown) => {
+        const { name, value } = input as { name: string; value: string }
+        if (current.secrets.some((row) => row.name === name))
+          return failure('Only the user can edit secrets.')
+        const variables = current.variables.slice()
+        const index = variables.findIndex((row) => row.name === name)
+        if (remove) {
+          if (index < 0) return failure('Unknown task variable.')
+          variables.splice(index, 1)
+        } else variables[index < 0 ? variables.length : index] = { name, value }
+        return save({ variables })
+      },
+    })
+  }
+  return [read, list, append, edit, variableTool(false), variableTool(true)]
 }
