@@ -91,6 +91,9 @@ func (t target) connect(ctx context.Context, jump *ssh.Client) (*ssh.Client, err
 			return t.signers(ctx), nil
 		})},
 	}
+	if t.password != "" {
+		config.Auth = append(config.Auth, ssh.Password(t.password))
+	}
 	var conn net.Conn
 	if jump == nil {
 		conn, err = (&net.Dialer{}).DialContext(ctx, "tcp", t.address)
@@ -108,7 +111,7 @@ func (t target) connect(ctx context.Context, jump *ssh.Client) (*ssh.Client, err
 		if knownhosts.IsHostKeyChanged(err) {
 			return nil, errors.New("SSH host key changed. Stop and verify the host independently.")
 		}
-		return nil, errors.New("SSH handshake failed. Verify the host key, account and private key or agent.")
+		return nil, errors.New("SSH handshake failed. Verify the host key, account and authentication method.")
 	}
 	return ssh.NewClient(transport, channels, requests), nil
 }

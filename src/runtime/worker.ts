@@ -1,5 +1,6 @@
 import { SessionServers, createTurnServers, inspectServer, serverValues } from './servers'
 import { instructions, commandContext } from './instructions'
+import { notebookTools } from './notebook'
 import { Jobs, taskTools, outputHooks } from './jobs'
 import { join, resolve } from 'node:path'
 import { TaskStore, taskPrompt, maxBytes } from './task-store'
@@ -118,9 +119,14 @@ async function run(input: RuntimeTurn) {
   if (running) throw Error('A task is already running.')
   running = true
   cancelled = false
-  const sessionId = input.sessionId ?? randomUUID()
+  const sessionId = input.taskId
   const servers = createTurnServers(cache, sessionId)
-  secrets = [input.key, ...Object.values(input.headers), ...input.servers.flatMap(serverValues)]
+  secrets = [
+    input.key,
+    ...(input.sshSecrets?.values.map((p) => p.value) ?? []),
+    ...Object.values(input.headers),
+    ...input.servers.flatMap(serverValues),
+  ]
   requests = observeRequests(
     (event) => {
       if (!cancelled) activity.emit(event)
@@ -135,7 +141,9 @@ async function run(input: RuntimeTurn) {
     const store = storeFor(input.folder, config.sessionId)
     activeStore = store
     const notes = await store.notes(input.sessionId ? undefined : input.draftNotes)
-    config.systemPrompt += taskPrompt(notes)
+    config.systemPrompt += taskPrompt(notes, config.enableTools, mode === 'act')
+    const notify = (value: typeof notes) =>
+      activity.emit({ kind: 'notebook', session: sessionId, notes: value })
 
     const { previous, initialCompactionState, retainedUsage } = await prepareHistory(core, input)
     config.systemPrompt += await commandContext(input.folder, input.prompt, previous)
@@ -152,13 +160,19 @@ async function run(input: RuntimeTurn) {
       localRuntime: {
         hooks: outputHooks(store),
         extraTools: config.enableTools
-          ? [sleepTool, ...taskTools(store, jobs, mode === 'act'), ...mcpTools]
+          ? [
+              sleepTool,
+              ...notebookTools(store, notes, mode === 'act', notify),
+              ...taskTools(store, jobs, mode === 'act'),
+              ...mcpTools,
+            ]
           : [],
       },
     })
     activeSession = started.sessionId
     if (cancelled) return
     activity.emit({ kind: 'session', id: activeSession, sourceIndex: previous.length, retainedUsage })
+    if (!input.sessionId) notify(notes)
     const result = await core.send({ sessionId: activeSession, prompt: input.prompt, mode })
     if (!cancelled && result?.finishReason === 'error')
       throw Error(result.text || 'Model request failed')

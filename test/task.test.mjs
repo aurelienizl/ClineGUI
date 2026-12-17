@@ -4,6 +4,9 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { mkdtemp, rm, writeFile, access } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
+import { blankNotes } from '../src/shared/task.ts'
+import { NotebookVault } from '../src/desktop/notebook.ts'
+import { notebookTools } from '../src/runtime/notebook.ts'
 import { Jobs } from '../src/runtime/jobs.ts'
 import { TaskStore, taskPrompt } from '../src/runtime/task-store.ts'
 
@@ -21,11 +24,13 @@ async function setup(t) {
 
 test('notes and output persist per task and clear on deletion', async (t) => {
   const { root, store, other } = await setup(t)
-  const value = { instructions: 'check limits', notebook: 'local', share: false }
-  await store.notes(value)
-  assert.doesNotMatch(taskPrompt(await store.notes()), /local/)
-  assert.match(taskPrompt({ ...value, share: true }), /local/)
-  await assert.rejects(store.notes({ ...value, notebook: 'x'.repeat(32001) }))
+  const value = await store.notes({
+    ...blankNotes(),
+    instructions: 'check limits',
+    entries: [{ key: 'Version', value: '1.2' }],
+  })
+  assert.match(taskPrompt(value), /Version/)
+  await assert.rejects(store.notes({ ...value, entries: [{ key: 'test', value: 'x'.repeat(32001) }] }))
   assert.equal((await other.notes()).instructions, '')
   const full = '0123456789😀'.repeat(2000)
   const preview = await store.capture('command', full)
@@ -81,4 +86,97 @@ test('stopping a task cancels child processes and leaves other tasks running', a
   assert.equal((await store.list())[0].state, 'stopped')
   await delay(1100)
   await assert.rejects(access(join(root, 'marker')), /ENOENT/)
+})
+
+test('notebook tools preserve user instructions, isolate SSH credentials and reject stale edits', async (t) => {
+  const { store, root } = await setup(t)
+  const initial = await store.notes({
+    ...blankNotes(),
+    instructions: 'Always use UTC',
+    privateNote: 'legacy-private',
+    passwords: [{ host: 'alice@server', port: 22, value: 'os:token' }],
+  })
+  const notices = []
+  const plan = notebookTools(store, initial, false, assert.fail)
+  assert.deepEqual(
+    plan.map((t) => t.name),
+    ['notebook_read'],
+  )
+  const [read, write] = notebookTools(store, initial, true, (n) => notices.push(n))
+  const set = (value) => write.execute({ action: 'set', key: 'OS', value })
+  const concurrent = new TaskStore(root, root, 'one')
+  const results = await Promise.allSettled([
+    concurrent.notes({ ...initial, entries: [{ key: 'os', value: 'Ubuntu' }] }),
+    store.notes(initial),
+  ])
+  assert.deepEqual(
+    results.map((r) => r.status),
+    ['fulfilled', 'rejected'],
+  )
+  assert.equal((await set('old')).isError, true)
+  const found = await read.execute({})
+  assert.deepEqual(found.output, {
+    entries: [{ key: 'os', value: 'Ubuntu' }],
+    sshTargets: [{ host: 'alice@server', port: 22 }],
+  })
+  assert.doesNotMatch(taskPrompt(initial), /legacy-private|os:token/)
+  assert.equal((await set('Ubuntu 24.04')).output.revision, 3)
+  assert.deepEqual(notices[0].entries, [{ key: 'OS', value: 'Ubuntu 24.04' }])
+  assert.equal((await write.execute({ action: 'delete', key: 'os' })).output.revision, 4)
+  assert.deepEqual(await store.notes(), { ...initial, revision: 4 })
+})
+
+test('old private notebook text stays local until explicitly imported', async (t) => {
+  const { store } = await setup(t)
+  await store.notes(blankNotes())
+  for (const share of [true, false]) {
+    await writeFile(
+      join(store.dir, 'notes.json'),
+      JSON.stringify({ instructions: 'test', notebook: 'old-text', share }),
+    )
+    const notes = await store.notes()
+    assert.equal(taskPrompt(notes).includes('old-text'), share)
+    assert.equal(notes.privateNote, share ? undefined : 'old-text')
+    assert.equal(notes.entries.length, share ? 1 : 0)
+  }
+})
+
+test('passwords are bound to a login and task, masked on return and session-only without secure storage', () => {
+  const codec = { encryptString: (text) => Buffer.from(text), decryptString: (data) => data.toString() }
+  const vault = new NotebookVault(codec)
+  const login = { host: 'dev@box', port: 22, value: 'fake-password' }
+  const notes = { ...blankNotes(), passwords: [login] }
+  for (const secure of [true, false]) {
+    const sealed = vault.seal('a', notes, blankNotes(), secure)
+    assert.ok(!JSON.stringify(sealed).includes(login.value))
+    const visible = vault.visible('a', sealed, secure)
+    assert.deepEqual(visible.passwords, [{ ...login, value: '', saved: true }])
+    assert.deepEqual(vault.seal('a', visible, sealed, secure), sealed)
+    assert.deepEqual(vault.credentials('b', sealed, secure), [])
+    assert.deepEqual(vault.credentials('a', sealed, secure), [login])
+    const reopened = new NotebookVault(codec)
+    assert.equal(reopened.visible('a', sealed, secure).passwords[0].saved, secure)
+    for (const change of [{ port: 80 }, { host: 'dev@other' }]) {
+      assert.deepEqual(
+        vault.credentials(
+          'a',
+          { ...sealed, passwords: [{ ...sealed.passwords[0], ...change }] },
+          secure,
+        ),
+        [],
+      )
+      assert.throws(
+        () =>
+          vault.seal(
+            'a',
+            { ...visible, passwords: [{ ...visible.passwords[0], ...change }] },
+            sealed,
+            secure,
+          ),
+        /password/,
+      )
+    }
+    vault.forget('a')
+    if (!secure) assert.deepEqual(vault.credentials('a', sealed, false), [])
+  }
 })

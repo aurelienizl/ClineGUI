@@ -50,6 +50,8 @@ To ship a native executable, follow [ssh](mcp/ssh/server.json). Set the stdio ta
 
 The standalone binary includes the SSH protocol implementation. It works with an empty PATH. Send `{"host":"staging"}` to `ssh_exec` to check the hostname and account, then `{"host":"staging","command":"uptime"}` to run a command. An explicit destination such as `{"host":"ops@server","port":2222,"command":"uptime"}` also works. By default each call opens a new noninteractive shell. Connections reuse verified routes for five idle minutes. Set a `shell` name to retain a POSIX shell's directory and exports across calls to the same host and port. The first call reports **[New shell]**. Calls in one named shell are sequential. A disconnect, timeout or shell exit loses its state. Interactive programs are unsupported.
 
+In ClineGUI, **Task notebook → SSH password** enables password authentication for the final destination. Use the exact `user@host` and explicit port. The bundled executable must run with its default command and no custom arguments or environment entries. The app supplies the password locally after approval. Jump hosts still use local identities and each hop requires a verified host key. Never put passwords in model arguments or command strings.
+
 ### SSH v2 tools
 
 | Tool            | Example arguments                                                             | Result                                                                      |

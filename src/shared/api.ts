@@ -57,6 +57,7 @@ export type Approval = { kind: 'ask'; id: string; name: string; input: string }
 export type Question = { kind: 'question'; id: string; question: string; options: string[] }
 export type Interaction = Approval | Question
 export type EventData =
+  | { kind: 'notebook'; session: string; notes: import('./task').Notes }
   | { kind: 'jobs'; session: string; count: number }
   | { kind: 'retry'; text: string; attempt: number; maxRetries: number }
   | { kind: 'append'; message: Message; completed?: string; durationMs?: number }

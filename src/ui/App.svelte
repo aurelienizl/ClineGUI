@@ -128,6 +128,8 @@
   const activeTools = new Map<string, number>()
   let compactionRow = -1
   function receive(e: EventData) {
+    if (e.kind === 'notebook' && e.session === session && e.notes.revision >= notes.revision)
+      notes = e.notes
     if (e.kind === 'jobs') {
       if (e.count) runningJobs[e.session] = e.count
       else delete runningJobs[e.session]
@@ -537,7 +539,10 @@
       <button
         class="icon"
         title="Task notebook"
-        class:chosen={!!notes.instructions || !!notes.notebook}
+        class:chosen={!!notes.instructions ||
+          !!notes.entries.length ||
+          !!notes.passwords.length ||
+          !!notes.privateNote}
         disabled={loading || (busy && !session)}
         onclick={() => pin('')}
       >
@@ -660,6 +665,7 @@
   </main>
   {#if notebook !== undefined}
     <TaskNotes
+      secure={prefs.secure}
       {session}
       {notes}
       pin={notebook}

@@ -19,7 +19,13 @@ var timeout = flag.Duration("timeout", 30*time.Second, "maximum duration of an S
 var shellName = regexp.MustCompile("^[a-zA-Z0-9_-]{1,64}$")
 var destination = regexp.MustCompile(`^([a-zA-Z0-9_][a-zA-Z0-9_.-]*@)?[a-zA-Z0-9_:][a-zA-Z0-9_.:-]*$`)
 
+type credential struct {
+	Host  string
+	Port  int
+	Value string
+}
 type arguments struct {
+	NotebookPassword                      *credential
 	Host                                  string
 	Port                                  *int
 	Command, Shell                        string
@@ -42,7 +48,7 @@ func descriptors() object {
 	str := object{"type": "string"}
 	integer := object{"type": "integer", "minimum": 0}
 	host := func(fields object) object {
-		fields["host"] = object{"type": "string", "description": "SSH alias, hostname or IP, optionally user@host"}
+		fields["host"] = object{"type": "string", "description": "SSH alias, hostname or IP, optionally user@host. For a notebook login use the exact user@host and explicit port"}
 		fields["port"] = object{"type": "integer", "minimum": 1, "maximum": 65535}
 		return fields
 	}
@@ -83,6 +89,9 @@ func (s *service) run(ctx context.Context, name string, args json.RawMessage) (s
 	decoder.DisallowUnknownFields()
 	if decoder.Decode(&input) != nil {
 		return "Provide only host, optional integer port and valid fields for this tool.", true
+	}
+	if secret := input.NotebookPassword; secret != nil && (secret.Host != input.Host || input.Port == nil || secret.Port != *input.Port || !strings.Contains(input.Host, "@") || secret.Value == "") {
+		return "SSH notebook destination mismatch.", true
 	}
 	if name == "ssh_job" {
 		return s.poll(input)

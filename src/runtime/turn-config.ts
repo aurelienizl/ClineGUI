@@ -11,6 +11,8 @@ const tools = {
   job_cancel: 'write',
   job_status: 'read',
   read_output: 'read',
+  notebook_read: 'read',
+  notebook_write: 'write',
   editor: 'write',
   apply_patch: 'write',
   run_commands: 'write',

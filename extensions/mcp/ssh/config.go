@@ -14,8 +14,8 @@ import (
 	"github.com/kevinburke/ssh_config"
 )
 
-// Only local files and the optional agent can supply credentials or trust.
 type target struct {
+	password                                   string
 	address, username, knownHosts, hostKeyName string
 	jump                                       string
 	identities                                 []string

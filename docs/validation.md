@@ -17,13 +17,14 @@ This checklist covers one developer working in a local repository with an OpenAI
 
 ### Task continuity
 
-- Set task instructions, add a private notebook entry and pin a response. Reopen after compaction and verify the model receives the instructions. Enable sharing and check the next request. Verify a new task starts empty.
+- Set task instructions and add a version. Pin a response. Approve a model edit, search by value and update the row. Check Plan can read the change. Verify the instructions and facts survive compaction and restart. A new task starts empty.
+- Add an SSH password for a loopback test account. Check the exact login and port work. Inspect requests, approvals, history and notes for the test password. Restart with and without secure storage and verify saved and unavailable states.
 - Start a local background job, run a second turn, read an output range and stop the job. Reopen to check saved output. Delete the conversation and check the profile for cleanup.
 - Run a long command in a disposable SSH session. Check incremental reads and verify the remote state after cancellation. Try a stale file revision and confirm the server rejects the replacement.
 
 ## Known boundaries
 
-- Single workspace, active turn, text editor and interactive terminal. The editor supports one UTF-8 file up to 3 MiB. No multi-root or notebook interface.
+- Single workspace, active turn, text editor and interactive terminal. The editor supports one UTF-8 file up to 3 MiB. One workspace per window.
 - Code search, file reads, commands and test output provide codebase context. No persistent language server diagnostics, browser automation, rich attachments or multi-agent orchestration.
 - Connection profiles use OpenAI-compatible Chat Completions. No proprietary accounts, hosted sessions, billing, provider catalog or interactive MCP OAuth flow.
 - Tool behavior, reasoning, usage and context capacity depend on the endpoint and selected model. Review the [configuration guide](../README.md#connect-and-work).

@@ -44,7 +44,13 @@ For a job already running in the background, try “Wait 30 seconds, then check 
 
 Open **Task notebook** in the top bar. Task instructions (up to 8,000 characters) go to the model on every turn, including after compaction and restart. Use them for the current goal, constraints and acceptance criteria. For a new conversation, send the first prompt to persist the draft.
 
-The notebook holds up to 32,000 characters. Pin a response, an expanded tool block or a saved output page, then edit and save your notes. **Share notebook** includes the entire notebook on subsequent turns. Leave it unchecked for local notes. Earlier shared text can remain in history. Notes and output live in your profile as plain text. Deleting the conversation deletes these files. Editing a prompt preserves them.
+Use **Add entry** for facts such as `Build user → alice`, `Ubuntu → 24.04` or `Observed failure → Disk full on /var`. Search keys, values and SSH logins, edit a row inline or pin a response, tool block or output page. Click **Save notes**. Each conversation holds up to 200 unique keys and 32,000 characters of values.
+
+The model receives the table each turn. In tool-enabled sessions, long values start with a 500-character preview. The model can search full values with `notebook_read` in Plan or Act and add, replace or delete facts with `notebook_write` in Act. Writes use your normal approval setting. Try “Record the installed versions in our notebook, then update them after the upgrade.” If a second edit conflicts with yours, copy your changes and reopen the notebook.
+
+**Use SSH password for credentials.** Enter the exact `user@host`, port and password. The model sees the login and port. The bundled SSH client can use the password locally for that destination in Act. Only you can supply or replace a password. With secure OS storage available, passwords persist encrypted. Otherwise re-enter them after restarting. Instructions and SSH changes take effect next turn.
+
+Ordinary entries, instructions and output are plain text in your profile. Keep secrets out of these fields and chat. Older private notes stay local until you choose **Move to shared entries**. Deleted facts can remain in earlier messages. Editing a prompt preserves the notebook. Deleting a conversation removes its notebook and output.
 
 ### Background jobs and saved output
 
@@ -99,7 +105,7 @@ The installer supplies a standalone `ssh-mcp` executable and registers it as a *
 
 To restore it, add a local command named `ssh` and choose the executable under `resources/defaults/bin` in the installation directory. On Windows, set the working directory to that folder and use `.\ssh-mcp.exe` as the executable.
 
-1. Use a private key or an SSH agent. Obtain the server's verified public host key from your administrator and put it in `~/.ssh/known_hosts` under the actual hostname or IP. Use `[hostname]:port` for a nonstandard port. The [SSH setup guide](extensions/README.md#ssh) covers aliases, key locations and jump hosts. Linux and Windows accept the same tool arguments and SSH configuration syntax.
+1. Use a private key, SSH agent or [notebook password](#task-notebook). Obtain the server's verified public host key from your administrator and put it in `~/.ssh/known_hosts` under the actual hostname or IP. Use `[hostname]:port` for a nonstandard port. The [SSH setup guide](extensions/README.md#ssh) covers aliases, key locations and jump hosts. Linux and Windows accept the same tool arguments and SSH configuration syntax.
 2. In **Act**, specify the target and symptom. Calling `ssh_exec` with just `host` checks the remote hostname and account using `hostname && whoami`. Supply `command` to run a specific check. You can also specify a `port`. Calls use a fresh shell by default. Supply a shell name to reuse a noninteractive POSIX session for up to five idle minutes.
 3. Review each command. **Auto-approve all** also allows remote changes without prompting. Commands and results enter the conversation and can reach your model provider. Keep secrets out of both.
 

@@ -100,12 +100,12 @@ export function createTurnServers(cache?: SessionServers, task?: string) {
   const close: (() => Promise<void>)[] = []
   return {
     async tools(
-      { servers, mode, approval }: RuntimeTurn,
+      { servers, mode, approval, sshSecrets }: RuntimeTurn,
       policies: Record<string, { enabled: boolean; autoApprove: boolean }>,
       report: (message: string) => void,
     ) {
       const groups = await Promise.all(
-        servers.map(async (server) => {
+        servers.map(async (server, index) => {
           try {
             const lease = cache && task ? await cache.lease(task, server) : undefined
             const provider = lease?.provider ?? (await connect(server)).provider
@@ -121,6 +121,22 @@ export function createTurnServers(cache?: SessionServers, task?: string) {
                 listTools: async () => visible,
                 callTool: (request) => {
                   lease?.use()
+                  if (
+                    index === sshSecrets?.server &&
+                    ['ssh_exec', 'ssh_files', 'ssh_job_start'].includes(request.toolName)
+                  ) {
+                    const args = request.arguments ?? {}
+                    if (Object.keys(args).some((key) => key.toLowerCase() === 'notebookpassword'))
+                      throw Error('Use the SSH password field in Task notebook.')
+                    const match = sshSecrets.values.find(
+                      (row) => row.host === args.host && row.port === args.port,
+                    )
+                    if (match)
+                      return provider.callTool({
+                        ...request,
+                        arguments: { ...args, notebookPassword: match },
+                      })
+                  }
                   return provider.callTool(request)
                 },
               },
