@@ -48,15 +48,18 @@ test(
     assert.match(JSON.stringify(server.requests.at(-1).messages), /Check the installed runtime/)
     const request = server.requests.at(-1)
     assert.match(JSON.stringify(request.messages), /Preserve unrelated work/)
-    const map = request.tools.find((t) => t.function.name.endsWith('__project_map'))
-    assert.ok(map && request.tools.some((t) => t.function.name.endsWith('__git_changes')))
+    const ssh = request.tools.find((t) => t.function.name.endsWith('__ssh_exec'))
+    assert.ok(ssh)
     await page.getByRole('button', { name: 'Send', exact: true }).waitFor()
-    server.tool(map.function.name, {})
-    await page.getByLabel('Prompt', { exact: true }).fill('Map the workspace')
+    server.tool(ssh.function.name, { host: '-invalid', command: 'hostname' })
+    await page.getByLabel('Prompt', { exact: true }).fill('Check remote identity')
     await click('Send')
     await click('Approve')
     await page.getByRole('button', { name: 'Send', exact: true }).waitFor()
-    assert.match(server.requests.at(-1).messages.findLast((m) => m.role === 'tool').content, /\.cline/)
+    assert.match(
+      server.requests.at(-1).messages.findLast((m) => m.role === 'tool').content,
+      /Specify an SSH alias/,
+    )
     server.fail(401, 1)
     await page.getByRole('button', { name: 'Edit message' }).last().click()
     await page.getByLabel('Prompt', { exact: true }).fill('Revised request')
@@ -66,7 +69,7 @@ test(
     const resumed = server.requests.at(-1).messages
     assert.equal(resumed.at(-1).content, 'continue')
     assert.ok(resumed.some((m) => m.content === 'Revised request'))
-    assert.ok(!resumed.some((m) => m.content === 'Map the workspace'))
+    assert.ok(!resumed.some((m) => m.content === 'Check remote identity'))
     await page.getByTitle('Toggle terminal').click()
     await page.locator('.xterm-helper-textarea').waitFor()
     await page.keyboard.type('Set-Content -Path proof.txt -Value terminal-ready')

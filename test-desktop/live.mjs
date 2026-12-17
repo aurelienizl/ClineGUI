@@ -96,7 +96,7 @@ async function exerciseCode(page, click, prompt) {
     })
   })
   await prompt.fill(
-    '/skill debug-failure Fix the addition bug in sum.py. Read sum.py and check.py, use editor to change only the operator, run exactly python3 check.py with run_commands and quote its PASS marker. Use no other commands. Already in sample. For run_commands use exactly {"commands":["python3 check.py"]} without any prefix, cd, full path or suffix.',
+    'Fix the addition bug in sum.py. Read sum.py and check.py, use editor to change only the operator, run exactly python3 check.py with run_commands and quote its PASS marker. Use no other commands. Already in sample. For run_commands use exactly {"commands":["python3 check.py"]} without any prefix, cd, full path or suffix.',
   )
   await click('Send')
   const ready = page.getByRole('button', { name: 'Send', exact: true })

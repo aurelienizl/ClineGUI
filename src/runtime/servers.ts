@@ -1,17 +1,14 @@
 import { createDefaultMcpServerClientFactory, createMcpTools, InMemoryMcpManager } from '@cline/sdk'
 import { redact } from '../shared/errors.ts'
 import type { McpTool } from '../shared/customization'
-import { connectBuiltin } from './builtins.ts'
 import type { RuntimeServer, RuntimeTurn } from '../shared/runtime'
 
 export function serverValues(server: RuntimeServer) {
-  if ('builtin' in server) return []
   const { transport } = server
   return Object.values((transport.type === 'stdio' ? transport.env : transport.headers) ?? {})
 }
 
-async function connect(server: RuntimeServer, folder: string) {
-  if ('builtin' in server) return connectBuiltin(server.builtin, folder)
+async function connect(server: RuntimeServer) {
   const client = new InMemoryMcpManager({
     clientFactory: createDefaultMcpServerClientFactory({
       clientName: 'ClineGUI',
@@ -37,7 +34,7 @@ function failure(server: RuntimeServer, error: unknown) {
 export async function inspectServer(server: RuntimeServer): Promise<McpTool[]> {
   let connection
   try {
-    connection = await connect(server, '')
+    connection = await connect(server)
     const tools = await connection.provider.listTools(server.name)
     return tools.map(({ name, description, annotations }) => ({
       name,
@@ -57,14 +54,14 @@ export function createTurnServers() {
   const close: (() => Promise<void>)[] = []
   return {
     async tools(
-      { servers, mode, approval, folder }: RuntimeTurn,
+      { servers, mode, approval }: RuntimeTurn,
       policies: Record<string, { enabled: boolean; autoApprove: boolean }>,
       report: (message: string) => void,
     ) {
       const groups = await Promise.all(
         servers.map(async (server) => {
           try {
-            const { provider, dispose } = await connect(server, folder)
+            const { provider, dispose } = await connect(server)
             close.push(dispose)
             const descriptors = await provider.listTools(server.name)
             const visible = descriptors.filter(

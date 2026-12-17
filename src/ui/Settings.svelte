@@ -165,7 +165,7 @@
             bind:actModel={profile.model}
             bind:planModel={profile.planModel}
           />
-          {#if profile.advanced}<AdvancedSettings bind:options={profile.advanced} />{/if}
+          <AdvancedSettings bind:options={profile.advanced} />
         {/key}
       {/if}
       <h3><SlidersHorizontal /> Preferences</h3>
@@ -173,7 +173,7 @@
         <label>
           Tool approvals<select bind:value={draft.approval}>
             <option value="ask">Ask every time</option><option value="read">
-              Auto-approve reads
+              Auto-approve reads and waits
             </option><option value="all">Auto-approve all (YOLO)</option>
           </select>
         </label>

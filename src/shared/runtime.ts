@@ -1,15 +1,7 @@
 import type { McpServerRegistration } from '@cline/sdk'
 import type { Commands, EventData, Preferences, Profile, Turn } from './api'
 
-import type { Builtin } from './servers'
-
-export type RuntimeServer =
-  | McpServerRegistration
-  | {
-      name: string
-      builtin: Builtin
-      timeoutSeconds?: number
-    }
+export type RuntimeServer = McpServerRegistration
 
 // Private to the main and utility processes. Never expose a resolved turn to preload.
 export type RuntimeTurn = Turn & {

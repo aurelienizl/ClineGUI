@@ -1,26 +1,26 @@
 # ClineGUI
 
-ClineGUI is a desktop coding assistant for Windows 11 and Ubuntu. Connect the local Cline SDK to your own OpenAI-compatible Chat Completions endpoint. Work in a repository, edit documents, run commands and review tool output from one window.
+ClineGUI is a desktop coding and systems engineering assistant for Windows 11 and Ubuntu. Connect the local Cline SDK to your own OpenAI-compatible Chat Completions endpoint. Work in a repository, edit documents, run commands and review tool output from one window.
 
-[Download v1.0.0](https://github.com/aurelienizl/ClineGUI/releases/tag/v1.0.0) · [Release notes](docs/releases/1.0.0.md) · [Development](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md)
+[Download v1.1.0](https://github.com/aurelienizl/ClineGUI/releases/tag/v1.1.0) · [Release notes](docs/releases/1.1.0.md) · [Development](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md)
 
 ## Install
 
 Download the installer for your platform and `SHA256SUMS` from the release. Both packages are unsigned. Compare the hash of the downloaded file with the corresponding entry before installing. Close ClineGUI before upgrading.
 
-| Platform           | Check the download                                                               | Install                                                                                                                                    |
-| ------------------ | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Windows 11 x64     | In PowerShell, run `Get-FileHash .\ClineGUI-1.0.0-win-x64.exe -Algorithm SHA256` | Run `ClineGUI-1.0.0-win-x64.exe` as your normal user. The installer uses your profile and requests no elevation. Open ClineGUI from Start. |
-| Ubuntu Desktop x64 | Run `sha256sum cline-gui_1.0.0_amd64.deb`                                        | From the download directory run `sudo apt install ./cline-gui_1.0.0_amd64.deb`. Launch `cline-gui` as your normal user.                    |
+| Platform                  | Check the download                                                               | Install                                                                                                                                    |
+| ------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Windows 11 x64            | In PowerShell, run `Get-FileHash .\ClineGUI-1.1.0-win-x64.exe -Algorithm SHA256` | Run `ClineGUI-1.1.0-win-x64.exe` as your normal user. The installer uses your profile and requests no elevation. Open ClineGUI from Start. |
+| Ubuntu Desktop 24.04+ x64 | Run `sha256sum cline-gui_1.1.0_amd64.deb`                                        | From the download directory run `sudo apt install ./cline-gui_1.1.0_amd64.deb`. Launch `cline-gui` as your normal user.                    |
 
-Electron and Node are bundled. APT installs Git and ripgrep on Ubuntu. On Windows, put Git, ripgrep and any needed project tools on PATH. The app version appears beside the logo.
+Electron, Node and the SSH client are bundled. APT installs Git and ripgrep on Ubuntu. On Windows, put Git, ripgrep and any needed project tools on PATH. The app version appears beside the logo.
 
 ## Connect and work
 
 1. Open **Settings** with `Ctrl+,`. Enter the base URL including the API prefix, for example `https://models.example.com/v1`. Add your API key and any required custom headers. Keep secrets out of the URL.
 2. ClineGUI queries `GET <base URL>/models` with the same credentials as chat. Focus **Act model** or **Plan model** and select a model, or enter an ID manually. An empty Plan model uses the Act model. An explicit `Authorization` header takes precedence over the generated bearer header.
-3. Choose **Save settings**, then **Open folder**. Select **Plan** to explore and try `/skill trace-code How does this project start?`
-4. Switch to **Act** to make changes. Review tool requests and results in chat. Ask for focused tests, then inspect the changes with `/workflow review-changes`.
+3. Choose **Save settings**, then **Open folder**. Select **Plan** to explore local files or plan a diagnosis.
+4. Switch to **Act** for commands or edits. For example, with a trusted SSH alias named `staging`, try `/skill systemd-service Diagnose nginx.service on staging over SSH. Read-only checks only.` Confirm the host and command before approving.
 
 Use an endpoint that supports streaming and tool calling. For models without tools, select **Advanced model settings → Tool calling → Text only**. This also disables interactive questions and MCP tools. A keyless server receives a placeholder key through the SDK.
 
@@ -28,7 +28,9 @@ Use an endpoint that supports streaming and tool calling. For models without too
 
 **Plan** omits the built-in editor and command tools. For MCP it relies on the server's read-only annotations. **Act** also offers editing, command execution and other MCP tools. Tools run with your operating-system permissions. Only enable servers you trust.
 
-Under **Settings → Tool approvals**, choose **Ask every time**, **Auto-approve reads** (the default for built-in file reads and searches), or **Auto-approve all (YOLO)**. With YOLO, Act can edit files and run commands without asking. MCP calls require approval in the first two presets.
+Under **Settings → Tool approvals**, choose **Ask every time**, **Auto-approve reads and waits** (the default for built-in file reads, searches and sleep), or **Auto-approve all (YOLO)**. With YOLO, Act can edit files and run commands without asking. MCP calls require approval in the first two presets.
+
+For a job already running in the background, try “Wait 30 seconds, then check the build status.” The model can call `sleep` with `{"seconds":30}` in Plan or Act. The turn pauses for 1–3,600 whole seconds without polling. Chat shows the local wake time. On waking, the model receives the duration and can check the job. **Stop** cancels the wait. The timer never starts, stops or monitors the job itself.
 
 ### Conversations
 
@@ -48,21 +50,22 @@ Use Git for recovery. Commit important work before an editing task, and review `
 
 ## Customize
 
-Open **Customize** with `Ctrl+.` between turns. **Global** entries apply across folders. **Workspace** entries apply to the selected folder. New profiles start with seven enabled examples. Existing same-name entries take precedence. You can edit, move, disable or delete the examples. Deleted examples stay deleted.
+Open **Customize** with `Ctrl+.` between turns. **Global** entries apply across folders. **Workspace** entries apply to the selected folder. New profiles include one MCP server, an engineering rule and four diagnostic skills. The **Workflows** tab starts empty. Create your own under **Customize → Workflows**.
 
-| Entry                       | Purpose                                                                                        | Try it                                                               |
-| --------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| MCP · `project-map`         | Summarizes top-level paths and common build and test markers one level down.                   | “Map the workspace and identify how to run tests.”                   |
-| MCP · `git-changes`         | Reads Git status and staged or unstaged patches for the selected folder. Requires Git on PATH. | “Review only the staged changes.”                                    |
-| Rule · `engineering`        | Encourages focused edits, preserving unrelated work and reporting checks.                      | Adapt it to your team's coding conventions.                          |
-| Skill · `trace-code`        | Follows an input from its entry point to its effects.                                          | `/skill trace-code How is a configuration file loaded?`              |
-| Skill · `debug-failure`     | Isolates a reproducible failure and checks a fix.                                              | `/skill debug-failure Why does the import test fail on empty input?` |
-| Skill · `test-design`       | Identifies gaps in existing tests.                                                             | `/skill test-design Cover invalid dates in the parser.`              |
-| Workflow · `review-changes` | Checks local changes and reports findings by impact.                                           | `/workflow review-changes Focus on backward compatibility.`          |
+| Entry                     | Purpose                                                                                    | Example                                                                |
+| ------------------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
+| MCP · `ssh`               | Runs one remote command at a time in Act.                                                  | “Check uptime on staging via SSH.”                                     |
+| Rule · `engineering`      | Guides concise answers, clarification, evidence collection, safe changes and verification. | Adapt it to your team's runbook.                                       |
+| Skill · `systemd-service` | Correlates unit state, exit codes and journal events.                                      | `/skill systemd-service Why is api.service restarting on web-1?`       |
+| Skill · `host-pressure`   | Distinguishes CPU, memory and I/O pressure.                                                | `/skill host-pressure Investigate slow requests on web-1.`             |
+| Skill · `disk-usage`      | Checks blocks, inodes, quotas and deleted open files.                                      | `/skill disk-usage Why can't the app write to /var on web-1?`          |
+| Skill · `network-path`    | Locates DNS, TCP, TLS or HTTP errors from the affected client.                             | `/skill network-path Check https://api.example.com/health from web-1.` |
+
+Each profile imports a server name or instruction path once. Deleted entries stay deleted. The [extensions directory](extensions/README.md) contains the defaults included in the installer. Custom servers, modified instructions and user workflows stay in place. Existing entries with the same name take precedence. You can disable or remove the new defaults.
 
 ### Instructions
 
-Type `/` at the start of a prompt. Filter by typing `/skill` or `/workflow` followed by part of a name. Select with the arrow keys, insert with Enter or Tab, and dismiss with Esc. A short command such as `/review-changes` also works. Review the prompt before sending.
+Type `/` at the start of a prompt. Filter by typing `/skill` or `/workflow` followed by part of a name. Select with the arrow keys, insert with Enter or Tab, and dismiss with Esc. A short command such as `/disk-usage` also works. Review the prompt before sending.
 
 | Entry    | How it works                                                                                                            | Workspace file                  |
 | -------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
@@ -76,9 +79,17 @@ Changes take effect on the next prompt. After compaction or reopening a task, Cl
 
 ### MCP servers
 
-The two built-in servers run in-process without a network listener. The project map is shallow. The Git tool reads status and staged or unstaged patches for the selected folder. Built-in tool results are capped at about 12,000 characters. To restore a removed server choose **Add server → Transport → Built into ClineGUI**.
+The installer supplies a standalone `ssh-mcp` executable and registers it as a **Local command (stdio)** named `ssh`. You can edit, disable or delete it like any other server. **Test connection** starts the executable and lists its single tool, `ssh_exec`, without contacting a remote host.
 
-For an external server, choose a local executable (stdio), Streamable HTTP or SSE. Enter one argument per line for local commands. **Test connection** starts the process or contacts the server to list its tools. The Git tool checks the repository when invoked. A failed connection appears in chat and the other tools remain available.
+To restore it, add a local command named `ssh` and choose the executable under `resources/defaults/bin` in the installation directory. On Windows, set the working directory to that folder and use `.\ssh-mcp.exe` as the executable.
+
+1. Use a private key or an SSH agent. Obtain the server's verified public host key from your administrator and put it in `~/.ssh/known_hosts` under the actual hostname or IP. Use `[hostname]:port` for a nonstandard port. The [SSH setup guide](extensions/README.md#ssh) covers aliases, key locations and jump hosts. Linux and Windows accept the same tool arguments and SSH configuration syntax.
+2. In **Act**, specify the target and symptom. Calling `ssh_exec` with just `host` checks the remote hostname and account using `hostname && whoami`. Supply `command` to run a specific check. You can also specify a `port`. Each call starts a separate noninteractive remote shell.
+3. Review each command. **Auto-approve all** also allows remote changes without prompting. Commands and results enter the conversation and can reach your model provider. Keep secrets out of both.
+
+The server limits each command to 30 seconds. To change it, add an argument such as `-timeout=60s` and adjust the MCP timeout in the server editor to cover the command. A stopped or timed-out SSH connection can leave remote work running. Verify state before retrying. Results are truncated after 12,000 bytes, and output over 1 MiB per stream aborts the call.
+
+To add another server, choose a local executable (stdio), Streamable HTTP or SSE. Enter one argument per line for local commands. **Test connection** starts the process or contacts the server to list its tools. A failed connection appears in chat and the other tools remain available.
 
 Registrations stay in your profile. A workspace server overrides a global entry with the same name, even if the override is disabled. Opening a repository does not import server registrations. Store secrets in environment values or headers. URLs and arguments are plain text. Re-enter protected values after changing the destination.
 

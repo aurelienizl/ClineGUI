@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { desktop } from './fixture.mjs'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -140,6 +140,7 @@ desktop(
     await page.getByRole('button', { name: 'Retry' }).waitFor()
     assert.equal(server.requests.length, 0)
     await prompt.fill('a different draft')
+    await mkdir(join(library, 'workflows'), { recursive: true })
     await writeFile(join(library, 'workflows', 'missing-flow.md'), 'A fresh workflow.')
     await click('Retry')
     await ready()

@@ -63,7 +63,7 @@ const actions: Actions = {
       payload: {
         ...input,
         folder: prefs.folder,
-        servers: profile.advanced?.textOnly
+        servers: profile.advanced.textOnly
           ? []
           : activeServers(prefs.servers, prefs.folder).map(registration),
         profile,

@@ -1,6 +1,5 @@
 import { validateHeaderName, validateHeaderValue } from 'node:http'
 import { isAbsolute } from 'node:path'
-import { isBuiltin } from '../shared/servers.ts'
 import type { RuntimeServer } from '../shared/runtime'
 import type { Server } from '../shared/customization'
 
@@ -22,25 +21,6 @@ export function resolveServer(
     throw Error('Use letters, numbers, underscores or hyphens for the server name.')
   if (timeout !== undefined && (!Number.isSafeInteger(timeout) || timeout < 1 || timeout > 2147483))
     throw Error('Use a positive whole number of seconds for the MCP timeout.')
-  if (type === 'builtin') {
-    if (!isBuiltin(target) || draft.values.length) throw Error('Choose a built-in server.')
-    const server: Server = {
-      id,
-      name,
-      type,
-      target,
-      timeout,
-      workspace: draft.workspace || undefined,
-      enabled: !!draft.enabled,
-      args: [],
-      cwd: '',
-      values: [],
-    }
-    return {
-      server,
-      registration: { name, builtin: target, timeoutSeconds: timeout } satisfies RuntimeServer,
-    }
-  }
   if (local) {
     if (!target || [target, cwd, ...args].some((v) => typeof v !== 'string' || v.includes('\0')))
       throw Error('Provide a valid executable and arguments.')

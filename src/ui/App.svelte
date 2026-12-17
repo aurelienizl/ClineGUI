@@ -343,7 +343,11 @@
       for (const index of activeTools.values()) {
         const row = messages[index]
         if (row?.role === 'tool' && row.progress) {
-          messages.push({ role: 'result', label: 'Interrupted output', text: row.progress })
+          messages.push(
+            row.label === 'sleep'
+              ? { role: 'notice', label: 'Wait cancelled', text: 'The timer stopped.' }
+              : { role: 'result', label: 'Interrupted output', text: row.progress },
+          )
           row.progress = undefined
         }
       }
@@ -564,7 +568,7 @@
         <ShieldCheck />{prefs.approval === 'ask'
           ? 'Ask every time'
           : prefs.approval === 'read'
-            ? 'Auto-approve reads'
+            ? 'Auto-approve reads and waits'
             : 'YOLO'}
       </button>
     </div>

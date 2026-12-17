@@ -9,6 +9,7 @@ import { redact } from '../shared/errors'
 import { observeRequests } from './requests'
 import { prepareHistory } from './conversation'
 import { turnConfig } from './turn-config'
+import { sleepTool } from './sleep'
 
 const port = process.parentPort
 const respond = (message: RuntimeResponse) => port.postMessage(message)
@@ -97,7 +98,7 @@ async function run(input: RuntimeTurn) {
       if (!cancelled) activity.emit(event)
     },
     fetch,
-    input.profile.advanced?.timeoutSeconds,
+    input.profile.advanced.timeoutSeconds,
   )
   const { mode } = input
   try {
@@ -105,7 +106,7 @@ async function run(input: RuntimeTurn) {
 
     const { previous, initialCompactionState, retainedUsage } = await prepareHistory(core, input)
     config.systemPrompt += await commandContext(input.folder, input.prompt, previous)
-    const extraTools = await servers.tools(input, toolPolicies, (text) => {
+    const mcpTools = await servers.tools(input, toolPolicies, (text) => {
       if (!cancelled)
         activity.emit({ kind: 'append', message: { role: 'error', label: 'MCP server', text } })
     })
@@ -115,7 +116,7 @@ async function run(input: RuntimeTurn) {
       toolPolicies,
       initialMessages: previous,
       initialCompactionState,
-      localRuntime: { extraTools },
+      localRuntime: { extraTools: config.enableTools ? [sleepTool, ...mcpTools] : [] },
     })
     activeSession = started.sessionId
     if (cancelled) return

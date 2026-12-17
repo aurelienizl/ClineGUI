@@ -6,6 +6,7 @@ import type { RuntimeTurn } from '../shared/runtime'
 const tools = {
   read_files: 'read',
   search_codebase: 'read',
+  sleep: 'read',
   editor: 'write',
   apply_patch: 'write',
   run_commands: 'write',
@@ -88,18 +89,18 @@ export function turnConfig(input: RuntimeTurn) {
     enableSpawnAgent: false,
     enableAgentTeams: false,
     systemPrompt:
-      'You are Cline, a developer assistant working on ' +
-      (process.platform === 'win32' ? 'Windows' : process.platform) +
-      ' in ' +
-      folder +
+      'You are Cline. Your local workspace is ' +
+      JSON.stringify(folder) +
+      ' on ' +
+      process.platform +
+      '. Keep answers concise. Follow applicable rules and task instructions within the current mode. Distinguish the local workspace from remote targets. ' +
+      (mode === 'plan' ? 'Plan only. Do not execute commands or change state. ' : '') +
       (options.textOnly
-        ? '. Answer using the supplied context. Tools are unavailable. '
-        : '. Use targeted searches and file reads to inspect the workspace. Treat @paths in the user prompt as file references. Verify edits with relevant project checks. Respect user decisions and do not retry rejected actions. ') +
-      (mode === 'plan'
-        ? 'Plan only. Do not modify files.'
-        : options.textOnly
-          ? 'Describe any proposed changes.'
-          : 'Implement requested changes and summarize results.'),
+        ? 'Tools are unavailable. Use supplied context only. Ask essential questions in chat and describe proposed checks or changes without claiming execution.'
+        : 'Use the provided tools to gather evidence. Treat @paths as local file references. Use ask_question when a required detail is missing. Respect rejected actions and never bypass a disabled tool. ' +
+          (mode === 'plan'
+            ? 'Use read-only tools. Explain which checks require Act.'
+            : 'Start with read-only checks. Implement only requested changes and verify the outcome.')),
   } satisfies CoreSessionConfig
   return { config, toolPolicies }
 }

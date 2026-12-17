@@ -6,7 +6,7 @@ export type Profile = Connection & {
   name: string
   model: string
   planModel: string
-  advanced?: Advanced
+  advanced: Advanced
   keySet: boolean
 }
 export type Preferences = {

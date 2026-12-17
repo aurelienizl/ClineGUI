@@ -4,22 +4,25 @@ import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 desktop(
-  'built-in MCP tools and global starters',
+  'installer defaults and external stdio MCP tool',
   async ({ page, click, server, prompt, send, ready }) => {
     assert.equal(
       await page.locator('[title="Open files"], [title="Browse files to add context"]').count(),
       0,
     )
     await click('Customize')
-    await page.getByRole('button', { name: 'Disable git-changes' }).waitFor()
+    await page.getByRole('button', { name: 'Disable ssh', exact: true }).waitFor()
     if (process.env.CAPTURE) await page.screenshot({ path: 'release/starters.png' })
-    await page.locator('.customize .item').filter({ hasText: 'project-map' }).click()
+    await page.locator('.customize .item').getByText('ssh', { exact: true }).click()
+    assert.equal(await page.getByLabel('Transport').inputValue(), 'stdio')
+    assert.match(await page.getByLabel('Executable').inputValue(), /ssh-mcp(\.exe)?$/)
     await click('Test connection')
     await page.getByText('Connected · 1 tool').waitFor()
+    await page.getByText('ssh_exec', { exact: true }).waitFor()
     await click('Cancel')
     await click('Close customization')
-    await prompt.fill('/workflow review')
-    await page.getByRole('option', { name: /review-changes.*Review local changes/ }).click()
+    await prompt.fill('/skill sys')
+    await page.getByRole('option', { name: /systemd-service.*Diagnose failed/ }).click()
     await click('Send')
     await ready()
     const request = server.requests.at(-1)
@@ -35,25 +38,18 @@ desktop(
       assert.ok(names.includes(name), names.join(' '))
     const system = request.messages.find((m) => m.role === 'system').content
     assert.match(system, /Preserve unrelated work/)
-    assert.match(system, /Return findings in order of impact/)
-    for (const name of ['trace-code', 'test-design', 'debug-failure'])
+    assert.match(system, /systemctl show UNIT/)
+    for (const name of ['disk-usage', 'host-pressure', 'network-path', 'systemd-service'])
       assert.match(JSON.stringify(request), new RegExp(name))
-    for (const [tool, marker] of [
-      ['project_map', /sample.cpp/],
-      ['git_changes', /## /],
-    ]) {
-      const name = names.find((n) => n.includes(tool))
-      assert.ok(name, names.join(' '))
-      server.tool(name, {})
-      await send('Use ' + tool)
-      await click('Approve')
-      await ready()
-      const result = server.requests
-        .at(-1)
-        .messages.filter((m) => m.role === 'tool')
-        .at(-1)
-      assert.match(result.content, marker)
-    }
+    const ssh = names.find((name) => name.endsWith('__ssh_exec'))
+    assert.ok(ssh, names.join(' '))
+    // Exercise approval and the actual server without opening a network connection.
+    server.tool(ssh, { host: '-invalid', command: 'hostname' })
+    await send('Check remote identity')
+    await click('Approve')
+    await ready()
+    const result = server.requests.at(-1).messages.findLast((m) => m.role === 'tool')
+    assert.match(result.content, /Specify an SSH alias/)
   },
 )
 
@@ -116,7 +112,11 @@ desktop(
     await prompt.fill('/')
     await page.getByRole('option', { name: /audit/ }).waitFor()
     await prompt.press('ArrowDown')
-    await page.getByRole('option', { name: /debug-failure/, selected: true }).waitFor()
+    await page
+      .getByRole('option')
+      .nth(1)
+      .and(page.getByRole('option', { selected: true }))
+      .waitFor()
     if (process.env.CAPTURE) await page.screenshot({ path: 'release/all-commands.png' })
     await prompt.press('Escape')
     assert.equal(await prompt.inputValue(), '/')
@@ -209,15 +209,15 @@ desktop(
 
 desktop('user changes to starters survive restart', async ({ page, click, library, restart }) => {
   await click('Customize')
-  await click('Disable git-changes')
-  await page.getByRole('button', { name: 'Enable git-changes' }).waitFor()
+  await click('Disable ssh')
+  await page.getByRole('button', { name: 'Enable ssh', exact: true }).waitFor()
   await click('Close customization')
   const reopened = await restart(async () => {
-    await rm(join(library, 'workflows', 'review-changes.md'))
+    await rm(join(library, 'skills', 'disk-usage', 'SKILL.md'))
     await writeFile(join(library, 'rules', 'engineering.md'), 'Custom rule')
   })
   await reopened.getByRole('button', { name: 'Customize', exact: true }).click()
-  await reopened.getByRole('button', { name: 'Enable git-changes' }).waitFor({ timeout: 7500 })
-  await assert.rejects(readFile(join(library, 'workflows', 'review-changes.md')), /ENOENT/)
+  await reopened.getByRole('button', { name: 'Enable ssh', exact: true }).waitFor({ timeout: 7500 })
+  await assert.rejects(readFile(join(library, 'skills', 'disk-usage', 'SKILL.md')), /ENOENT/)
   assert.equal(await readFile(join(library, 'rules', 'engineering.md'), 'utf8'), 'Custom rule')
 })

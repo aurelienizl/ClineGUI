@@ -1,8 +1,21 @@
+# Dependencies, builds and test output
 node_modules/
 dist/
 release/
+.build-cache/
+coverage/
+*.log
+
+# Local Go builds outside the staged extension bundles
+/extensions/*.exe
+/extensions/ssh
+/extensions/mcp/*/*.exe
+/extensions/mcp/ssh/ssh
+/extensions/**/*.test
+
+# Local settings and desktop metadata
 .env
 .env.*
 !.env.example
-*.log
-.build-cache/
+.DS_Store
+Thumbs.db

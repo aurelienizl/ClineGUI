@@ -4,7 +4,7 @@ Read the [architecture guide](ARCHITECTURE.md) for process boundaries, repositor
 
 ## Development
 
-Run these commands from the repository root. The Linux wrapper uses Docker with Node 24, Git, the PTY toolchain and a virtual display. Install once, then run the checks.
+Run these commands from the repository root. The Linux wrapper uses Docker with Node 24, Go, Git, the PTY toolchain and a virtual display. Install once, then run the checks.
 
 ```sh
 ./dev npm ci
@@ -25,9 +25,13 @@ Each desktop scenario has its own Electron profile, temporary repository and mod
 
 The Docker verification and desktop runs disable external networking inside the test container. They use a loopback model server, a disposable Git repository and a stubbed folder picker. The Playwright launcher disables Chromium sandboxing on Linux. Test ordinary sandboxed startup separately.
 
-For an optional live check, run `./dev live-test` after building. It uses `URI` (an HTTPS API base URL), `MODEL` and `OPENROUTER_API_KEY` from the ignored local `.env`. The driver fills the settings form in a disposable profile and makes a billable text-only request using a synthetic workspace. Use `./dev live-test code` for a billable multi-request coding test with a disposable Python fixture and the bundled debugging skill. The driver approves only the expected edit and test command. CI runs neither live test.
+For an optional live check, run `./dev live-test` after building. It uses `URI` (an HTTPS API base URL), `MODEL` and `OPENROUTER_API_KEY` from the ignored local `.env`. The driver fills the settings form in a disposable profile and makes a billable text-only request using a synthetic workspace. Use `./dev live-test code` for a billable multi-request coding test with a disposable Python fixture. The driver approves only the expected edit and test command. CI runs neither live test.
 
-For native development use Node 24, npm, Git and a native build toolchain for node-pty. Run `npm ci`, `node node_modules/electron/install.js` and `npm start` in a desktop session. Run `npm run verify` with a display available. Keep platform-specific installations of `node_modules` separate.
+For native development use Node 24, npm, Go 1.26 or newer, GNU Make, Git and a native build toolchain for node-pty. Run `npm ci`, `node node_modules/electron/install.js` and `npm start` in a desktop session. Run `npm run verify` with a display available. Keep platform-specific installations of `node_modules` separate.
+
+## Distribution defaults
+
+Add MCP servers, skills, rules and workflows under [extensions/](extensions/README.md). Run `make -C extensions linux` or `make -C extensions windows` to inspect the standalone x64 bundle under `extensions/dist/<platform>/`. The desktop commands `npm run deb` and `npm run win` build the corresponding bundle and copy it to `dist/defaults/` before packaging.
 
 ## Packaging
 
@@ -40,7 +44,7 @@ The package version in `package.json` supplies the sidebar label and installer n
 ./packaging/test-install
 ```
 
-The installer test uses APT inside an Ubuntu 24.04 image, checks dynamic linking and compares the installed archive with staging. Playwright runs the desktop suite as the ordinary Ubuntu user without external networking. Its test-only Node binary stays outside PATH. To run just the staged application through Playwright, use `GUI_BINARY=release/linux-unpacked/cline-gui ./dev desktop-test`.
+The installer test uses APT inside an Ubuntu 24.04 image, checks dynamic linking and compares the installed archive and extension defaults with staging. Playwright runs the desktop suite as the ordinary Ubuntu user without external networking. Its test-only Node binary stays outside PATH. To run just the staged application through Playwright, use `GUI_BINARY=release/linux-unpacked/cline-gui ./dev desktop-test`.
 
 **Windows x64** — Use PowerShell on Windows with the native development prerequisites. The final command actually installs the application for your account. Use a disposable test account or VM.
 
@@ -51,7 +55,7 @@ npm run win
 ./packaging/test-windows.ps1
 ```
 
-The Windows test checks the installer manifest, local installation path, app version, a workflow, a built-in MCP tool, editing and retrying a prompt, and the PowerShell terminal. The Windows suite covers fewer scenarios than the Linux suite.
+The Windows test checks the installer manifest, local installation path, app version, a workflow, the installed stdio MCP server, editing and retrying a prompt, and the PowerShell terminal. The Windows suite covers fewer scenarios than the Linux suite.
 
 On both platforms, `packaging/check.cjs` validates the version, compares built files with their copies inside `app.asar`, checks for unexpected files and verifies the native terminal module.
 
@@ -59,7 +63,7 @@ On both platforms, `packaging/check.cjs` validates the version, compares built f
 
 1. Update the version in both package files, the user guide and the matching `docs/releases/<version>.md` notes. Run `./dev verify` and `./dev npm audit --omit=dev`. See [validation](docs/validation.md) for manual coverage.
 2. Merge into `main` and wait for both jobs in [CI](.github/workflows/ci.yml) to pass on that exact commit. Branch pushes, pull requests and manual dispatches trigger CI. The Windows and Ubuntu artifacts expire after seven days.
-3. Tag that commit with the package version prefixed by `v` and push the tag. The [release workflow](.github/workflows/release.yml) checks the tag and release notes, locates the successful main push build and verifies its artifacts. It publishes the tested EXE, DEB and combined `SHA256SUMS` to GitHub Releases. This step requires a token with Actions read and contents write access, supplied by GitHub Actions.
-4. Check the release assets and compare the published hashes with the installers. Packages are unsigned. Signing changes the hashes, so generate fresh checksums for any internally signed copies.
+3. Tag that commit with the package version prefixed by `v` and push the tag. The [release workflow](.github/workflows/release.yml) checks the tag and release notes, locates the successful main push build and verifies its artifacts. It publishes the tested EXE, DEB and combined `SHA256SUMS` to GitHub Releases, downloads them and verifies the published hashes. This step requires a token with Actions read and contents write access, supplied by GitHub Actions.
+4. Confirm the release workflow passed and check the release page. Packages are unsigned. Signing changes the hashes, so generate fresh checksums for any internally signed copies.
 
 For local builds, archive the installers by version if needed. Old unpacked builds and downloaded builder tools in `.build-cache/` can be regenerated. Keep the Electron data directory separate from build output.

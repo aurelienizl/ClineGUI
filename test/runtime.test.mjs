@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createActivityStream, readConversation } from '../src/runtime/activity.ts'
 import { prepareHistory } from '../src/runtime/conversation.ts'
+import { sleepTool } from '../src/runtime/sleep.ts'
 import { turnConfig } from '../src/runtime/turn-config.ts'
 
 test('stream batches deltas in order across reasoning, tool results and approvals', () => {
@@ -68,22 +69,33 @@ test('edits can only replace matching prompts in their workspace and keep previo
 test('Plan and Act use the configured models and tool approvals', () => {
   const input = {
     folder: 'project',
-    profile: { model: 'act', planModel: 'plan', url: 'https://example.test/v1' },
+    profile: { model: 'act', planModel: 'plan', url: 'https://example.test/v1', advanced: {} },
     approval: 'read',
     mode: 'plan',
     headers: { 'x-tenant': 'test' },
   }
   const plan = turnConfig(input)
+  assert.match(plan.config.systemPrompt, /Plan only.*Do not execute commands/)
   assert.equal(plan.config.modelId, 'plan')
   assert.equal(plan.config.headers['x-tenant'], 'test')
   assert.equal(plan.toolPolicies.editor.enabled, false)
   assert.equal(plan.toolPolicies.read_files.autoApprove, true)
+  assert.deepEqual(plan.toolPolicies.sleep, { enabled: true, autoApprove: true })
   assert.equal(plan.toolPolicies.fetch_web_content.autoApprove, false)
   const act = turnConfig({ ...input, mode: 'act', approval: 'ask' })
+  assert.match(act.config.systemPrompt, /ask_question.*read-only checks/)
+  const text = turnConfig({ ...input, profile: { ...input.profile, advanced: { textOnly: true } } })
+  assert.match(text.config.systemPrompt, /Plan only.*Tools are unavailable/)
+  assert.doesNotMatch(text.config.systemPrompt, /ask_question/)
   assert.equal(act.config.modelId, 'act')
   assert.equal(act.toolPolicies.editor.enabled, true)
   assert.equal(act.toolPolicies.read_files.autoApprove, false)
-  assert.equal(turnConfig({ ...input, profile: { model: 'default' } }).config.modelId, 'default')
+  assert.deepEqual(act.toolPolicies.sleep, { enabled: true, autoApprove: false })
+  assert.equal(
+    turnConfig({ ...input, profile: { ...input.profile, model: 'default', planModel: '' } }).config
+      .modelId,
+    'default',
+  )
 })
 
 test('SDK notices and failed tools appear inline while the turn reports terminal failures once', async () => {
@@ -117,4 +129,29 @@ test('SDK notices and failed tools appear inline while the turn reports terminal
   assert.deepEqual(rows[0], events[1].message)
   assert.equal(rows[1].role, 'error')
   assert.equal(rows[1].retry, 'continue')
+})
+
+test('sleep validates durations and aborts even the longest wait', { timeout: 2000 }, async () => {
+  const controller = new AbortController()
+  const updates = []
+  const context = { signal: controller.signal, emitUpdate: (text) => updates.push(text) }
+  for (const input of [
+    null,
+    {},
+    { seconds: '1' },
+    { seconds: 0 },
+    { seconds: -1 },
+    { seconds: 1.5 },
+    { seconds: 3601 },
+    { seconds: 1, command: 'test' },
+  ]) {
+    assert.equal((await sleepTool.execute(input, context)).isError, true)
+  }
+  assert.equal(updates.length, 0)
+  const pending = sleepTool.execute({ seconds: 3600 }, context)
+  controller.abort()
+  await assert.rejects(pending, { name: 'AbortError' })
+  await assert.rejects(sleepTool.execute({ seconds: 1 }, context), { name: 'AbortError' })
+  assert.equal(updates.length, 1)
+  assert.match(updates[0], /Sleeping for 3600 seconds/)
 })

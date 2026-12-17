@@ -38,7 +38,7 @@ desktop(
     await ready()
     await send('duplicate')
     await ready()
-    await send('/skill debug-failure future details')
+    await send('/skill systemd-service future details')
     await ready()
     const [original] = await history()
     await prompt.fill('my own draft')
@@ -57,7 +57,7 @@ desktop(
     assert.equal(messages.filter((m) => m.content === 'duplicate').length, 1)
     assert.equal(messages.at(-1).content, 'revised request')
     assert.ok(messages.some((m) => m.role === 'tool' && m.content === 'Notes'))
-    assert.doesNotMatch(JSON.stringify(messages), /future details|Capture the expected behavior/)
+    assert.doesNotMatch(JSON.stringify(messages), /future details|systemctl show UNIT/)
     assert.equal(await prompt.inputValue(), 'my own draft')
     assert.equal(await edit.count(), 3)
     assert.deepEqual(

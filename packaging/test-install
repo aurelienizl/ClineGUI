@@ -12,5 +12,7 @@ docker run --init --rm --network none \
  -v "$PWD/.build-cache/test-node:/test-node:ro" \
  -v "$PWD/test-desktop:/workspace/test-desktop:ro" \
  -v "$PWD/node_modules/playwright-core:/workspace/node_modules/playwright-core:ro" \
- -v "$PWD/release/linux-unpacked/resources/app.asar:/staged.asar:ro" \
- clinegui-installed sh -ec 'cmp /staged.asar /opt/ClineGUI/resources/app.asar && xvfb-run -a /test-node --test test-desktop/app.mjs'
+ -v "$PWD/release/linux-unpacked/resources:/staged:ro" \
+ clinegui-installed sh -ec 'cmp /staged/app.asar /opt/ClineGUI/resources/app.asar
+   diff -r /staged/defaults /opt/ClineGUI/resources/defaults
+   xvfb-run -a /test-node --test test-desktop/app.mjs'

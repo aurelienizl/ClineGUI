@@ -1,12 +1,21 @@
-import { test } from 'node:test'
+import { before, after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtemp, mkdir, writeFile, readFile, symlink, rm } from 'node:fs/promises'
+import { cp, mkdtemp, mkdir, readdir, writeFile, readFile, symlink, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { installStarters } from '../src/desktop/starters.ts'
-import { connectBuiltin } from '../src/runtime/builtins.ts'
 import { resolveServer } from '../src/desktop/servers.ts'
+import { stageExtensions } from '../extensions/build.mjs'
+
+const temp = await mkdtemp(join(tmpdir(), 'distribution-'))
+const bundle = join(temp, 'dist', 'linux')
+before(async () => {
+  // Exercise the standalone build with no app source or node_modules available.
+  await cp('extensions', temp, { recursive: true, filter: (path) => basename(path) !== 'dist' })
+  execFileSync('make', ['linux', 'windows'], { cwd: temp })
+})
+after(() => rm(temp, { recursive: true, force: true }))
 
 async function workspace(t) {
   const folder = await mkdtemp(join(tmpdir(), 'example équipe-'))
@@ -14,76 +23,128 @@ async function workspace(t) {
   return folder
 }
 
-test('global starters preserve existing Markdown and server overrides on upgrade', async (t) => {
-  const root = await workspace(t)
-  const servers = await installStarters(root, [])
-  assert.deepEqual(
-    servers.map((s) => s.name),
-    ['project-map', 'git-changes'],
-  )
-  for (const s of servers) {
-    assert.ok(s.enabled && !s.workspace)
-    assert.equal(resolveServer(s, undefined, new Map()).registration.builtin, s.name)
+test('Make builds isolated x64 bundles with matching executable paths', async () => {
+  for (const platform of ['linux', 'windows']) {
+    const folder = join(temp, 'dist', platform)
+    const config = JSON.parse(await readFile(join(folder, 'config.json'), 'utf8'))
+    assert.deepEqual(Object.keys(config).sort(), ['files', 'platform', 'servers'])
+    assert.equal(config.platform, platform)
+    const ssh = config.servers.find((s) => s.name === 'ssh')
+    const windows = platform === 'windows'
+    assert.equal(ssh.target, windows ? './bin/ssh-mcp.exe' : './bin/ssh-mcp')
+    const bytes = await readFile(join(folder, ssh.target))
+    assert.match(await readFile(join(folder, 'licenses', 'ssh.txt'), 'utf8'), /golang.org\/x\/crypto/)
+    if (windows) {
+      assert.equal(bytes.toString('ascii', 0, 2), 'MZ')
+      const pe = bytes.readUInt32LE(60)
+      assert.equal(bytes.readUInt16LE(pe + 4), 0x8664)
+    } else {
+      assert.equal(bytes.readUInt32BE(0), 0x7f454c46)
+      assert.equal(bytes.readUInt16LE(18), 62)
+    }
+    for (const file of config.files) await readFile(join(folder, 'instructions', file))
+    assert.ok(!(await readdir(folder, { recursive: true })).some((path) => path.endsWith('.go')))
   }
+})
+
+test('bundled defaults preserve existing Markdown and server overrides', async (t) => {
+  const root = await workspace(t)
+  const { servers } = await installStarters(bundle, root, [])
+  const server = servers.find((s) => s.name === 'ssh')
+  const skills = await readdir(join(root, 'skills'))
+  for (const name of ['disk-usage', 'host-pressure', 'network-path', 'systemd-service'])
+    assert.ok(skills.includes(name))
+  await assert.rejects(readFile(join(bundle, 'bin', 'main.go')), /ENOENT/)
+  assert.ok(server.enabled && !server.workspace)
+  const { transport } = resolveServer(server, undefined, new Map()).registration
+  assert.equal(transport.type, 'stdio')
+  assert.match(transport.command, /ssh-mcp(\.exe)?$/)
+  assert.equal(server.timeout, 30)
   assert.throws(
-    () => resolveServer({ ...servers[0], target: 'other' }, undefined, new Map()),
-    /built-in/,
+    () => resolveServer({ ...server, type: 'invalid' }, undefined, new Map()),
+    /Unknown MCP transport/,
   )
   const path = join(root, 'rules', 'engineering.md')
   await writeFile(path, 'Custom instructions')
-  const mine = { ...servers[0], name: 'Project-Map', id: 'custom', enabled: false }
-  const again = await installStarters(root, [mine, servers[1]])
-  assert.deepEqual(again, [mine, servers[1]])
+  const mine = { ...server, name: 'SSH', id: 'custom', enabled: false }
+  const { servers: again } = await installStarters(bundle, root, [mine])
+  assert.deepEqual(
+    again.filter((s) => s.name.toLowerCase() === 'ssh'),
+    [mine],
+  )
   assert.equal(await readFile(path, 'utf8'), 'Custom instructions')
   await rm(join(root, 'skills'), { recursive: true })
   const outside = await workspace(t)
-  await symlink(outside, join(root, 'skills'), 'dir')
-  await installStarters(root, again)
-  await assert.rejects(readFile(join(outside, 'trace-code', 'SKILL.md')), /ENOENT/)
+  await symlink(outside, join(root, 'skills'), process.platform === 'win32' ? 'junction' : 'dir')
+  await installStarters(bundle, root, again)
+  await assert.rejects(readFile(join(outside, 'disk-usage', 'SKILL.md')), /ENOENT/)
 })
 
-async function caller(t, kind, folder) {
-  const { provider, dispose } = await connectBuiltin(kind, folder)
-  t.after(dispose)
-  const [tool] = await provider.listTools(kind)
-  assert.equal(tool.annotations.readOnlyHint, true)
-  return async (args = {}) =>
-    provider.callTool({ serverName: kind, toolName: tool.name, arguments: args })
-}
+test('a different distribution can ship arbitrary instructions and standard MCP transports', async (t) => {
+  const source = await workspace(t)
+  const root = await workspace(t)
+  const files = [
+    'rules/style.md',
+    'workflows/check.md',
+    'skills/audit/SKILL.md',
+    'skills/audit/guide.txt',
+  ]
+  for (const file of files) {
+    const target = join(source, file)
+    await mkdir(dirname(target), { recursive: true })
+    await writeFile(target, file)
+  }
+  const output = join(await workspace(t), 'defaults')
+  const addServer = async (name, config) => {
+    const dir = join(source, 'mcp', name)
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'server.json'), JSON.stringify(config))
+  }
+  await addServer('metrics', { type: 'stdio', target: 'metrics', args: ['--local'], enabled: false })
+  await stageExtensions(source, output, 'linux')
+  const first = await installStarters(output, root, [])
+  assert.equal(first.servers[0].enabled, false)
+  assert.deepEqual(first.servers[0].args, ['--local'])
+  for (const file of files) assert.equal(await readFile(join(root, file), 'utf8'), file)
 
-test('project map returns module markers without reading contents or traversing linked folders', async (t) => {
-  const folder = await workspace(t)
-  await mkdir(join(folder, 'api', 'tests'), { recursive: true })
-  await writeFile(join(folder, 'api', 'pyproject.toml'), 'secret-text')
-  await mkdir(join(folder, 'node_modules'))
-  await symlink(join(folder, 'api'), join(folder, 'linked'), 'dir')
-  const map = await caller(t, 'project-map', folder)
-  const result = await map()
-  assert.equal(result, 'api/  pyproject.toml, tests/')
+  await rm(join(root, 'workflows', 'check.md'))
+  const renamed = { ...first.servers[0], name: 'custom' }
+  assert.equal(await installStarters(output, root, [renamed], first.installed), undefined)
+  await writeFile(join(root, 'rules', 'style.md'), 'Customized')
+  await mkdir(join(source, 'skills', 'logs'))
+  await writeFile(join(source, 'skills', 'logs', 'SKILL.md'), 'Check logs')
+  await addServer('issues', { type: 'streamableHttp', target: 'https://example.test/mcp' })
+  await stageExtensions(source, output, 'linux')
+  const { servers, installed } = await installStarters(output, root, [], first.installed)
+  assert.deepEqual(
+    servers.map((s) => s.name),
+    ['issues'],
+  )
+  assert.equal(await readFile(join(root, 'rules', 'style.md'), 'utf8'), 'Customized')
+  await assert.rejects(readFile(join(root, 'workflows', 'check.md')), /ENOENT/)
+  assert.equal(await readFile(join(root, 'skills', 'logs', 'SKILL.md'), 'utf8'), 'Check logs')
+  assert.equal(await installStarters(output, root, servers, installed), undefined)
+  await stageExtensions(await workspace(t), output, 'linux')
+  assert.deepEqual(await readdir(output), ['config.json'])
+  assert.equal(await installStarters(output, root, []), undefined)
 })
 
-test('Git MCP reports staged and unstaged changes within the selected directory', async (t) => {
-  const folder = await workspace(t)
-  const sub = join(folder, 'module')
-  await mkdir(sub)
-  const changes = await caller(t, 'git-changes', sub)
-  await assert.rejects(changes(), /Git could not read/)
-  const git = (...args) => execFileSync('git', args, { cwd: folder })
-  git('init', '-q')
-  await writeFile(join(folder, 'outside'), 'private')
-  await writeFile(join(sub, 'file'), 'initial')
-  git('add', '.')
-  git('-c', 'user.name=Tester', '-c', 'user.email=test@example.com', 'commit', '-qm', 'Initial')
-  await writeFile(join(folder, 'outside'), 'elsewhere')
-  await writeFile(join(sub, 'file'), 'staged line')
-  git('add', 'module/file')
-  await writeFile(join(sub, 'file'), 'working line')
-  const status = git('status', '--porcelain').toString()
-  const summary = await changes()
-  assert.match(summary, /MM file/)
-  assert.doesNotMatch(summary, /outside/)
-  assert.match(await changes({ view: 'staged' }), /\+staged line/)
-  assert.match(await changes({ view: 'unstaged' }), /\+working line/)
-  await assert.rejects(changes({ view: 'invalid' }), /Choose/)
-  assert.equal(git('status', '--porcelain').toString(), status)
+test('packaging rejects invalid MCP settings before shipping a broken profile', async (t) => {
+  const source = await workspace(t)
+  const output = join(await workspace(t), 'defaults')
+  const dir = join(source, 'mcp', 'example')
+  await mkdir(dir, { recursive: true })
+  const config = join(dir, 'server.json')
+  const stdio = { type: 'stdio', target: 'example' }
+  for (const [server, expected] of [
+    [{ type: 'streamableHttp', target: 'https://example.test/mcp', timeout: 0 }, /timeout/],
+    [{ type: 'sse', target: 'file:///tmp/events' }, /URL/],
+    [{ ...stdio, args: [123] }, /registration/],
+    [{ ...stdio, cwd: 'relative' }, /working directory/],
+    [{ ...stdio, target: './bin/../example' }, /binary/],
+    [{ ...stdio, target: './bin/example' }, /Missing main.go/],
+  ]) {
+    await writeFile(config, JSON.stringify(server))
+    await assert.rejects(stageExtensions(source, output, 'linux'), expected)
+  }
 })

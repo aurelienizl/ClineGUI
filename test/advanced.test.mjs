@@ -15,11 +15,11 @@ function config(advanced) {
     folder: 'work',
   }).config
 }
-test('legacy profiles leave SDK options unset and reject invalid numeric settings', () => {
-  const legacy = config()
-  assert.equal(legacy.knownModels, undefined)
-  assert.equal(legacy.compaction, undefined)
-  assert.equal(legacy.enableTools, true)
+test('blank model options use SDK defaults and invalid settings are rejected', () => {
+  const defaults = config({})
+  assert.equal(defaults.knownModels, undefined)
+  assert.equal(defaults.compaction, undefined)
+  assert.equal(defaults.enableTools, true)
   for (const entry of [
     { temperature: NaN },
     { temperature: 2.1 },

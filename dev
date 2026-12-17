@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
-docker build -q -t clinegui-test - < packaging/Dockerfile
+docker build -q -t clinegui-test -f packaging/Dockerfile extensions
 mkdir -p .build-cache
 # electron-builder downloads CommonJS programs into this directory.
 echo '{"type":"commonjs"}' > .build-cache/package.json
@@ -26,6 +26,7 @@ elif [ "${1:-}" = verify ]; then
 fi
 exec docker run --init --rm -i --network "$network" --user "$(id -u):$(id -g)" \
   -v "$PWD:/workspace" -e GUI_BINARY -e CAPTURE \
+  -e GOCACHE=/workspace/.build-cache/go \
   -e ELECTRON_BUILDER_COMPRESSION_LEVEL=3 \
   -e ELECTRON_BUILDER_CACHE=/workspace/.build-cache/builder \
   -e ELECTRON_CACHE=/workspace/.build-cache/electron \

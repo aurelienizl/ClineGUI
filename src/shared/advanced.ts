@@ -17,7 +17,7 @@ export type Advanced = {
 }
 
 // Construct a fresh allowlist at the IPC boundary. Blank fields inherit SDK defaults.
-export function validateAdvanced(input: Advanced = {}): Advanced {
+export function validateAdvanced(input: Advanced): Advanced {
   function count(value?: number) {
     if (value === undefined) return
     if (!Number.isSafeInteger(value) || value < 1) throw Error('Limits must be positive whole numbers.')

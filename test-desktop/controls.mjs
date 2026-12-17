@@ -10,11 +10,12 @@ desktop('Plan mode tools and headers', async ({ page, server, send }) => {
   await page.getByText('Hello developer', { exact: true }).first().waitFor()
   assert.equal(requests.at(-1).model, 'other')
   const available = requests.at(-1).tools.map((t) => t.function.name)
-  for (const name of ['read_files', 'search_codebase', 'project_map', 'git_changes'])
+  for (const name of ['read_files', 'search_codebase', 'sleep'])
     assert.ok(
       available.some((t) => t.includes(name)),
       available.join(' '),
     )
+  assert.ok(!available.some((name) => name.endsWith('__ssh_exec')))
   assert.ok(headers.every((h) => h.authorization === 'Bearer dummy'))
   assert.ok(
     !requests
@@ -77,6 +78,63 @@ desktop('questions, usage and unsent drafts', async ({ page, click, server, prom
   assert.equal(await page.locator('.question').count(), 0)
 })
 
+desktop(
+  'sleep pauses the turn, reports its duration and can be stopped',
+  async ({ page, click, server, ready, send }) => {
+    server.tool('sleep', { seconds: 1 })
+    const start = Date.now()
+    await send('Wait before checking the job')
+    await page.locator('.live').getByText('Sleeping for 1 second…').waitFor()
+    assert.equal(server.requests.length, 1)
+    await ready()
+    assert.ok(Date.now() - start >= 1000)
+    assert.equal(server.requests.length, 2)
+    const result = server.requests.at(-1).messages.findLast((m) => m.role === 'tool')
+    assert.match(result.content, /Slept for 1 second\. Check the job status/)
+    await page.locator('summary').filter({ hasText: 'Slept for 1 second.' }).waitFor()
+
+    server.tool('sleep', { seconds: 60 })
+    await send('Wait one minute')
+    await page.locator('.live').getByText('Sleeping for 60 seconds…').waitFor()
+    const count = server.requests.length
+    await click('Stop')
+    await ready()
+    assert.equal(server.requests.length, count)
+    assert.doesNotMatch(await page.locator('.thread').innerText(), /Slept for 60 seconds/)
+    await page.getByText('Wait cancelled', { exact: true }).waitFor()
+    await send('Continue with another request')
+    await ready()
+    assert.equal(server.requests.length, count + 1)
+  },
+)
+
+desktop(
+  'sleep follows approval and text-only preferences',
+  async ({ page, click, server, ready, send }) => {
+    await click('Settings')
+    await page.getByLabel('Tool approvals').selectOption('ask')
+    await click('Save settings')
+    await page.locator('dialog').waitFor({ state: 'detached' })
+    server.tool('sleep', { seconds: 60 })
+    await send('Wait for a minute')
+    await page
+      .locator('.review')
+      .getByText(/Review · sleep/)
+      .waitFor()
+    await click('Reject')
+    await ready()
+    assert.doesNotMatch(JSON.stringify(server.requests.at(-1).messages), /Slept for 60 seconds/)
+    await click('Settings')
+    await page.getByText('Advanced model settings').click()
+    await page.getByLabel('Tool calling').selectOption({ label: 'Text only' })
+    await click('Save settings')
+    await page.locator('dialog').waitFor({ state: 'detached' })
+    await send('What tools are available?')
+    await ready()
+    assert.ok(!server.requests.at(-1).tools?.some((t) => t.function.name === 'sleep'))
+  },
+)
+
 desktop('live command output', async ({ page, click, server, ready, send }) => {
   server.tool('run_commands', { commands: ['echo step-one; sleep 1; echo step-two >&2; sleep 1'] })
   await send('Show live progress')
@@ -131,6 +189,7 @@ desktop(
     await page.getByLabel('Summary model ID').fill('summary')
     await page.getByLabel('Summary context window (tokens)').fill('64000')
     await click('Save settings')
+    await page.getByRole('dialog').waitFor({ state: 'hidden' })
     const flows = join(folder, '.cline', 'workflows')
     await mkdir(flows, { recursive: true })
     const workflow = join(flows, 'summarize.md')

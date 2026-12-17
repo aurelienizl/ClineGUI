@@ -13,6 +13,7 @@ import { defaultPreferences } from '../shared/profiles'
 import type { Commands, Connection, Preferences, SettingsInput } from '../shared/api'
 
 const enqueue = createWriteQueue()
+let installedDefaults: string[] = []
 let encrypted: Record<string, string> = {}
 const secrets = new Map<string, string>()
 const secure = () =>
@@ -33,18 +34,15 @@ export function listModels(input: Connection & { key?: string }) {
 }
 
 export async function loadSettings() {
-  let startersInstalled = false
-  const available = secure()
-  prefs.secure = available
+  prefs.secure = secure()
   try {
-    const settings = JSON.parse(await readFile(file(), 'utf8'))
-    const { values, keys = {} } = settings
-    startersInstalled = settings.startersInstalled === true
+    const { values, keys, installedDefaults: installed } = JSON.parse(await readFile(file(), 'utf8'))
+    installedDefaults = installed
     encrypted = keys
     for (const name of Object.keys(prefs)) {
-      if (Object.hasOwn(values, name)) Object.assign(prefs, { [name]: values[name] })
+      if (name !== 'secure' && Object.hasOwn(values, name))
+        Object.assign(prefs, { [name]: values[name] })
     }
-    prefs.secure = available
     function unlock(slot: string) {
       if (prefs.secure && keys[slot]) {
         try {
@@ -60,19 +58,21 @@ export async function loadSettings() {
       if (server.values.some((row) => !row.saved)) server.enabled = false
     }
     for (const profile of prefs.profiles) {
-      profile.headers ??= []
-      profile.advanced ??= { textOnly: false }
-      unlock(profile.id)
-      for (const row of profile.headers) unlock(headerId(profile.id, row.name))
-      profile.keySet = secrets.has(profile.id)
-      for (const row of profile.headers) row.saved = secrets.has(headerId(profile.id, row.name))
+      profile.keySet = unlock(profile.id)
+      for (const row of profile.headers) row.saved = unlock(headerId(profile.id, row.name))
     }
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
   }
-  if (!startersInstalled) {
-    const servers = await installStarters(join(app.getPath('userData'), 'cline'), prefs.servers)
-    await persist({ servers })
+  const update = await installStarters(
+    join(app.isPackaged ? process.resourcesPath : import.meta.dirname, 'defaults'),
+    join(app.getPath('userData'), 'cline'),
+    prefs.servers,
+    installedDefaults,
+  )
+  if (update) {
+    installedDefaults = update.installed
+    await persist({ servers: update.servers })
   }
 }
 export function saveFolder(folder: string) {
@@ -93,7 +93,7 @@ async function persist(
   if (prefs.secure)
     for (const [key, value] of next) keys[key] = safeStorage.encryptString(value).toString('base64')
   const values = { ...prefs, ...patch }
-  await writeAtomic(file(), JSON.stringify({ values, keys, startersInstalled: true }))
+  await writeAtomic(file(), JSON.stringify({ values, keys, installedDefaults }))
   encrypted = keys
   for (const key of removed) secrets.delete(key)
   next.forEach((value, key) => secrets.set(key, value))
@@ -166,7 +166,7 @@ async function applySettings(input: SettingsInput) {
       url,
       model: model.trim(),
       advanced: validateAdvanced(profile.advanced),
-      planModel: planModel?.trim() ?? '',
+      planModel: planModel.trim(),
       keySet: !!key,
       headers: Object.keys(headers).map((name) => ({ name, saved: true })),
     }

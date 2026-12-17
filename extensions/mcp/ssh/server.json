@@ -1,0 +1,5 @@
+{
+  "type": "stdio",
+  "target": "./bin/ssh-mcp",
+  "timeout": 30
+}
