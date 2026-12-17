@@ -14,7 +14,10 @@ import { resolveServer } from '../src/desktop/servers.ts'
 test('standalone MCP server validates inputs and executes bounded SSH commands', async (t) => {
   const bin = await mkdtemp(join(tmpdir(), 'ssh test-'))
   let server, client
+  const cache = new SessionServers()
   t.after(async () => {
+    // Release every process before removing its executable and cwd on Windows.
+    await cache.close()
     await client?.disconnect()
     if (server && server.exitCode === null && server.signalCode === null) {
       const closed = once(server, 'close')
@@ -154,8 +157,6 @@ Host external
   await assert.rejects(call({ host, command: 'wait' }), /timed out/)
 
   // Two independent Cline turns retain a named shell. Another conversation starts fresh.
-  const cache = new SessionServers()
-  t.after(() => cache.close())
   async function turn(task) {
     const session = createTurnServers(cache, task)
     try {

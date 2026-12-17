@@ -68,7 +68,8 @@ jobs:
         shell: pwsh
         run: if (-not (Get-Command make -ErrorAction SilentlyContinue)) { choco install make -y --no-progress }
       - name: Test extension packaging and SSH against the loopback server
-        run: node --test test/starters.test.mjs test/ssh.test.mjs
+        timeout-minutes: 5
+        run: node --test --test-timeout=180000 test/starters.test.mjs test/ssh.test.mjs
       - run: npm run win
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
