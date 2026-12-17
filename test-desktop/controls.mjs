@@ -20,7 +20,11 @@ desktop('Plan mode tools and headers', async ({ page, server, send }) => {
   assert.ok(
     !requests
       .at(-1)
-      .tools?.some((tool) => ['run_commands', 'editor', 'apply_patch'].includes(tool.function.name)),
+      .tools?.some((tool) =>
+        ['run_commands', 'editor', 'apply_patch', 'job_start', 'job_cancel'].includes(
+          tool.function.name,
+        ),
+      ),
   )
   assert.ok(headers.every((h) => h['x-tenant'] === 'alpha-private'))
 })
@@ -156,6 +160,9 @@ desktop('live command output', async ({ page, click, server, ready, send }) => {
 
 desktop('basic compaction and task history', async ({ page, click, server, ready, send }) => {
   const usage = page.locator('#context-usage')
+  await click('Task notebook')
+  await page.getByLabel('Task instructions').fill('Always report temperature in kelvin-73')
+  await click('Save notes')
   server.stream(['alpha '.repeat(19000)], 0)
   await send('Fill the context window')
   await ready()
@@ -174,6 +181,7 @@ desktop('basic compaction and task history', async ({ page, click, server, ready
   await send('Continue from compacted history')
   await ready()
   assert.match(JSON.stringify(server.requests.at(-1).messages), /Continue from compacted history/)
+  assert.match(server.requests.at(-1).messages.find((m) => m.role === 'system').content, /kelvin-73/)
   assert.equal(await page.locator('.issue').count(), 0)
 })
 

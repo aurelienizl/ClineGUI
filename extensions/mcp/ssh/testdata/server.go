@@ -2,15 +2,18 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"github.com/pkg/sftp"
 	"io"
 	"net"
 	"os"
+	"regexp"
 	"runtime"
 	"strings"
 
@@ -82,10 +85,15 @@ func serve(conn net.Conn, config *ssh.ServerConfig) {
 	}
 	defer server.Close()
 	go ssh.DiscardRequests(requests)
-	ch, ok := <-channels
-	if !ok {
-		return
+	for ch := range channels {
+		go handle(ch, conn, server)
 	}
+}
+
+var fs = sftp.InMemHandler()
+var marker = regexp.MustCompile("036([A-Za-z0-9]+)%d")
+
+func handle(ch ssh.NewChannel, conn net.Conn, server *ssh.ServerConn) {
 	if ch.ChannelType() == "direct-tcpip" {
 		// The fixture can forward only to itself. This name never resolves locally.
 		var request struct {
@@ -122,12 +130,33 @@ func serve(conn net.Conn, config *ssh.ServerConfig) {
 	defer channel.Close()
 	req, ok := <-reqs
 	var payload struct{ Command string }
+	if ok && req.Type == "subsystem" && ssh.Unmarshal(req.Payload, &payload) == nil && payload.Command == "sftp" {
+		req.Reply(true, nil)
+		files := sftp.NewRequestServer(channel, fs)
+		defer files.Close()
+		files.Serve()
+		return
+	}
 	if !ok || req.Type != "exec" || ssh.Unmarshal(req.Payload, &payload) != nil {
 		return
 	}
 	req.Reply(true, nil)
 	var status uint32
 	switch payload.Command {
+	case "exec sh -s 2>&1":
+		lines := bufio.NewScanner(channel)
+		count := 0
+		for lines.Scan() {
+			parts := marker.FindStringSubmatch(lines.Text())
+			if len(parts) != 2 {
+				return
+			}
+			count++
+			fmt.Fprintf(channel, "line %d\036%s0\n", count, parts[1])
+		}
+		return
+	case "identity":
+		fmt.Fprintf(channel, "%x", server.SessionID())
 	case "fail":
 		io.WriteString(channel.Stderr(), "diagnostic")
 		io.WriteString(channel, "partial")
@@ -137,6 +166,7 @@ func serve(conn net.Conn, config *ssh.ServerConfig) {
 	case "excess":
 		io.WriteString(channel, strings.Repeat("x", 1200000))
 	case "wait":
+		io.WriteString(channel, "started")
 		server.Wait()
 		return
 	default:
@@ -144,5 +174,4 @@ func serve(conn net.Conn, config *ssh.ServerConfig) {
 	}
 	channel.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{status}))
 	channel.Close()
-	server.Wait()
 }

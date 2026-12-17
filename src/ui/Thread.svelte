@@ -3,6 +3,8 @@
   import DOMPurify from 'dompurify'
   import { marked } from 'marked'
   import {
+    NotebookPen,
+    Activity,
     ArrowDown,
     Pencil,
     RotateCw,
@@ -21,6 +23,8 @@
   import ToolApproval from './ToolApproval.svelte'
   import type { Message, Interaction } from '../shared/api'
   let {
+    pin,
+    openOutput,
     editMessage,
     retryLast,
     retryIndex,
@@ -33,6 +37,8 @@
     review,
     respond,
   }: {
+    pin: (text: string) => void
+    openOutput: (id: string) => void
     editMessage: (index: number) => void
     retryLast: () => void
     retryIndex: number
@@ -186,10 +192,12 @@
         <article>
           <div class="row">
             <Mark size={23} /><b>Cline</b><button
-              title="Copy response"
               class="icon"
-              onclick={() => copy(row.text, i)}
+              title="Pin response to notebook"
+              onclick={() => pin(row.text)}
             >
+              <NotebookPen />
+            </button><button title="Copy response" class="icon" onclick={() => copy(row.text, i)}>
               {#if copied === i}<Check />{:else}<Copy />{/if}
             </button>
           </div>
@@ -201,6 +209,7 @@
         </article>
       {:else}
         {@const issue = row.role === 'error' ? row : undefined}
+        {@const savedId = row.text.match(/\[Output ([a-f0-9]{32})\]/)?.[1]}
         <div class:issue={!!issue} data-state={issue?.state} aria-live={issue ? 'polite' : undefined}>
           <details>
             <summary>
@@ -222,7 +231,15 @@
               {/if}
             </summary>
             <pre>{row.text}</pre>
+            {#if row.role === 'result' || row.role === 'error' || row.role === 'tool'}
+              <button onclick={() => pin((row.label ?? '') + '\n' + row.text)}>
+                <NotebookPen />Pin to notebook
+              </button>
+            {/if}
           </details>
+          {#if savedId}<button onclick={() => openOutput(savedId)}>
+              <Activity />View saved output
+            </button>{/if}
           {#if row.role === 'tool' && row.progress}
             <div class="live">
               <small><i class="ready"></i>Live output</small>

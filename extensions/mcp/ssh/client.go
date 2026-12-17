@@ -112,33 +112,3 @@ func (t target) connect(ctx context.Context, jump *ssh.Client) (*ssh.Client, err
 	}
 	return ssh.NewClient(transport, channels, requests), nil
 }
-
-func execute(ctx context.Context, host string, port *int, command string, stdout, stderr io.Writer) (int, error) {
-	hops, err := route(host, port)
-	if err != nil {
-		return 0, err
-	}
-	var client *ssh.Client
-	for _, hop := range hops {
-		client, err = hop.connect(ctx, client)
-		if err != nil {
-			return 0, err
-		}
-		defer client.Close()
-	}
-	stop := context.AfterFunc(ctx, func() { client.Close() })
-	defer stop()
-	session, err := client.NewSession()
-	if err != nil {
-		return 0, errors.New("SSH server refused a command session.")
-	}
-	defer session.Close()
-	session.Stdout, session.Stderr = stdout, stderr
-	if err := session.Run(command); err != nil {
-		if exit, ok := errors.AsType[*ssh.ExitError](err); ok {
-			return exit.ExitStatus(), nil
-		}
-		return 0, errors.New("SSH command did not complete. Check remote state before retrying.")
-	}
-	return 0, nil
-}

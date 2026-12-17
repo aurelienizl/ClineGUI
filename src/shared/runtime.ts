@@ -14,11 +14,14 @@ export type RuntimeTurn = Turn & {
 }
 
 type Inputs = {
+  [K in keyof import('./task').TaskCommands]: Commands[K][0] & { folder: string }
+} & {
+  changedServer: string
   inspect: RuntimeServer
   instructions: { folder: string; request: Commands['instructions'][0] }
   history: string
   messages: string
-  remove: string
+  remove: { session: string; folder: string }
   answer: Commands['answer'][0]
   approve: Commands['approve'][0]
   turn: RuntimeTurn

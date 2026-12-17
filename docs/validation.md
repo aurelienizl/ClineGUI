@@ -1,6 +1,6 @@
 # ClineGUI release validation
 
-This checklist covers one developer working in a local repository with an OpenAI-compatible endpoint. Use a disposable workspace and record results for each target environment. See the [user guide](../README.md), [development guide](../CONTRIBUTING.md) and [release notes](releases/1.2.0.md).
+This checklist covers one developer working in a local repository with an OpenAI-compatible endpoint. Use a disposable workspace and record results for each target environment. See the [user guide](../README.md), [development guide](../CONTRIBUTING.md) and [release notes](releases/1.3.0.md).
 
 ## Daily workflow
 
@@ -15,6 +15,12 @@ This checklist covers one developer working in a local repository with an OpenAI
 | Revise a prompt           | Edit a middle prompt, cancel, then resend and reopen the same task. Check the draft and retained context.                                      | Later messages are replaced. Earlier file changes remain on disk.                                  |
 | Recover from failures     | Try an unavailable model. Fix the connection and click Retry. Check the draft and prior tool results.                                          | Stopping a task cannot undo completed actions.                                                     |
 
+### Task continuity
+
+- Set task instructions, add a private notebook entry and pin a response. Reopen after compaction and verify the model receives the instructions. Enable sharing and check the next request. Verify a new task starts empty.
+- Start a local background job, run a second turn, read an output range and stop the job. Reopen to check saved output. Delete the conversation and check the profile for cleanup.
+- Run a long command in a disposable SSH session. Check incremental reads and verify the remote state after cancellation. Try a stale file revision and confirm the server rejects the replacement.
+
 ## Known boundaries
 
 - Single workspace, active turn, text editor and interactive terminal. The editor supports one UTF-8 file up to 3 MiB. No multi-root or notebook interface.
@@ -26,7 +32,7 @@ This checklist covers one developer working in a local repository with an OpenAI
 
 - The Linux job checks formatting, types, unit and integration tests and Electron workflows. It repeats the desktop scenarios on the APT-installed Debian package in an Ubuntu 24.04 container. The test user has no administrator privileges.
 - The Windows Server 2025 job installs the EXE in the user profile, checks the privilege manifest and runs a conversation, a workflow, the installed stdio MCP server, prompt editing, manual recovery and a PowerShell command.
-- Both jobs run the SSH MCP against a loopback SSH server with an empty PATH. They exercise aliases, key authentication, a jump host, changed host keys, exit codes, output limits and timeouts. The Unix socket agent test runs on Linux.
+- Both jobs run the SSH MCP against a loopback SSH server with an empty PATH. They exercise aliases, key authentication, a jump host, changed host keys, exit codes, output limits, timeouts, connection reuse, named shell framing, SFTP conflicts, transfers and background job cancellation. The Unix socket agent test runs on Linux.
 - Each desktop test uses a loopback model server. CI makes no calls to the company endpoint.
 
 ## Delivery and performance

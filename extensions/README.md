@@ -48,7 +48,22 @@ To ship a native executable, follow [ssh](mcp/ssh/server.json). Set the stdio ta
 
 ## SSH
 
-The standalone binary includes the SSH protocol implementation. It works with an empty PATH. Send `{"host":"staging"}` to `ssh_exec` to check the hostname and account, then `{"host":"staging","command":"uptime"}` to run a command. An explicit destination such as `{"host":"ops@server","port":2222,"command":"uptime"}` also works. Each call opens a fresh noninteractive shell.
+The standalone binary includes the SSH protocol implementation. It works with an empty PATH. Send `{"host":"staging"}` to `ssh_exec` to check the hostname and account, then `{"host":"staging","command":"uptime"}` to run a command. An explicit destination such as `{"host":"ops@server","port":2222,"command":"uptime"}` also works. By default each call opens a new noninteractive shell. Connections reuse verified routes for five idle minutes. Set a `shell` name to retain a POSIX shell's directory and exports across calls to the same host and port. The first call reports **[New shell]**. Calls in one named shell are sequential. A disconnect, timeout or shell exit loses its state. Interactive programs are unsupported.
+
+### SSH v2 tools
+
+| Tool            | Example arguments                                                             | Result                                                                      |
+| --------------- | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `ssh_exec`      | `{"host":"staging","command":"pwd","shell":"build"}`                          | Exit status and command output                                              |
+| `ssh_files`     | `{"host":"staging","action":"read","path":"/srv/app/config.toml","offset":0}` | SFTP text and next byte offset. A complete read returns a SHA-256 revision. |
+| `ssh_job_start` | `{"host":"staging","command":"make -C /srv/build test"}`                      | A job ID without waiting for completion                                     |
+| `ssh_job`       | `{"id":"JOB_ID","action":"read","offset":0}`                                  | Status and the next output page. Use `cancel` to disconnect the job.        |
+
+For `ssh_files`, use absolute paths. Choose `list` for directories, `read` for UTF-8 ranges up to 256 KiB and `write` for complete UTF-8 files up to 256 KiB. Provide `content` and the last full `revision`, or `new` to create. Replacements check the current digest and require SFTP POSIX rename. Changes racing the final rename are still possible. File ownership, hard links and ACLs may change. Binary `upload` and `download` take a remote `path` and absolute `localPath` and require a new destination. Transfers use the permissions of both accounts. Check both paths before approval.
+
+Background jobs retain the first 8 MiB of combined output in memory for 15 minutes after completion. Read incrementally using the returned offset. They run in separate SSH connections from active foreground commands. Cancellation closes the connection and cannot guarantee remote process termination. Always verify remote state. Plugin shutdown loses job handles.
+
+### Connection settings
 
 Use the same SSH configuration on Linux and Windows. Save it as `~/.ssh/config` on Linux or `%USERPROFILE%\.ssh\config` on Windows. Use forward slashes and `~/` in the file to keep paths portable. A minimal alias looks like this.
 

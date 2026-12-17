@@ -1,6 +1,9 @@
-import { createTurnServers, inspectServer, serverValues } from './servers'
+import { SessionServers, createTurnServers, inspectServer, serverValues } from './servers'
 import { instructions, commandContext } from './instructions'
-import { ClineCore } from '@cline/sdk'
+import { Jobs, taskTools, outputHooks } from './jobs'
+import { join, resolve } from 'node:path'
+import { TaskStore, taskPrompt, maxBytes } from './task-store'
+import { ClineCore, createDefaultExecutors, CommandExitError } from '@cline/sdk'
 import { randomUUID } from 'node:crypto'
 import type { RuntimeTurn, Work, RuntimeRequest, RuntimeResponse, WorkResult } from '../shared/runtime'
 import { createActivityStream, display, readConversation } from './activity'
@@ -11,6 +14,12 @@ import { prepareHistory } from './conversation'
 import { turnConfig } from './turn-config'
 import { sleepTool } from './sleep'
 
+const cache = new SessionServers()
+const jobs = new Jobs((session, count) => respond({ event: { kind: 'jobs', session, count } }))
+const storeFor = (folder: string, session: string) =>
+  new TaskStore(join(process.env.CLINE_DIR!, 'task-data'), folder, session)
+let activeStore: TaskStore | undefined
+const executors = createDefaultExecutors({ bash: { maxOutputChars: maxBytes } })
 const port = process.parentPort
 const respond = (message: RuntimeResponse) => port.postMessage(message)
 let requests: ReturnType<typeof observeRequests> | undefined
@@ -59,6 +68,24 @@ const core = await ClineCore.create({
   },
   capabilities: {
     toolExecutors: {
+      async readFile(request, context) {
+        if (!activeStore) throw Error('No active task.')
+        return executors.readFile!(
+          { ...request, path: resolve(activeStore.folder, request.path) },
+          context,
+        )
+      },
+      async bash(command, cwd, context) {
+        const store = activeStore
+        if (!store) throw Error('No active task.')
+        try {
+          return await store.capture('run_commands', await executors.bash!(command, cwd, context))
+        } catch (error) {
+          if (error instanceof CommandExitError)
+            throw new CommandExitError(error.exitCode, await store.capture('run_commands', error.output))
+          throw error
+        }
+      },
       async askQuestion(question, options) {
         if (cancelled) return 'Task cancelled'
         const id = randomUUID()
@@ -91,7 +118,8 @@ async function run(input: RuntimeTurn) {
   if (running) throw Error('A task is already running.')
   running = true
   cancelled = false
-  const servers = createTurnServers()
+  const sessionId = input.sessionId ?? randomUUID()
+  const servers = createTurnServers(cache, sessionId)
   secrets = [input.key, ...Object.values(input.headers), ...input.servers.flatMap(serverValues)]
   requests = observeRequests(
     (event) => {
@@ -103,6 +131,11 @@ async function run(input: RuntimeTurn) {
   const { mode } = input
   try {
     const { config, toolPolicies } = turnConfig(input)
+    config.sessionId = sessionId
+    const store = storeFor(input.folder, config.sessionId)
+    activeStore = store
+    const notes = await store.notes(input.sessionId ? undefined : input.draftNotes)
+    config.systemPrompt += taskPrompt(notes)
 
     const { previous, initialCompactionState, retainedUsage } = await prepareHistory(core, input)
     config.systemPrompt += await commandContext(input.folder, input.prompt, previous)
@@ -116,7 +149,12 @@ async function run(input: RuntimeTurn) {
       toolPolicies,
       initialMessages: previous,
       initialCompactionState,
-      localRuntime: { extraTools: config.enableTools ? [sleepTool, ...mcpTools] : [] },
+      localRuntime: {
+        hooks: outputHooks(store),
+        extraTools: config.enableTools
+          ? [sleepTool, ...taskTools(store, jobs, mode === 'act'), ...mcpTools]
+          : [],
+      },
     })
     activeSession = started.sessionId
     if (cancelled) return
@@ -134,6 +172,7 @@ async function run(input: RuntimeTurn) {
       throw Error(redact(requests.describe(reason), secrets))
     }
   } finally {
+    activeStore = undefined
     requests = undefined
     secrets = []
     activity.finish()
@@ -146,6 +185,9 @@ async function run(input: RuntimeTurn) {
 }
 async function handle(work: Work): Promise<WorkResult<Work['name']>> {
   switch (work.name) {
+    case 'changedServer':
+      await cache.close(undefined, work.payload)
+      return
     case 'inspect':
       return inspectServer(work.payload)
     case 'instructions':
@@ -164,9 +206,25 @@ async function handle(work: Work): Promise<WorkResult<Work['name']>> {
       const rows = await readConversation(core, work.payload, usage)
       return { rows, usage }
     }
-    case 'remove':
-      await core.delete(work.payload)
+    case 'notes':
+    case 'page':
+    case 'outputs':
+    case 'remove': {
+      const { folder, session } = work.payload
+      const store = storeFor(folder, session)
+      if (work.name === 'notes') return store.notes(work.payload.save)
+      if (work.name === 'page') return store.page(work.payload.id, work.payload.offset)
+      if (work.name === 'outputs') {
+        if (work.payload.stop) await jobs.stop(store, work.payload.stop)
+        if (work.payload.remove) await jobs.remove(store, work.payload.remove)
+        return jobs.list(store)
+      }
+      if (session === activeSession) throw Error('Stop this task before deleting it.')
+      await Promise.all([jobs.shutdown(store), cache.close(session)])
+      await core.delete(session)
+      await store.clear()
       return
+    }
     case 'turn':
       return run(work.payload)
     case 'answer': {
@@ -192,7 +250,7 @@ async function handle(work: Work): Promise<WorkResult<Work['name']>> {
       try {
         if (activeSession) await core.abort(activeSession)
       } finally {
-        if (work.name === 'shutdown') await core.dispose()
+        if (work.name === 'shutdown') await Promise.all([jobs.shutdown(), cache.close(), core.dispose()])
       }
   }
 }

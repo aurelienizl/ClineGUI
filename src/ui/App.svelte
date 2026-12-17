@@ -2,6 +2,10 @@
   import { onMount, tick } from 'svelte'
   import { MediaQuery } from 'svelte/reactivity'
   import { version } from '../../package.json'
+  import { blankNotes } from '../shared/task'
+  import { NotebookPen, Activity } from '@lucide/svelte'
+  import TaskNotes from './TaskNotes.svelte'
+  import TaskOutput from './TaskOutput.svelte'
   import ContextUsage from './ContextUsage.svelte'
   import { recordUsage } from '../shared/usage'
   import Welcome from './Welcome.svelte'
@@ -31,11 +35,20 @@
   import { requestFailure } from '../shared/errors'
   import { defaultPreferences } from '../shared/profiles'
 
+  let notes = $state(blankNotes())
+  let runningJobs = $state<Record<string, number>>({})
+  let notebook = $state<string>(),
+    outputs = $state<string>()
+  function pin(text: string) {
+    outputs = undefined
+    notebook = text
+  }
   let prefs = $state(defaultPreferences())
   let profile = $derived(prefs.profiles.find((p) => p.id === prefs.selected))
   let session = $state<string>(),
     tasks = $state<Task[]>([]),
     messages = $state<Message[]>([])
+  const count = $derived(session ? (runningJobs[session] ?? 0) : 0)
   let reviews = $state<Interaction[]>([])
   let mode = $state<Turn['mode']>('act'),
     usage = $state<Usage>({ totals: {} }),
@@ -115,6 +128,10 @@
   const activeTools = new Map<string, number>()
   let compactionRow = -1
   function receive(e: EventData) {
+    if (e.kind === 'jobs') {
+      if (e.count) runningJobs[e.session] = e.count
+      else delete runningJobs[e.session]
+    }
     if (e.kind === 'session') {
       session = e.id
       turnStarted = true
@@ -188,6 +205,8 @@
   }
   function resetTask() {
     editing = undefined
+    notes = blankNotes()
+    notebook = outputs = undefined
     session = undefined
     messages = []
     text = ''
@@ -215,7 +234,9 @@
       terminalVisible = false
       prefs.folder = next
       tasks = []
+      const draftNotes = session ? blankNotes() : notes
       resetTask()
+      notes = draftNotes
       text = draft
       void refreshHistory()
       return true
@@ -241,8 +262,12 @@
     if (busy || loading) return
     loading = true
     try {
-      const result = await api('messages', task.id)
+      const [result, saved] = await Promise.all([
+        api('messages', task.id),
+        api('notes', { session: task.id }),
+      ])
       resetTask()
+      notes = saved
       messages = result.rows
       usage = result.usage
       session = task.id
@@ -253,7 +278,8 @@
     }
   }
   async function remove(task: Task) {
-    if (busy || loading || !confirm('Delete this conversation?')) return
+    if (busy || loading || !confirm('Delete this conversation, notes and output, and stop its jobs?'))
+      return
     loading = true
     try {
       await api('remove', task.id)
@@ -334,7 +360,13 @@
     turnStarted = false
     busy = true
     try {
-      await api('turn', { prompt: input, mode, sessionId: session, edit })
+      await api('turn', {
+        prompt: input,
+        mode,
+        sessionId: session,
+        edit,
+        draftNotes: session ? undefined : $state.snapshot(notes),
+      })
       await browser?.refresh()
     } catch (e) {
       if (editing && !turnStarted) fail(e, 'Could not edit message')
@@ -386,7 +418,7 @@
     customization = import('./Customize.svelte')
   }
   function shortcut(e: KeyboardEvent) {
-    if (settings || customization) return
+    if (settings || customization || notebook !== undefined || outputs !== undefined) return
     if (e.ctrlKey || e.metaKey) {
       if (e.key === 'n') {
         e.preventDefault()
@@ -504,6 +536,25 @@
       <div class="grow"></div>
       <button
         class="icon"
+        title="Task notebook"
+        class:chosen={!!notes.instructions || !!notes.notebook}
+        disabled={loading || (busy && !session)}
+        onclick={() => pin('')}
+      >
+        <NotebookPen />
+      </button>
+      <button
+        class="icon"
+        title="Jobs and output"
+        aria-label="Jobs and output"
+        class:chosen={count > 0}
+        disabled={!session || loading}
+        onclick={() => (outputs = '')}
+      >
+        <Activity />{#if count > 0}<span aria-live="polite">{count} running</span>{/if}
+      </button>
+      <button
+        class="icon"
         class:active={terminalVisible}
         title="Toggle terminal"
         aria-pressed={terminalVisible}
@@ -521,6 +572,8 @@
         {#if messages.length}
           {#key messages[0]}<Thread
               bind:this={thread}
+              {pin}
+              openOutput={(id) => (outputs = id)}
               {editMessage}
               {retryLast}
               {retryIndex}
@@ -605,6 +658,18 @@
       </button>
     </div>
   </main>
+  {#if notebook !== undefined}
+    <TaskNotes
+      {session}
+      {notes}
+      pin={notebook}
+      saved={(value) => (notes = value)}
+      close={() => (notebook = undefined)}
+    />
+  {/if}
+  {#if outputs !== undefined && session}
+    <TaskOutput {session} selected={outputs} {pin} close={() => (outputs = undefined)} />
+  {/if}
   {#if customization}
     {#await customization then component}
       <component.default

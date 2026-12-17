@@ -2,7 +2,7 @@
 
 ClineGUI is a desktop coding and systems engineering assistant for Windows 11 and Ubuntu. Connect the local Cline SDK to your own OpenAI-compatible Chat Completions endpoint. Work in a repository, edit documents, run commands and review tool output from one window.
 
-[Download v1.2.0](https://github.com/aurelienizl/ClineGUI/releases/tag/v1.2.0) · [Release notes](docs/releases/1.2.0.md) · [Development](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md)
+[Published releases](https://github.com/aurelienizl/ClineGUI/releases) · [Release notes](docs/releases/1.3.0.md) · [Development](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md)
 
 ## Install
 
@@ -10,8 +10,8 @@ Download the installer for your platform and `SHA256SUMS` from the release. Both
 
 | Platform                  | Check the download                                                               | Install                                                                                                                                    |
 | ------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Windows 11 x64            | In PowerShell, run `Get-FileHash .\ClineGUI-1.2.0-win-x64.exe -Algorithm SHA256` | Run `ClineGUI-1.2.0-win-x64.exe` as your normal user. The installer uses your profile and requests no elevation. Open ClineGUI from Start. |
-| Ubuntu Desktop 24.04+ x64 | Run `sha256sum cline-gui_1.2.0_amd64.deb`                                        | From the download directory run `sudo apt install ./cline-gui_1.2.0_amd64.deb`. Launch `cline-gui` as your normal user.                    |
+| Windows 11 x64            | In PowerShell, run `Get-FileHash .\ClineGUI-1.3.0-win-x64.exe -Algorithm SHA256` | Run `ClineGUI-1.3.0-win-x64.exe` as your normal user. The installer uses your profile and requests no elevation. Open ClineGUI from Start. |
+| Ubuntu Desktop 24.04+ x64 | Run `sha256sum cline-gui_1.3.0_amd64.deb`                                        | From the download directory run `sudo apt install ./cline-gui_1.3.0_amd64.deb`. Launch `cline-gui` as your normal user.                    |
 
 Electron, Node and the SSH client are bundled. APT installs Git and ripgrep on Ubuntu. On Windows, put Git, ripgrep and any needed project tools on PATH. The app version appears beside the logo.
 
@@ -40,6 +40,20 @@ For a job already running in the background, try “Wait 30 seconds, then check 
 - Scroll up or select text to pause automatic scrolling. Click the down arrow to return to the latest response. Long approval requests scroll independently.
 - **Stop** or Esc requests cancellation, including during retry delays. Review completed operations before resuming.
 
+### Task notebook
+
+Open **Task notebook** in the top bar. Task instructions (up to 8,000 characters) go to the model on every turn, including after compaction and restart. Use them for the current goal, constraints and acceptance criteria. For a new conversation, send the first prompt to persist the draft.
+
+The notebook holds up to 32,000 characters. Pin a response, an expanded tool block or a saved output page, then edit and save your notes. **Share notebook** includes the entire notebook on subsequent turns. Leave it unchecked for local notes. Earlier shared text can remain in history. Notes and output live in your profile as plain text. Deleting the conversation deletes these files. Editing a prompt preserves them.
+
+### Background jobs and saved output
+
+In Act, try “Run the test suite as a local background job and review the last failure while it runs.” The model can start a job with `job_start`, inspect `job_status`, page through `read_output` and stop a job with `job_cancel`. The usual approvals apply. Plan can inspect existing local results. Local jobs start in the workspace with Bash or PowerShell and have no interactive input.
+
+**Jobs and output** shows local jobs for the current conversation and saved tool results. The header counts running local jobs. Page through output, jump to the latest bytes, copy a page or pin it to the notebook. Use **Stop job** to cancel. Stopping a model turn leaves started jobs running. Closing the app normally or deleting the task stops local jobs. Reopening shows stored results. An interrupted worker cannot resume a running process.
+
+Tool results over 12,000 characters become short previews with a saved output ID. Use **View saved output** in chat. The model can read up to 8 KiB per request by byte offset. Each local result retains up to 32 MiB. Upstream tools can have smaller limits. Remove completed output from the viewer to reclaim space. Removing a file leaves its preview in history.
+
 ### Files, terminal and recovery
 
 Drag the sidebar’s right edge, the editor’s left edge or the terminal’s top edge to resize the workspace. ClineGUI remembers each size on this device. Double-click a divider to restore its default. You can also focus a divider with `Tab`, move it with the arrow keys (hold `Shift` for larger steps), or press `Enter` to reset it.
@@ -56,7 +70,7 @@ Open **Customize** with `Ctrl+.` between turns. **Global** entries apply across 
 
 | Entry                     | Purpose                                                                                    | Example                                                                |
 | ------------------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
-| MCP · `ssh`               | Runs one remote command at a time in Act.                                                  | “Check uptime on staging via SSH.”                                     |
+| MCP · `ssh`               | Runs remote commands, background jobs and SFTP in Act.                                     | “Check uptime on staging via SSH.”                                     |
 | Rule · `engineering`      | Guides concise answers, clarification, evidence collection, safe changes and verification. | Adapt it to your team's runbook.                                       |
 | Skill · `systemd-service` | Correlates unit state, exit codes and journal events.                                      | `/skill systemd-service Why is api.service restarting on web-1?`       |
 | Skill · `host-pressure`   | Distinguishes CPU, memory and I/O pressure.                                                | `/skill host-pressure Investigate slow requests on web-1.`             |
@@ -81,15 +95,19 @@ Changes take effect on the next prompt. After compaction or reopening a task, Cl
 
 ### MCP servers
 
-The installer supplies a standalone `ssh-mcp` executable and registers it as a **Local command (stdio)** named `ssh`. You can edit, disable or delete it like any other server. **Test connection** starts the executable and lists its single tool, `ssh_exec`, without contacting a remote host.
+The installer supplies a standalone `ssh-mcp` executable and registers it as a **Local command (stdio)** named `ssh`. You can edit, disable or delete it like any other server. **Test connection** starts the executable and lists its four tools without contacting a remote host.
 
 To restore it, add a local command named `ssh` and choose the executable under `resources/defaults/bin` in the installation directory. On Windows, set the working directory to that folder and use `.\ssh-mcp.exe` as the executable.
 
 1. Use a private key or an SSH agent. Obtain the server's verified public host key from your administrator and put it in `~/.ssh/known_hosts` under the actual hostname or IP. Use `[hostname]:port` for a nonstandard port. The [SSH setup guide](extensions/README.md#ssh) covers aliases, key locations and jump hosts. Linux and Windows accept the same tool arguments and SSH configuration syntax.
-2. In **Act**, specify the target and symptom. Calling `ssh_exec` with just `host` checks the remote hostname and account using `hostname && whoami`. Supply `command` to run a specific check. You can also specify a `port`. Each call starts a separate noninteractive remote shell.
+2. In **Act**, specify the target and symptom. Calling `ssh_exec` with just `host` checks the remote hostname and account using `hostname && whoami`. Supply `command` to run a specific check. You can also specify a `port`. Calls use a fresh shell by default. Supply a shell name to reuse a noninteractive POSIX session for up to five idle minutes.
 3. Review each command. **Auto-approve all** also allows remote changes without prompting. Commands and results enter the conversation and can reach your model provider. Keep secrets out of both.
 
-The server limits each command to 30 seconds. To change it, add an argument such as `-timeout=60s` and adjust the MCP timeout in the server editor to cover the command. A stopped or timed-out SSH connection can leave remote work running. Verify state before retrying. Results are truncated after 12,000 bytes, and output over 1 MiB per stream aborts the call.
+The server limits each foreground operation to 30 seconds. To change it, add an argument such as `-timeout=60s` and adjust the MCP timeout in the server editor to cover the command. A stopped or timed-out SSH connection can leave remote work running. Verify state before retrying. Output over 1 MiB per foreground command stream aborts the call.
+
+For longer remote operations, ask the model to start `ssh_job_start` and check or cancel that ID with `ssh_job` in the same conversation. SSH jobs are managed in chat, separately from the local jobs panel. The SSH plugin keeps up to 8 MiB per job until 15 minutes after completion. Its process closes after an hour of inactivity, server edits, task deletion or app exit. Closing the connection cannot guarantee termination on the host.
+
+Use `ssh_files` for SFTP directory listings, partial reads, revision-checked text writes and binary transfers. Review the host, paths and direction before approving. See [SSH v2 tools](extensions/README.md#ssh-v2-tools) for limits and examples.
 
 To add another server, choose a local executable (stdio), Streamable HTTP or SSE. Enter one argument per line for local commands. **Test connection** starts the process or contacts the server to list its tools. A failed connection appears in chat and the other tools remain available.
 

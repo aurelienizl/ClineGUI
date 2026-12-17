@@ -17,7 +17,7 @@ desktop(
     assert.equal(await page.getByLabel('Transport').inputValue(), 'stdio')
     assert.match(await page.getByLabel('Executable').inputValue(), /ssh-mcp(\.exe)?$/)
     await click('Test connection')
-    await page.getByText('Connected · 1 tool').waitFor()
+    await page.getByText('Connected · 4 tools').waitFor()
     await page.getByText('ssh_exec', { exact: true }).waitFor()
     await click('Cancel')
     await click('Close customization')

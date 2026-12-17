@@ -33,7 +33,12 @@ const actions: Actions = {
   models: listModels,
   preferences: () => prefs,
   save: saveSettings,
-  servers: changeServer,
+  servers: async (change) => {
+    const previous = prefs.servers.find((s) => s.id === ('remove' in change ? change.remove : change.id))
+    const result = await changeServer(change)
+    if (previous) await runtime.request({ name: 'changedServer', payload: previous.name })
+    return result
+  },
   inspect: (server) => runtime.request({ name: 'inspect', payload: registration(server) }),
   instructions: (request) =>
     runtime.request({ name: 'instructions', payload: { request, folder: prefs.folder } }),
@@ -48,7 +53,10 @@ const actions: Actions = {
   read: (path) => readDocument(prefs.folder, path),
   write: (input) => saveDocument(prefs.folder, input),
   history: () => (prefs.folder ? runtime.request({ name: 'history', payload: prefs.folder }) : []),
-  remove: (payload) => runtime.request({ name: 'remove', payload }),
+  remove: (session) => runtime.request({ name: 'remove', payload: { session, folder: prefs.folder } }),
+  outputs: (args) => runtime.request({ name: 'outputs', payload: { ...args, folder: prefs.folder } }),
+  page: (args) => runtime.request({ name: 'page', payload: { ...args, folder: prefs.folder } }),
+  notes: (args) => runtime.request({ name: 'notes', payload: { ...args, folder: prefs.folder } }),
   async messages(payload) {
     const result = await runtime.request({ name: 'messages', payload })
     for (const row of result.rows) if (row.role === 'error') row.text = redactSaved(row.text)

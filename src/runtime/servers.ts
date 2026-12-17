@@ -48,9 +48,55 @@ export async function inspectServer(server: RuntimeServer): Promise<McpTool[]> {
   }
 }
 
-// Connect only for this turn. Expose each tool to Cline with the same approval
-// choices as local tools. An offline integration shouldn't block other servers.
-export function createTurnServers() {
+type Connection = Awaited<ReturnType<typeof connect>>
+
+// Only stdio processes that actually executed a tool need to survive a turn.
+// Keep them isolated by conversation and exact registration, including credentials.
+export class SessionServers {
+  private idle = new Map<
+    string,
+    { task: string; name: string; connection: Connection; timer: NodeJS.Timeout }
+  >()
+
+  async close(task?: string, name?: string) {
+    const work = []
+    for (const [key, entry] of this.idle) {
+      if ((task && task !== entry.task) || (name && entry.name !== name)) continue
+      clearTimeout(entry.timer)
+      this.idle.delete(key)
+      work.push(entry.connection.dispose())
+    }
+    await Promise.allSettled(work)
+  }
+
+  async lease(task: string, server: RuntimeServer) {
+    const key = JSON.stringify([task, server])
+    const cached = this.idle.get(key)
+    if (cached) {
+      clearTimeout(cached.timer)
+      this.idle.delete(key)
+    }
+    const connection = cached?.connection ?? (await connect(server))
+    let used = !!cached
+    let valid = false
+    return {
+      provider: connection.provider,
+      ready() {
+        valid = true
+      },
+      use() {
+        used = true
+      },
+      release: async () => {
+        if (!valid || !used || server.transport.type !== 'stdio') return connection.dispose()
+        const timer = setTimeout(() => void this.close(task, server.name), 3600000).unref()
+        this.idle.set(key, { connection, timer, task, name: server.name })
+      },
+    }
+  }
+}
+
+export function createTurnServers(cache?: SessionServers, task?: string) {
   const close: (() => Promise<void>)[] = []
   return {
     async tools(
@@ -61,9 +107,11 @@ export function createTurnServers() {
       const groups = await Promise.all(
         servers.map(async (server) => {
           try {
-            const { provider, dispose } = await connect(server)
-            close.push(dispose)
+            const lease = cache && task ? await cache.lease(task, server) : undefined
+            const provider = lease?.provider ?? (await connect(server)).provider
+            close.push(lease?.release ?? (() => provider.dispose()))
             const descriptors = await provider.listTools(server.name)
+            lease?.ready()
             const visible = descriptors.filter(
               (tool) => mode === 'act' || tool.annotations?.readOnlyHint === true,
             )
@@ -71,7 +119,10 @@ export function createTurnServers() {
               serverName: server.name,
               provider: {
                 listTools: async () => visible,
-                callTool: (request) => provider.callTool(request),
+                callTool: (request) => {
+                  lease?.use()
+                  return provider.callTool(request)
+                },
               },
               retryable: false,
               timeoutMs: server.timeoutSeconds ? server.timeoutSeconds * 1000 : undefined,

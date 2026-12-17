@@ -2,10 +2,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { execFileSync, spawn } from 'node:child_process'
-import { mkdtemp, mkdir, writeFile, rm, copyFile } from 'node:fs/promises'
+import { readFile, mkdtemp, mkdir, writeFile, rm, copyFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createDefaultMcpServerClientFactory } from '@cline/sdk'
+import { SessionServers, createTurnServers } from '../src/runtime/servers.ts'
 import { stageExtensions } from '../extensions/build.mjs'
 import { installStarters } from '../src/desktop/starters.ts'
 import { resolveServer } from '../src/desktop/servers.ts'
@@ -81,11 +82,11 @@ Host external
   const tools = await client.listTools()
   assert.deepEqual(
     tools.map((t) => t.name),
-    ['ssh_exec'],
+    ['ssh_exec', 'ssh_files', 'ssh_job_start', 'ssh_job'],
   )
   assert.equal(tools[0].annotations.readOnlyHint, false)
-  async function call(args) {
-    const result = await client.callTool({ name: 'ssh_exec', arguments: args })
+  async function call(args, name = 'ssh_exec') {
+    const result = await client.callTool({ name, arguments: args })
     if (result.isError) throw Error(result.content[0].text)
     return result.content[0].text
   }
@@ -117,7 +118,63 @@ Host external
   await assert.rejects(call({ host, port: 22 }), /Unknown SSH host/)
   await assert.rejects(call({ host, command: 'fail' }), /Exit 17.*diagnostic.*partial/s)
   const large = await call({ host, command: 'large' })
-  assert.ok(large.length < 12100 && large.endsWith('[Output truncated]'))
+  assert.match(large, /x{15000}/)
+  const identity = () => call({ host, command: 'identity' })
+  assert.equal(await identity(), await identity())
+  const shell = () => call({ host, command: "echo 'abc'", shell: 'ops' })
+  assert.match(await shell(), /New shell.*line 1/s)
+  assert.match(await shell(), /line 2/)
+  const files = (action, options = {}) =>
+    call({ host, path: '/sample', action, ...options }, 'ssh_files')
+  await files('write', { content: 'hello', revision: 'new' })
+  const read = await files('read')
+  const revision = read.match(/revision ([0-9a-f]{64})/)[1]
+  assert.match(await files('list', { path: '/' }), /sample/)
+  assert.match(await files('read', { offset: 1, length: 3 }), /ell$/)
+  await files('write', { revision, content: 'changed' })
+  await assert.rejects(files('write', { revision, content: 'lost' }), /changed/)
+  await assert.rejects(files('write', { revision: 'new', content: 'lost' }))
+  assert.match(await files('read'), /changed$/)
+  const localPath = join(bin, 'copy')
+  await files('download', { localPath })
+  await assert.rejects(files('download', { localPath }))
+  assert.equal(await readFile(localPath, 'utf8'), 'changed')
+  await files('upload', { path: '/another', localPath })
+  assert.match(await files('read', { path: '/another' }), /changed$/)
+  const start = await call({ host, command: 'wait' }, 'ssh_job_start')
+  const id = start.match(/Job (\S+) started/)[1]
+  const job = (action, offset = 0) => call({ id, action, offset }, 'ssh_job')
+  await identity()
+  for (let n = 0; n < 40 && !/started/.test(await job('read')); n++)
+    await new Promise((r) => setTimeout(r, 25))
+  assert.match(await job('read', 3), /rted$/)
+  assert.match(await job('cancel'), /cancellation|cancelled/)
+  assert.match(await shell(), /line 3/)
   await assert.rejects(call({ host, command: 'excess' }), /1 MiB/)
   await assert.rejects(call({ host, command: 'wait' }), /timed out/)
+
+  // Two independent Cline turns retain a named shell. Another conversation starts fresh.
+  const cache = new SessionServers()
+  t.after(() => cache.close())
+  async function turn(task) {
+    const session = createTurnServers(cache, task)
+    try {
+      const servers = [{ ...registration, transport: { ...registration.transport, env } }]
+      const tools = await session.tools({ servers, mode: 'act', approval: 'ask' }, {}, assert.fail)
+      const exec = tools.find((tool) => tool.name.endsWith('__ssh_exec'))
+      return JSON.stringify(
+        await exec.execute(
+          { host, shell: 'build', command: 'identity' },
+          { agentId: 'test', iteration: 1 },
+        ),
+      )
+    } finally {
+      await session.dispose()
+    }
+  }
+  assert.match(await turn('task-a'), /line 1/)
+  assert.match(await turn('task-a'), /line 2/)
+  assert.match(await turn('task-b'), /line 1/)
+  await cache.close('task-a')
+  assert.match(await turn('task-a'), /line 1/)
 })

@@ -21,7 +21,7 @@ Run these commands from the repository root. The Linux wrapper uses Docker with 
 | `./dev desktop-test`   | Rebuild and run Electron under Playwright. Set `CAPTURE=1` to save screenshots in `release/`.                     |
 | `./dev npm run build`  | Rebuild the renderer, main process, preload and utility process into `dist/`                                      |
 
-Each desktop scenario has its own Electron profile, temporary repository and model server. For a focused run on the current build, use `./dev desktop-test conversation` or `./dev desktop-test retries`. Other suites are `controls`, `workspace`, `customization` and `scrolling`. Run `./dev npm run build` first after changing the application.
+Each desktop scenario has its own Electron profile, temporary repository and model server. For a focused run on the current build, use `./dev desktop-test conversation` or `./dev desktop-test retries`. Other suites are `controls`, `workspace`, `customization`, `task` and `scrolling`. Run `./dev npm run build` first after changing the application.
 
 The Docker verification and desktop runs disable external networking inside the test container. They use a loopback model server, a disposable Git repository and a stubbed folder picker. The Playwright launcher disables Chromium sandboxing on Linux. Test ordinary sandboxed startup separately.
 

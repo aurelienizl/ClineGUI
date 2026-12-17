@@ -47,6 +47,7 @@ export type Message =
       progress?: string
     }
 export type Turn = {
+  draftNotes?: import('./task').Notes
   prompt: string
   sessionId?: string
   mode: 'act' | 'plan'
@@ -56,6 +57,7 @@ export type Approval = { kind: 'ask'; id: string; name: string; input: string }
 export type Question = { kind: 'question'; id: string; question: string; options: string[] }
 export type Interaction = Approval | Question
 export type EventData =
+  | { kind: 'jobs'; session: string; count: number }
   | { kind: 'retry'; text: string; attempt: number; maxRetries: number }
   | { kind: 'append'; message: Message; completed?: string; durationMs?: number }
   | { kind: 'delta'; text: string }
@@ -68,7 +70,7 @@ export type Entry = { path: string; directory: boolean }
 export type SettingsInput = Omit<Preferences, 'folder' | 'secure' | 'servers'> & {
   keys: Record<string, string>
 }
-export type Commands = {
+export type Commands = import('./task').TaskCommands & {
   terminal: [
     (
       | { action: 'open' | 'resize'; cols: number; rows: number }
