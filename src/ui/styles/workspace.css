@@ -9,10 +9,8 @@ main,
 }
 aside {
   background: var(--sidebar);
-  width: 248px;
+  height: 100%;
   padding: 0 12px 12px;
-  border-right: 1px solid var(--line);
-  flex: none;
 }
 .brand {
   font-size: 17px;
@@ -194,8 +192,7 @@ main > header > button:not(.crumb) {
   width: 13px;
 }
 .editor {
-  width: 52%;
-  border-left: 1px solid var(--line);
+  height: 100%;
 }
 .editor header {
   height: 40px;
@@ -208,29 +205,17 @@ main > header > button:not(.crumb) {
 .split .model {
   max-width: 30%;
 }
-.split .chat {
-  min-width: 370px;
-}
 .split .switch button {
   padding: 3px 6px;
 }
-@media (max-width: 1050px) {
-  aside {
-    width: 210px;
-  }
-  .split aside {
-    display: none;
-  }
-}
-.terminal {
+.terminal-panel {
   display: flex;
   flex-direction: column;
-  height: clamp(155px, 28vh, 360px);
-  border-top: 1px solid var(--line);
+  height: 100%;
   background: #101216;
   color: #ddd;
 }
-.terminal header {
+.terminal-panel header {
   height: 34px;
 }
 .console {
@@ -238,15 +223,15 @@ main > header > button:not(.crumb) {
   min-height: 0;
   padding: 4px 10px;
 }
-.terminal .icon {
+.terminal-panel .icon {
   color: #ccc;
 }
-.terminal .attach-output {
+.terminal-panel .attach-output {
   font-size: 12px;
   color: #ccd5de;
   padding: 4px 8px;
 }
-.terminal .attach-output:hover:not(:disabled) {
+.terminal-panel .attach-output:hover:not(:disabled) {
   background: #28323a;
   color: white;
 }

@@ -6,6 +6,7 @@
   import { recordUsage } from '../shared/usage'
   import Welcome from './Welcome.svelte'
   import Composer from './Composer.svelte'
+  import ResizablePane from './ResizablePane.svelte'
   import FileBrowser from './FileBrowser.svelte'
   import {
     Terminal as Shell,
@@ -67,6 +68,12 @@
   let editor = $state<Promise<typeof import('./Editor.svelte')>>()
   let terminal = $state<Promise<typeof import('./Terminal.svelte')>>()
   let terminalVisible = $state(false)
+  const minChat = 370
+  const minEditor = 310
+  const minWorkspaceHeight = 400 // Includes the header, chat controls and status bar.
+  let width = $state(window.innerWidth)
+  let height = $state(window.innerHeight)
+  let bodyWidth = $state(window.innerWidth)
   async function toggleTerminal() {
     if (!prefs.folder && !(await chooseWorkspace())) return
     terminal ??= import('./Terminal.svelte')
@@ -406,6 +413,8 @@
 </script>
 
 <svelte:window
+  bind:innerWidth={width}
+  bind:innerHeight={height}
   onkeydown={shortcut}
   onbeforeunload={(e) => {
     if (dirty) {
@@ -416,65 +425,73 @@
 />
 <div class="app" class:split={path} data-theme={light ? 'light' : 'dark'}>
   {#if rail}
-    <aside>
-      <div class="brand"><Mark size={30} />ClineGUI<small>v{version}</small></div>
-      <button class="new" disabled={busy || loading} onclick={newTask}>
-        <Plus /> New task <kbd>Ctrl N</kbd>
-      </button>
-      <button
-        class="nav"
-        disabled={busy || loading}
-        onclick={chooseWorkspace}
-        title={prefs.folder || 'Open folder'}
-      >
-        <FolderOpen /><span class="truncate">
-          {prefs.folder ? nameOf(prefs.folder) : 'Open folder'}
-        </span><ChevronDown />
-      </button>
-      <div class="tabs">
-        <button aria-pressed={!files} class:active={!files} onclick={() => (files = false)}>
-          <History />History
-        </button><button aria-pressed={files} class:active={files} onclick={() => browse()}>
-          <Files />Files
-        </button>
-      </div>
-      {#if files}
-        {#key prefs.folder}<FileBrowser
-            bind:this={browser}
-            workspace={prefs.folder}
-            {path}
-            open={openFile}
-          />{/key}
-      {:else}
-        <TaskHistory
-          bind:this={historyPanel}
-          bind:query
-          {tasks}
-          {session}
-          disabled={busy || loading}
-          {resume}
-          {remove}
-        />
-      {/if}
-      <nav class="bottom" aria-label="Preferences">
-        <button
-          class="nav"
-          disabled={busy || loading}
-          onclick={openCustomize}
-          aria-keyshortcuts="Control+."
-        >
-          <Blocks />Customize<kbd aria-hidden="true">Ctrl .</kbd>
+    <ResizablePane
+      name="sidebar"
+      edge="right"
+      min={200}
+      max={Math.min(Math.floor(width * 0.45), width - minChat - (path ? minEditor : 0))}
+      initial={width <= 1050 ? 210 : 248}
+    >
+      <aside>
+        <div class="brand"><Mark size={30} />ClineGUI<small>v{version}</small></div>
+        <button class="new" disabled={busy || loading} onclick={newTask}>
+          <Plus /> New task <kbd>Ctrl N</kbd>
         </button>
         <button
           class="nav"
-          onclick={() => (settings = true)}
-          disabled={busy}
-          aria-keyshortcuts="Control+,"
+          disabled={busy || loading}
+          onclick={chooseWorkspace}
+          title={prefs.folder || 'Open folder'}
         >
-          <Settings2 />Settings<kbd aria-hidden="true">Ctrl ,</kbd>
+          <FolderOpen /><span class="truncate">
+            {prefs.folder ? nameOf(prefs.folder) : 'Open folder'}
+          </span><ChevronDown />
         </button>
-      </nav>
-    </aside>
+        <div class="tabs">
+          <button aria-pressed={!files} class:active={!files} onclick={() => (files = false)}>
+            <History />History
+          </button><button aria-pressed={files} class:active={files} onclick={() => browse()}>
+            <Files />Files
+          </button>
+        </div>
+        {#if files}
+          {#key prefs.folder}<FileBrowser
+              bind:this={browser}
+              workspace={prefs.folder}
+              {path}
+              open={openFile}
+            />{/key}
+        {:else}
+          <TaskHistory
+            bind:this={historyPanel}
+            bind:query
+            {tasks}
+            {session}
+            disabled={busy || loading}
+            {resume}
+            {remove}
+          />
+        {/if}
+        <nav class="bottom" aria-label="Preferences">
+          <button
+            class="nav"
+            disabled={busy || loading}
+            onclick={openCustomize}
+            aria-keyshortcuts="Control+."
+          >
+            <Blocks />Customize<kbd aria-hidden="true">Ctrl .</kbd>
+          </button>
+          <button
+            class="nav"
+            onclick={() => (settings = true)}
+            disabled={busy}
+            aria-keyshortcuts="Control+,"
+          >
+            <Settings2 />Settings<kbd aria-hidden="true">Ctrl ,</kbd>
+          </button>
+        </nav>
+      </aside>
+    </ResizablePane>
   {/if}
   <main class:withTerminal={terminalVisible}>
     <header>
@@ -499,7 +516,7 @@
         <Plus />
       </button>
     </header>
-    <div class="body">
+    <div class="body" bind:clientWidth={bodyWidth}>
       <div class="chat" class:empty={!messages.length}>
         {#if messages.length}
           {#key messages[0]}<Thread
@@ -540,12 +557,27 @@
       </div>
       {#if path && editor}
         {#await editor then component}
-          {#key path}<component.default {light} {path} {attach} bind:dirty close={closeFile} />{/key}
+          <ResizablePane
+            name="editor"
+            edge="left"
+            min={minEditor}
+            max={bodyWidth - minChat}
+            initial={bodyWidth * 0.52}
+          >
+            {#key path}<component.default {light} {path} {attach} bind:dirty close={closeFile} />{/key}
+          </ResizablePane>
         {/await}
       {/if}
     </div>
     {#if terminal}
-      <div hidden={!terminalVisible}>
+      <ResizablePane
+        name="terminal"
+        edge="top"
+        min={120}
+        max={height - minWorkspaceHeight}
+        initial={Math.max(155, Math.min(height * 0.28, 360))}
+        hidden={!terminalVisible}
+      >
         {#await terminal then component}
           <component.default
             {attach}
@@ -555,7 +587,7 @@
             }}
           />
         {/await}
-      </div>
+      </ResizablePane>
     {/if}
     <div class="status">
       <button disabled={busy} onclick={() => (settings = true)}>

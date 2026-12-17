@@ -56,7 +56,7 @@
   })
 </script>
 
-<div class="terminal">
+<div class="terminal-panel">
   <header>
     <Shell />Terminal
     <div class="grow"></div>

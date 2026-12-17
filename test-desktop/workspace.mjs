@@ -82,6 +82,91 @@ desktop('interactive terminal and output', async ({ page, click, folder }) => {
   await page.getByTitle('End shell').click()
 })
 
+desktop(
+  'resize workspace panes without losing edits or the running shell',
+  async ({ app, page, click }) => {
+    // Allow teardown if an assertion fails while the editor is dirty.
+    await app.evaluate(({ dialog }) => {
+      dialog.showMessageBoxSync = () => 1
+    })
+    const divider = (name) => page.getByRole('separator', { name: 'Resize ' + name })
+    const width = async (selector) => (await page.locator(selector).boundingBox()).width
+    const terminalHeight = async () => (await page.locator('.terminal-panel').boundingBox()).height
+    async function drag(name, dx, dy) {
+      const { x, y, width, height } = await divider(name).boundingBox()
+      const cx = x + width / 2,
+        cy = y + height / 2
+      await page.mouse.move(cx, cy)
+      await page.mouse.down()
+      await page.mouse.move(cx + dx, cy + dy, { steps: 4 })
+      await page.mouse.up()
+    }
+
+    const sidebar = await width('aside')
+    await drag('sidebar', 55, 0)
+    assert.equal(await width('aside'), sidebar + 55)
+    await click('Files')
+    await click('hello.md')
+    await page.locator('.cm-content').click()
+    await page.keyboard.press('Control+End')
+    await page.keyboard.type(' unsaved')
+    const editor = await width('.editor')
+    const chat = await width('.chat')
+    await drag('editor', 65, 0)
+    assert.equal(await width('.editor'), editor - 65)
+    assert.equal(await width('.chat'), chat + 65)
+
+    const toggle = () => page.getByTitle('Toggle terminal').click()
+    await toggle()
+    await page.locator('.xterm-helper-textarea').waitFor()
+    await page.keyboard.type('marker=retained')
+    await page.keyboard.press('Enter')
+    const rows = await page.locator('.xterm-rows > div').count()
+    const terminal = await terminalHeight()
+    await drag('terminal', 0, -75)
+    assert.equal(await terminalHeight(), terminal + 75)
+    await page.waitForFunction((n) => document.querySelectorAll('.xterm-rows > div').length > n, rows)
+    await toggle()
+    assert.equal(await divider('terminal').count(), 0)
+    await toggle()
+    assert.equal(await terminalHeight(), terminal + 75)
+    await page.locator('.xterm-helper-textarea').focus()
+    await page.keyboard.type('echo session-$marker')
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() =>
+      document.querySelector('.xterm-rows').textContent.includes('session-retained'),
+    )
+    await divider('terminal').press('ArrowDown')
+    assert.equal(await terminalHeight(), terminal + 65)
+    await divider('terminal').dblclick()
+    assert.equal(await terminalHeight(), terminal)
+    await divider('editor').press('End')
+    assert.ok((await width('.chat')) >= 370)
+    const windowSize = await page.evaluate(() => [innerWidth, innerHeight])
+    const resize = (size) =>
+      app.evaluate(
+        ({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setContentSize(...size),
+        size,
+      )
+    await resize([900, 620])
+    await page.waitForFunction(
+      () => innerWidth === 900 && document.querySelector('.chat').clientWidth >= 370,
+    )
+    assert.ok((await width('.editor')) >= 310)
+    if (process.env.CAPTURE) await page.screenshot({ path: 'release/panes.png' })
+    await resize(windowSize)
+    await page.waitForFunction((n) => document.querySelector('aside').clientWidth === n, sidebar + 55)
+    assert.equal(await page.locator('.cm-content').innerText(), '# Hello unsaved')
+    await page.keyboard.press('Control+s')
+    await page.waitForFunction(() => document.querySelector('[title="Save (Ctrl+S)"]').disabled)
+    await page.reload()
+    await page.locator('aside').waitFor()
+    assert.equal(await width('aside'), sidebar + 55)
+    await divider('sidebar').press('Enter')
+    assert.equal(await width('aside'), sidebar)
+  },
+)
+
 desktop('editor syntax, saving and undo', async ({ app, page, click, folder, git }) => {
   await click('Files')
   await click('sample.cpp')

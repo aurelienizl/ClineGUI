@@ -2,7 +2,7 @@
 
 ClineGUI is a desktop coding and systems engineering assistant for Windows 11 and Ubuntu. Connect the local Cline SDK to your own OpenAI-compatible Chat Completions endpoint. Work in a repository, edit documents, run commands and review tool output from one window.
 
-[Download v1.1.0](https://github.com/aurelienizl/ClineGUI/releases/tag/v1.1.0) · [Release notes](docs/releases/1.1.0.md) · [Development](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md)
+[Download v1.2.0](https://github.com/aurelienizl/ClineGUI/releases/tag/v1.2.0) · [Release notes](docs/releases/1.2.0.md) · [Development](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md)
 
 ## Install
 
@@ -10,8 +10,8 @@ Download the installer for your platform and `SHA256SUMS` from the release. Both
 
 | Platform                  | Check the download                                                               | Install                                                                                                                                    |
 | ------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Windows 11 x64            | In PowerShell, run `Get-FileHash .\ClineGUI-1.1.0-win-x64.exe -Algorithm SHA256` | Run `ClineGUI-1.1.0-win-x64.exe` as your normal user. The installer uses your profile and requests no elevation. Open ClineGUI from Start. |
-| Ubuntu Desktop 24.04+ x64 | Run `sha256sum cline-gui_1.1.0_amd64.deb`                                        | From the download directory run `sudo apt install ./cline-gui_1.1.0_amd64.deb`. Launch `cline-gui` as your normal user.                    |
+| Windows 11 x64            | In PowerShell, run `Get-FileHash .\ClineGUI-1.2.0-win-x64.exe -Algorithm SHA256` | Run `ClineGUI-1.2.0-win-x64.exe` as your normal user. The installer uses your profile and requests no elevation. Open ClineGUI from Start. |
+| Ubuntu Desktop 24.04+ x64 | Run `sha256sum cline-gui_1.2.0_amd64.deb`                                        | From the download directory run `sudo apt install ./cline-gui_1.2.0_amd64.deb`. Launch `cline-gui` as your normal user.                    |
 
 Electron, Node and the SSH client are bundled. APT installs Git and ripgrep on Ubuntu. On Windows, put Git, ripgrep and any needed project tools on PATH. The app version appears beside the logo.
 
@@ -41,6 +41,8 @@ For a job already running in the background, try “Wait 30 seconds, then check 
 - **Stop** or Esc requests cancellation, including during retry delays. Review completed operations before resuming.
 
 ### Files, terminal and recovery
+
+Drag the sidebar’s right edge, the editor’s left edge or the terminal’s top edge to resize the workspace. ClineGUI remembers each size on this device. Double-click a divider to restore its default. You can also focus a divider with `Tab`, move it with the arrow keys (hold `Shift` for larger steps), or press `Enter` to reset it.
 
 Open a UTF-8 file up to 3 MiB under **Files**. The editor detects syntax and offers a language selector, word wrap, find and replace (`Ctrl+F`), and go to line (`Alt+G`). Use the editor toolbar to add a selection or path to chat. Save with `Ctrl+S`. If another process changed the file, copy any unsaved changes before reloading.
 
