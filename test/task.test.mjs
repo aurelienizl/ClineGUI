@@ -185,6 +185,13 @@ test('expansion is single pass, preserves the request and enforces the secret de
     assert.throws(() => expandInput({ ...args, ...change }, notes, true))
 })
 
+test('the 1 MiB substitution budget counts UTF-8 bytes across arguments', () => {
+  const notes = { ...blankNotes(), variables: [{ name: 'TEXT', value: '😀'.repeat(4096) }] }
+  const input = Array(64).fill('{{TEXT}}')
+  assert.equal(expandInput(input, notes).length, input.length)
+  assert.throws(() => expandInput([...input, '{{TEXT}}'], notes), /1 MiB/)
+})
+
 test('secrets are bound to a login and task, masked on return and session-only without secure storage', () => {
   const codec = { encryptString: (text) => Buffer.from(text), decryptString: (data) => data.toString() }
   const vault = new SecretVault(codec)

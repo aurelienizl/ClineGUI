@@ -28,7 +28,11 @@ Use an endpoint that supports streaming and tool calling. For models without too
 
 **Plan** omits the built-in editor and command tools. For MCP it relies on the server's read-only annotations. **Act** also offers editing, command execution and other MCP tools. Tools run with your operating-system permissions. Only enable servers you trust.
 
-Under **Settings → Tool approvals**, choose **Ask every time**, **Auto-approve reads and waits** (the default for built-in file reads, searches and sleep), or **Auto-approve all (YOLO)**. With YOLO, Act can edit files and run commands without asking. MCP calls require approval in the first two presets.
+Under **Settings → Tool approvals**, choose when ClineGUI asks permission.
+
+- **Ask every time** prompts for each tool call.
+- **Auto-approve reads and waits** (default) allows file reads, code searches, task memory reads, job status checks, saved output reads and sleep. MCP calls still require approval.
+- **Auto-approve all (YOLO)** allows all tools available in the current mode, including remote changes in Act.
 
 For a job already running in the background, try “Wait 30 seconds, then check the build status.” The model can call `sleep` with `{"seconds":30}` in Plan or Act. The turn pauses for 1–3,600 whole seconds without polling. Chat shows the local wake time. On waking, the model receives the duration and can check the job. **Stop** cancels the wait. The timer never starts, stops or monitors the job itself.
 
@@ -113,7 +117,7 @@ To restore it, add a local command named `ssh` and choose the executable under `
 2. In **Act**, specify the target and symptom. Calling `ssh_exec` with just `host` checks the remote hostname and account using `hostname && whoami`. Supply `command` to run a specific check. You can also specify a `port`. Calls use a fresh shell by default. Supply a shell name to reuse a noninteractive POSIX session for up to five idle minutes.
 3. Review each command. **Auto-approve all** also allows remote changes without prompting. Commands and results enter the conversation and can reach your model provider. Keep secrets out of both.
 
-The server limits each foreground operation to 30 seconds. To change it, add an argument such as `-timeout=60s` and adjust the MCP timeout in the server editor to cover the command. A stopped or timed-out SSH connection can leave remote work running. Verify state before retrying. Output over 1 MiB per foreground command stream aborts the call.
+Foreground operations default to 30 seconds. To change this, add an argument such as `-timeout=60s` and adjust the MCP timeout in the server editor. Custom arguments or environment entries disable named SSH passwords. Use a key or agent with those settings. A stopped or timed-out SSH connection can leave remote work running. Verify state before retrying. Output over 1 MiB per foreground command stream aborts the call.
 
 For longer remote operations, ask the model to start `ssh_job_start` and check or cancel that ID with `ssh_job` in the same conversation. SSH jobs are managed in chat, separately from the local jobs panel. The SSH plugin keeps up to 8 MiB per job until 15 minutes after completion. Its process closes after an hour of inactivity, server edits, task deletion or app exit. Closing the connection cannot guarantee termination on the host.
 

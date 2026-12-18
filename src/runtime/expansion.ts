@@ -27,8 +27,8 @@ export function expandInput(input: unknown, notes: Notes, ssh = false) {
           throw Error('Use ' + name + ' only in a compatible credential field.')
         throw Error('Unknown task variable ' + name + '. Check variables_read.')
       }
-      remaining -= replacement.length
-      if (remaining < 0) throw Error('Expanded tool arguments exceed 1 MiB.')
+      remaining -= Buffer.byteLength(replacement)
+      if (remaining < 0) throw Error('Task variable substitutions exceed 1 MiB.')
       return replacement
     })
   }

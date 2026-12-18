@@ -10,30 +10,30 @@ desktop('Plan mode tools and headers', async ({ page, server, send }) => {
   await page.getByText('Hello developer', { exact: true }).first().waitFor()
   assert.equal(requests.at(-1).model, 'other')
   const available = requests.at(-1).tools.map((t) => t.function.name)
-  for (const name of ['read_files', 'search_codebase', 'sleep', 'notebook_read', 'variables_read'])
-    assert.ok(
-      available.some((t) => t.includes(name)),
-      available.join(' '),
-    )
+  for (const name of [
+    'read_files',
+    'search_codebase',
+    'sleep',
+    'notebook_read',
+    'variables_read',
+    'job_status',
+    'read_output',
+  ])
+    assert.ok(available.includes(name), 'Missing Plan tool ' + name)
   assert.ok(!available.some((name) => name.endsWith('__ssh_exec')))
+  for (const name of [
+    'run_commands',
+    'editor',
+    'apply_patch',
+    'job_start',
+    'job_cancel',
+    'notebook_edit',
+    'notebook_append',
+    'variable_set',
+    'variable_delete',
+  ])
+    assert.ok(!available.includes(name), 'Unexpected Plan tool ' + name)
   assert.ok(headers.every((h) => h.authorization === 'Bearer dummy'))
-  assert.ok(
-    !requests
-      .at(-1)
-      .tools?.some((tool) =>
-        [
-          'run_commands',
-          'editor',
-          'apply_patch',
-          'job_start',
-          'job_cancel',
-          'notebook_edit',
-          'notebook_append',
-          'variable_set',
-          'variable_delete',
-        ].includes(tool.function.name),
-      ),
-  )
   assert.ok(headers.every((h) => h['x-tenant'] === 'alpha-private'))
 })
 

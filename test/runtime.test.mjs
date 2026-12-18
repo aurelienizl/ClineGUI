@@ -79,8 +79,6 @@ test('Plan and Act use the configured models and tool approvals', () => {
   assert.equal(plan.config.modelId, 'plan')
   assert.equal(plan.config.headers['x-tenant'], 'test')
   assert.equal(plan.toolPolicies.editor.enabled, false)
-  assert.equal(plan.toolPolicies.read_files.autoApprove, true)
-  assert.deepEqual(plan.toolPolicies.sleep, { enabled: true, autoApprove: true })
   assert.equal(plan.toolPolicies.fetch_web_content.autoApprove, false)
   const act = turnConfig({ ...input, mode: 'act', approval: 'ask' })
   assert.match(act.config.systemPrompt, /ask_question.*read-only checks/)
@@ -89,8 +87,18 @@ test('Plan and Act use the configured models and tool approvals', () => {
   assert.doesNotMatch(text.config.systemPrompt, /ask_question/)
   assert.equal(act.config.modelId, 'act')
   assert.equal(act.toolPolicies.editor.enabled, true)
-  assert.equal(act.toolPolicies.read_files.autoApprove, false)
-  assert.deepEqual(act.toolPolicies.sleep, { enabled: true, autoApprove: false })
+  for (const name of [
+    'read_files',
+    'search_codebase',
+    'sleep',
+    'notebook_read',
+    'variables_read',
+    'job_status',
+    'read_output',
+  ]) {
+    assert.deepEqual(plan.toolPolicies[name], { enabled: true, autoApprove: true }, name)
+    assert.deepEqual(act.toolPolicies[name], { enabled: true, autoApprove: false }, name)
+  }
   assert.equal(
     turnConfig({ ...input, profile: { ...input.profile, model: 'default', planModel: '' } }).config
       .modelId,
