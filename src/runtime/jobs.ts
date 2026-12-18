@@ -3,6 +3,7 @@ import type { Readable } from 'node:stream'
 import { createWriteStream } from 'node:fs'
 import { finished } from 'node:stream/promises'
 import { createTool, type AgentHooks } from '@cline/sdk'
+import { pageSize } from '../shared/task.ts'
 import { maxBytes, previewSize, TaskStore } from './task-store.ts'
 
 type Job = { dir: string; stop: () => void; done: Promise<void> }
@@ -139,7 +140,7 @@ export function taskTools(store: TaskStore, jobs: Jobs, act: boolean) {
       properties: {
         id: idField,
         offset: { type: 'integer' },
-        length: { type: 'integer', minimum: 1, maximum: 8192 },
+        length: { type: 'integer', minimum: 1, maximum: pageSize },
       },
       required: ['id'],
       additionalProperties: false,

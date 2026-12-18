@@ -3,11 +3,17 @@ import { mkdir, open, readFile, readdir, rm, stat, unlink, writeFile } from 'nod
 import { join } from 'node:path'
 import { createWriteQueue } from '../shared/write-queue.ts'
 import { writeAtomic } from '../shared/atomic-write.ts'
-import { blankNotes, validateNotes, type Notes, type Output, type Page } from '../shared/task.ts'
+import {
+  blankNotes,
+  pageSize,
+  validateNotes,
+  type Notes,
+  type Output,
+  type Page,
+} from '../shared/task.ts'
 
 export const maxBytes = 32 * 1024 * 1024
 export const previewSize = 12000
-const pageSize = 8192
 
 function missing(error: unknown) {
   return (error as NodeJS.ErrnoException).code === 'ENOENT'
@@ -60,30 +66,6 @@ async function readNotes(path: string): Promise<Notes> {
     if (missing(e)) return blankNotes()
     throw e
   }
-  if (typeof data.notebook === 'string') {
-    const migrated = { ...blankNotes(), instructions: data.instructions }
-    if (data.share === true) migrated.markdown = data.notebook
-    else if (data.notebook) migrated.privateNote = data.notebook
-    data = migrated
-  } else if (Array.isArray(data.entries) && Array.isArray(data.passwords)) {
-    // Earlier candidates stored shared prose as key/value entries.
-    data = {
-      instructions: data.instructions,
-      revision: data.revision,
-      privateNote: data.privateNote,
-      markdown: data.entries
-        .map(({ key, value }: { key: string; value: string }) => '## ' + key + '\n\n' + value)
-        .join('\n\n'),
-      variables: [],
-      secrets: data.passwords.map(
-        ({ host, port, value }: { host: string; port: number; value: string }, i: number) => ({
-          name: i === 0 ? 'SSH_PASSWORD' : 'SSH_PASSWORD_' + (i + 1),
-          ssh: { host, port },
-          value,
-        }),
-      ),
-    }
-  }
   validateNotes(data)
   return data
 }
@@ -110,7 +92,7 @@ export class TaskStore {
   }
 
   async notes(save?: Notes): Promise<Notes> {
-    const path = join(this.dir, 'notes.json')
+    const path = join(this.dir, 'memory.json')
     if (save === undefined) return readNotes(path)
     return enqueue(async () => {
       validateNotes(save)
@@ -126,7 +108,6 @@ export class TaskStore {
         ),
         revision: current.revision + 1,
       }
-      if (save.privateNote) value.privateNote = save.privateNote
       await this.init()
       await writeAtomic(path, JSON.stringify(value))
       return value
@@ -192,13 +173,27 @@ export class TaskStore {
     const file = await open(this.path(id), 'r')
     try {
       const total = (await file.stat()).size
-      const start = Math.min(total, offset < 0 ? Math.max(0, total + offset) : offset)
-      const size = Math.min(length, pageSize, total - start)
-      const data = Buffer.alloc(size + 3)
-      const { bytesRead } = await file.read(data, 0, size + 3, start)
-      let end = Math.min(size, bytesRead)
-      while (end < bytesRead && (data[end]! & 0xc0) === 0x80) end++
-      return { text: data.toString('utf8', 0, end), start, next: start + end, total }
+      const offsetInFile = Math.min(total, offset < 0 ? Math.max(0, total + offset) : offset)
+      const size = Math.min(length, pageSize, total - offsetInFile)
+      // Snap adjacent ranges to the same UTF-8 boundary. A character spans at
+      // most four bytes, so we only need three extra bytes on either side.
+      const base = Math.max(0, offsetInFile - 3)
+      const data = Buffer.alloc(Math.min(total - base, offsetInFile - base + size + 3))
+      const { bytesRead } = await file.read(data, 0, data.length, base)
+      const continuation = (i: number) => i < bytesRead && (data[i]! & 0xc0) === 0x80
+      function boundary(i: number) {
+        const lower = Math.max(0, i - 3)
+        while (i > lower && continuation(i)) i--
+        return i
+      }
+      const start = boundary(offsetInFile - base)
+      let end = boundary(Math.min(bytesRead, offsetInFile - base + size))
+      // Even a one-byte request inside a multibyte character must make progress.
+      if (end === start && size) {
+        end++
+        while (continuation(end)) end++
+      }
+      return { text: data.toString('utf8', start, end), start: base + start, next: base + end, total }
     } finally {
       await file.close()
     }

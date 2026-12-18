@@ -542,8 +542,7 @@
         class:chosen={!!notes.instructions ||
           !!notes.markdown ||
           !!notes.variables.length ||
-          !!notes.secrets.length ||
-          !!notes.privateNote}
+          !!notes.secrets.length}
         disabled={loading || (busy && !session)}
         onclick={() => pin('')}
       >

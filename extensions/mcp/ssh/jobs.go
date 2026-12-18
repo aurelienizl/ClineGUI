@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 type job struct {
@@ -68,10 +69,24 @@ func (s *service) poll(in arguments) (string, bool) {
 	if in.Offset < 0 || in.Offset > int64(len(j.data)) {
 		return "Offset outside available output.", true
 	}
-	end := min(int(in.Offset)+8192, len(j.data))
+	// Preserve complete characters across pages, including when a running
+	// command splits one character across two writes.
+	start := int(in.Offset)
+	for start > 0 && start < len(j.data) && int(in.Offset)-start < utf8.UTFMax-1 && !utf8.RuneStart(j.data[start]) {
+		start--
+	}
+	limit := min(start+8192, len(j.data))
+	end := start
+	for end < limit {
+		if !utf8.FullRune(j.data[end:limit]) && (limit < len(j.data) || j.state == "running") {
+			break
+		}
+		_, size := utf8.DecodeRune(j.data[end:limit])
+		end += size
+	}
 	warning := ""
 	if j.clipped {
 		warning = " Only the first 8 MiB retained."
 	}
-	return fmt.Sprintf("Host %s · %s · next offset %d of %d.%s\n%s", j.host, j.state, end, len(j.data), warning, j.data[in.Offset:end]), false
+	return fmt.Sprintf("Host %s · %s · next offset %d of %d.%s\n%s", j.host, j.state, end, len(j.data), warning, j.data[start:end]), false
 }

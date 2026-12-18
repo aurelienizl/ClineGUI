@@ -152,21 +152,6 @@
             Sent on every turn, even after compaction · {draft.instructions.length.toLocaleString()} / 8,000
           </small>
         </details>
-        {#if draft.privateNote}
-          <details>
-            <summary>Previous private notes · only visible to you</summary>
-            <pre>{draft.privateNote}</pre>
-            <button
-              type="button"
-              onclick={() => {
-                if (draft.privateNote) void append(draft.privateNote)
-                delete draft.privateNote
-              }}
-            >
-              Move to shared notebook
-            </button>
-          </details>
-        {/if}
       </section>
     {/if}
     {#if conflict}<div class="error" role="alert">
@@ -277,9 +262,5 @@
     cursor: pointer;
     color: var(--sub);
     font-weight: 500;
-  }
-  pre {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
   }
 </style>

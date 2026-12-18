@@ -54,7 +54,7 @@ Open **Task memory** in the top bar. Each conversation has its own memory. Click
 - For SSH, select **Add secret**, name it `SSH_PASSWORD`, and enter the password, exact login (for example `alice@build-01.internal`) and port. The model can call the bundled SSH tool with `{"host":"alice@{{HOST}}","port":22,"password":"{{SSH_PASSWORD}}","command":"hostname"}`. Approval shows the expanded target and the secret reference. Changing the host, user or port to another destination blocks that credential.
 - Only the bundled SSH password field currently accepts secret references. **Store only** keeps a named secret unavailable to tools. Re-create the entry to change its binding. The app encrypts saved secrets with OS storage where available. Otherwise re-enter them after restarting. Instructions and secret changes apply on the next turn.
 
-Notebook text, instructions, variable values and saved output are plain text. Keep credentials out of these fields and chat. Older shared entries become Markdown sections. Earlier SSH logins are named `SSH_PASSWORD`, `SSH_PASSWORD_2` and so on. Private notes stay local until you choose **Move to shared notebook**.
+Notebook text, instructions, variable values and saved output are plain text. Keep credentials out of these fields and chat. Draft task memory from pre-release builds is not imported. Back up your profile before upgrading.
 
 ### Background jobs and saved output
 
@@ -62,7 +62,7 @@ In Act, try “Run the test suite as a local background job and review the last 
 
 **Jobs and output** shows local jobs for the current conversation and saved tool results. The header counts running local jobs. Page through output, jump to the latest bytes, copy a page or pin it to the notebook. Use **Stop job** to cancel. Stopping a model turn leaves started jobs running. Closing the app normally or deleting the task stops local jobs. Reopening shows stored results. An interrupted worker cannot resume a running process.
 
-Tool results over 12,000 characters become short previews with a saved output ID. Use **View saved output** in chat. The model can read up to 8 KiB per request by byte offset. Each local result retains up to 32 MiB. Upstream tools can have smaller limits. Remove completed output from the viewer to reclaim space. Removing a file leaves its preview in history.
+Tool results over 12,000 characters become short previews with a saved output ID. Use **View saved output** in chat. The model can request 8 KiB pages by byte offset. Page boundaries adjust to keep UTF-8 characters intact. Each local result retains up to 32 MiB. Upstream tools can have smaller limits. Remove completed output from the viewer to reclaim space. Removing a result leaves its preview in history. Its chat link reports that the saved output is unavailable.
 
 ### Files, terminal and recovery
 

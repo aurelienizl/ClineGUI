@@ -40,7 +40,7 @@ test('notes and output persist per task and clear on deletion', async (t) => {
   const [entry] = await reopened.list()
   assert.ok(preview.includes(entry.id) && preview.length < 12000)
   await assert.rejects(other.page(entry.id), /ENOENT/)
-  await assert.rejects(store.page('../notes.json'), /Invalid/)
+  await assert.rejects(store.page('../memory.json'), /Invalid/)
   await assert.rejects(store.page(entry.id, 0, -1), /Invalid/)
   let next = 0,
     text = ''
@@ -55,6 +55,29 @@ test('notes and output persist per task and clear on deletion', async (t) => {
   assert.deepEqual(await store.list(), [])
   assert.deepEqual(await store.notes(), await other.notes())
 })
+test('output pages align both ends to complete UTF-8 characters', async (t) => {
+  const { store } = await setup(t)
+  const { id } = await store.create('unicode')
+  const prefix = 'a'.repeat(8191)
+  const suffix = 'b'.repeat(8191)
+  await writeFile(store.path(id), prefix + '😀' + suffix)
+  const first = await store.page(id)
+  const second = await store.page(id, 8192)
+  const last = await store.page(id, -8192)
+  assert.equal(first.next, second.start)
+  assert.equal(last.start, prefix.length)
+  assert.equal(last.text, '😀' + suffix)
+  assert.equal(last.next, last.total)
+  assert.equal(first.text + second.text + (await store.page(id, 16384)).text, prefix + last.text)
+  for (const offset of [8191, 8192, 8193, 8194]) {
+    const glyph = await store.page(id, offset, 1)
+    assert.equal(glyph.text, '😀')
+    assert.equal(glyph.start, prefix.length)
+    assert.equal(glyph.next, prefix.length + 4)
+  }
+  assert.equal((await store.page(id, last.total)).text, '')
+})
+
 test('completed and failed jobs keep combined output and exit status after restart', async (t) => {
   const { store, jobs, events, root } = await setup(t)
   const id = await jobs.start(store, 'echo first; echo diagnostic >&2; exit 7')
@@ -94,7 +117,6 @@ test('Markdown and variable tools protect private fields and reject stale edits'
   const initial = await store.notes({
     ...blankNotes(),
     instructions: 'Always use UTC',
-    privateNote: 'legacy-private',
     secrets: [{ name: 'LOGIN', ssh: { host: 'alice@server', port: 22 }, value: 'os:token' }],
   })
   const notices = []
@@ -133,7 +155,7 @@ test('Markdown and variable tools protect private fields and reject stale edits'
     revision: 7,
     markdown: 'one $& one\n\n## Finding',
   })
-  assert.doesNotMatch(taskPrompt(initial), /legacy-private|os:token/)
+  assert.doesNotMatch(taskPrompt(initial), /os:token/)
 })
 
 test('expansion is single pass, preserves the request and enforces the secret destination', () => {
@@ -161,42 +183,6 @@ test('expansion is single pass, preserves the request and enforces the secret de
     { credential: 'raw' },
   ])
     assert.throws(() => expandInput({ ...args, ...change }, notes, true))
-})
-
-test('previous shared table becomes Markdown and retains its encrypted logins', async (t) => {
-  const { store } = await setup(t)
-  await store.notes(blankNotes())
-  const vault = new SecretVault({ decryptString: (b) => b.toString() })
-  const value =
-    'os:' + Buffer.from(JSON.stringify(['scope', 'dev@host', 22, 'fixture'])).toString('base64')
-  await writeFile(
-    join(store.dir, 'notes.json'),
-    JSON.stringify({
-      instructions: 'test',
-      revision: 2,
-      entries: [{ key: 'OS', value: 'Linux' }],
-      passwords: [{ host: 'dev@host', port: 22, value }],
-    }),
-  )
-  const notes = await store.notes()
-  assert.equal(notes.markdown, '## OS\n\nLinux')
-  assert.equal(notes.secrets[0].name, 'SSH_PASSWORD')
-  assert.equal(vault.credentials('scope', notes, true)[0].value, 'fixture')
-  assert.doesNotMatch(taskPrompt(notes), /fixture|os:/)
-})
-test('old private notebook text stays local until explicitly imported', async (t) => {
-  const { store } = await setup(t)
-  await store.notes(blankNotes())
-  for (const share of [true, false]) {
-    await writeFile(
-      join(store.dir, 'notes.json'),
-      JSON.stringify({ instructions: 'test', notebook: 'old-text', share }),
-    )
-    const notes = await store.notes()
-    assert.equal(taskPrompt(notes).includes('old-text'), share)
-    assert.equal(notes.privateNote, share ? undefined : 'old-text')
-    assert.equal(notes.markdown, share ? 'old-text' : '')
-  }
 })
 
 test('secrets are bound to a login and task, masked on return and session-only without secure storage', () => {

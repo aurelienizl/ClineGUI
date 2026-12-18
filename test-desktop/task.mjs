@@ -62,7 +62,7 @@ desktop(
     assert.ok(!JSON.stringify(server.requests).includes(password))
     const dir = join(library, 'task-data')
     const [task] = await readdir(dir)
-    assert.ok(!(await readFile(join(dir, task, 'notes.json'), 'utf8')).includes(password))
+    assert.ok(!(await readFile(join(dir, task, 'memory.json'), 'utf8')).includes(password))
     await click('New task')
     await send('Check isolation')
     await ready()
@@ -153,6 +153,66 @@ desktop(
     await send('Check middle')
     await ready()
     assert.match(result(server), /inspect-middle/)
+  },
+)
+desktop(
+  'saved output links stay bound to the original result, including after deletion',
+  async ({ page, click, send, ready, server, folder }) => {
+    const prefix = 'a'.repeat(8191)
+    const suffix = 'b'.repeat(8191)
+    for (const [file, text] of [
+      ['first', prefix + '😀' + suffix],
+      ['second', 'another result'.repeat(1000)],
+    ]) {
+      await writeFile(join(folder, file), text)
+      server.tool('run_commands', { commands: ['cat ' + file] })
+      await send('Show ' + file)
+      await click('Approve')
+      await ready()
+    }
+    const viewer = page.getByRole('dialog', { name: 'Jobs and output' })
+    const content = viewer.locator('pre')
+    const open = () => click('View saved output')
+    const remove = async () => {
+      page.once('dialog', (dialog) => dialog.accept())
+      await click('Remove output')
+    }
+    await open()
+    await content.waitFor()
+    const first = await content.textContent()
+    await click('Next page')
+    await content.filter({ hasText: 'bbbb' }).waitFor()
+    await click('Previous page')
+    await content.filter({ hasText: 'aaaa' }).waitFor()
+    assert.equal(await content.textContent(), first)
+    await click('Latest output')
+    await content.filter({ hasText: 'bbbb' }).waitFor()
+    assert.equal(await content.textContent(), '😀' + suffix)
+    await click('Previous page')
+    await content.filter({ hasText: 'aaaa' }).waitFor()
+    const previous = await content.textContent()
+    await click('Previous page')
+    await page.waitForFunction(() => document.querySelector('[title="Previous page"]').disabled)
+    assert.equal((await content.textContent()) + previous, prefix)
+    await click('Next page')
+    await content.filter({ hasText: 'aaaa' }).waitFor()
+    await click('Next page')
+    await content.filter({ hasText: 'bbbb' }).waitFor()
+    assert.equal(await content.textContent(), '😀' + suffix)
+    await remove()
+    await viewer.locator('.entries button').waitFor()
+    await click('Close jobs')
+    await open()
+    const missing = viewer.getByText('This saved output is no longer available.')
+    await missing.waitFor()
+    assert.equal(await content.count(), 0)
+    await viewer.locator('.entries button').click()
+    await content.filter({ hasText: 'another result' }).waitFor()
+    await remove()
+    await viewer.locator('.entries').waitFor({ state: 'hidden' })
+    await click('Close jobs')
+    await open()
+    await missing.waitFor()
   },
 )
 desktop(

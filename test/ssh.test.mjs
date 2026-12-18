@@ -158,6 +158,19 @@ Host external
   assert.equal(await readFile(localPath, 'utf8'), 'changed')
   await files('upload', { path: '/another', localPath })
   assert.match(await files('read', { path: '/another' }), /changed$/)
+  // The loopback server echoes ordinary commands verbatim.
+  const unicode = 'x'.repeat(8191) + '😀done'
+  const startedUnicode = await call({ host, command: unicode }, 'ssh_job_start')
+  const unicodeId = startedUnicode.match(/Job (\S+) started/)[1]
+  const readJob = (offset) => call({ id: unicodeId, action: 'read', offset }, 'ssh_job')
+  let first = await readJob(0)
+  for (let n = 0; n < 80 && !first.includes('exit 0'); n++) {
+    await new Promise((resolve) => setTimeout(resolve, 25))
+    first = await readJob(0)
+  }
+  assert.match(first, /exit 0 · next offset 8191 of 8199/)
+  assert.ok((await readJob(8191)).endsWith('😀done'))
+  assert.ok((await readJob(8192)).endsWith('😀done'))
   const start = await call({ host, command: 'wait' }, 'ssh_job_start')
   const id = start.match(/Job (\S+) started/)[1]
   const job = (action, offset = 0) => call({ id, action, offset }, 'ssh_job')

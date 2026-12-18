@@ -235,7 +235,8 @@ async function handle(work: Work): Promise<WorkResult<Work['name']>> {
       const { folder, session } = work.payload
       const store = storeFor(folder, session)
       if (work.name === 'notes') return store.notes(work.payload.save)
-      if (work.name === 'page') return store.page(work.payload.id, work.payload.offset)
+      if (work.name === 'page')
+        return store.page(work.payload.id, work.payload.offset, work.payload.length)
       if (work.name === 'outputs') {
         if (work.payload.stop) await jobs.stop(store, work.payload.stop)
         if (work.payload.remove) await jobs.remove(store, work.payload.remove)

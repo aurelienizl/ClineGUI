@@ -7,7 +7,6 @@ export type Notes = {
   variables: Variable[]
   secrets: Secret[]
   revision: number
-  privateNote?: string
 }
 export const instructionLimit = 8000
 export const noteLimit = 64000
@@ -27,9 +26,7 @@ export function validateNotes(notes: Notes) {
     !Array.isArray(notes.variables) ||
     !Array.isArray(notes.secrets) ||
     !Number.isSafeInteger(notes.revision) ||
-    notes.revision < 0 ||
-    (notes.privateNote !== undefined &&
-      (typeof notes.privateNote !== 'string' || notes.privateNote.length > noteLimit))
+    notes.revision < 0
   )
     throw Error('Invalid task memory.')
   if (notes.markdown.length > noteLimit) throw Error('Shorten the notebook to 64,000 characters.')
@@ -69,9 +66,10 @@ export type Output = {
   code?: number
   warning?: string
 }
+export const pageSize = 8192
 export type Page = { text: string; start: number; next: number; total: number }
 export type TaskCommands = {
   notes: [{ session: string; save?: Notes }, Notes]
   outputs: [{ session: string; stop?: string; remove?: string }, Output[]]
-  page: [{ session: string; id: string; offset?: number }, Page]
+  page: [{ session: string; id: string; offset?: number; length?: number }, Page]
 }

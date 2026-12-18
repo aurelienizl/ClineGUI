@@ -48,10 +48,7 @@ export class SecretVault {
           ? this.storage.decryptString(Buffer.from(value.slice(3), 'base64'))
           : this.memory.get(value)?.text
       if (!text) return
-      const data = JSON.parse(text)
-      // Previous SSH-only vault records predate user-defined secret names.
-      if (data.length === 4 && ssh) data.splice(1, 0, name)
-      const [saved, key, host, port, secret] = data
+      const [saved, key, host, port, secret] = JSON.parse(text)
       if (
         saved === scope &&
         key === name &&
