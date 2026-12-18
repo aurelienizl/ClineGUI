@@ -50,7 +50,7 @@ To ship a native executable, follow [ssh](mcp/ssh/server.json). Set the stdio ta
 
 The standalone binary includes the SSH protocol implementation. It works with an empty PATH. Send `{"host":"staging"}` to `ssh_exec` to check the hostname and account, then `{"host":"staging","command":"uptime"}` to run a command. An explicit destination such as `{"host":"ops@server","port":2222,"command":"uptime"}` also works. By default each call opens a new noninteractive shell. Connections reuse verified routes for five idle minutes. Set a `shell` name to retain a POSIX shell's directory and exports across calls to the same host and port. The first call reports **[New shell]**. Calls in one named shell are sequential. A disconnect, timeout or shell exit loses its state. Interactive programs are unsupported.
 
-In ClineGUI, **Task memory → Variables & secrets → Add secret** can bind a password to the final destination. The desktop tool accepts a named reference such as `"password":"{{SSH_PASSWORD}}"` with the exact `user@host` and explicit port. The standalone server does not expand placeholders. The bundled executable must run with its default command and no custom arguments or environment entries. The app supplies the password locally after approval. Jump hosts still use local identities and each hop requires a verified host key. Never put passwords in model arguments or command strings.
+Use a private key or SSH agent for every hop. ClineGUI can expand task variables in string arguments such as `{"host":"{{HOST}}"}` before approval. The standalone server expects the resolved host and rejects passwords.
 
 ### SSH v2 tools
 
@@ -97,7 +97,7 @@ Host internal
 
 Each hop needs its own trusted host key and uses local credentials. The client supports up to eight jump hosts, including comma-separated `[user@]host[:port]` entries. The command runs only on the destination. `ProxyCommand` is rejected because it would execute a local program.
 
-Identity paths support `%d` (home), `%n` (original host), `%h` (resolved host), `%r` (remote account), `%p` (port) and `%%` (literal percent). Without an explicit identity, the client tries `id_rsa`, `id_ecdsa` and `id_ed25519`. Keep private files readable only by your account. For encrypted keys, load the key into an agent. The client can use the Windows OpenSSH agent pipe or a Linux agent socket. On Linux, set `IdentityAgent` to an absolute socket path in `config` or set `SSH_AUTH_SOCK` in the MCP environment. Use `IdentityAgent none` to disable agent access. Password prompts and agent forwarding are unsupported.
+Identity paths support `%d` (home), `%n` (original host), `%h` (resolved host), `%r` (remote account), `%p` (port) and `%%` (literal percent). Without an explicit identity, the client tries `id_rsa`, `id_ecdsa` and `id_ed25519`. Keep private files readable only by your account. For encrypted keys, load the key into an agent. The client can use the Windows OpenSSH agent pipe or a Linux agent socket. On Linux, set `IdentityAgent` to an absolute socket path in `config` or set `SSH_AUTH_SOCK` in the MCP environment. Use `IdentityAgent none` to disable agent access. Agent forwarding is unsupported.
 
 ## Instructions
 

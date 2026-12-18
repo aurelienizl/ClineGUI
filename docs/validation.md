@@ -1,6 +1,6 @@
 # ClineGUI release validation
 
-This checklist covers one developer working in a local repository with an OpenAI-compatible endpoint. Use a disposable workspace and record results for each target environment. See the [user guide](../README.md), [development guide](../CONTRIBUTING.md) and [release notes](releases/1.3.0.md).
+This checklist covers one developer working in a local repository with an OpenAI-compatible endpoint. Use a disposable workspace and record results for each target environment. See the [user guide](../README.md), [development guide](../CONTRIBUTING.md) and [release notes](releases/1.3.1.md).
 
 ## Daily workflow
 
@@ -18,8 +18,8 @@ This checklist covers one developer working in a local repository with an OpenAI
 ### Task continuity
 
 - Set instructions, add Markdown headings and pin a response. Approve a model edit and check Plan can read the change. Verify the instructions and notebook survive compaction and restart. A new task starts empty.
-- Set `HOST` and use `{{HOST}}` in a job. Verify the resolved command appears before approval. Change the variable and verify the next call sees the new value. Ensure missing variables and secret references in shell commands stop the call.
-- Add an SSH password for a loopback test account. Check that the secret reference works with the exact login and port. Change the host and verify the reference is rejected. Inspect requests, approvals, history and notes for the test password. Restart with and without secure storage and verify saved and unavailable states.
+- Set `HOST` and use `{{HOST}}` in a job. Verify the resolved command appears before approval. Change the variable and verify the next call sees the new value. Ensure an unknown variable stops the call.
+- Open a 1.3.0 test conversation with saved task credentials. Confirm only ordinary variables appear in the UI and model context. Save an edit and verify `memory.json` omits the old credentials. Check SSH with a key or agent.
 - Page through UTF-8 output with a multibyte character across an 8 KiB boundary. Check Next, Previous and Latest. Delete one of two results, then reopen its chat link. Verify the viewer reports that the result is unavailable and lets you select the other result.
 - Start a local background job, run a second turn, read an output range and stop the job. Reopen to check saved output. Delete the conversation and check the profile for cleanup.
 - Run a long command in a disposable SSH session. Check incremental reads and verify the remote state after cancellation. Try a stale file revision and confirm the server rejects the replacement.

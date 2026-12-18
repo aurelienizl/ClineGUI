@@ -5,8 +5,6 @@ export type RuntimeServer = McpServerRegistration
 
 // Private to the main and utility processes. Never expose a resolved turn to preload.
 export type RuntimeTurn = Turn & {
-  taskId: string
-  sshSecrets?: { server: number; values: import('./task').Secret[] }
   servers: RuntimeServer[]
   folder: string
   profile: Profile

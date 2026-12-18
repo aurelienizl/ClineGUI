@@ -1,9 +1,6 @@
-import { randomUUID } from 'node:crypto'
-import { SecretVault, bundledSSH } from './secret-vault'
-import { blankNotes } from '../shared/task'
 import { activeServers } from '../shared/servers'
 import { terminalAction, closeTerminal } from './terminal'
-import { app, safeStorage, BrowserWindow, dialog, ipcMain } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { realpath } from 'node:fs/promises'
@@ -23,12 +20,8 @@ import { listEntries, readDocument, saveDocument } from './workspace'
 import type { Commands } from '../shared/api'
 
 const root = import.meta.dirname
-const vault = new SecretVault(safeStorage)
-const scopeFor = (folder: string, session: string) => JSON.stringify([folder, session])
 let window: BrowserWindow
 const runtime = createRuntimeClient((event) => {
-  if (event.kind === 'notebook')
-    event.notes = vault.visible(scopeFor(prefs.folder, event.session), event.notes, prefs.secure)
   if (!window.isDestroyed()) window.webContents.send('activity', event)
 })
 
@@ -60,65 +53,29 @@ const actions: Actions = {
   read: (path) => readDocument(prefs.folder, path),
   write: (input) => saveDocument(prefs.folder, input),
   history: () => (prefs.folder ? runtime.request({ name: 'history', payload: prefs.folder }) : []),
-  remove: async (session) => {
-    const folder = prefs.folder
-    await runtime.request({ name: 'remove', payload: { session, folder } })
-    vault.forget(scopeFor(folder, session))
-  },
+  remove: (session) => runtime.request({ name: 'remove', payload: { session, folder: prefs.folder } }),
   outputs: (args) => runtime.request({ name: 'outputs', payload: { ...args, folder: prefs.folder } }),
   page: (args) => runtime.request({ name: 'page', payload: { ...args, folder: prefs.folder } }),
-  notes: async ({ session, save }) => {
-    const folder = prefs.folder,
-      scope = scopeFor(folder, session)
-    let notes = await runtime.request({ name: 'notes', payload: { folder, session } })
-    if (save) {
-      const sealed = vault.seal(scope, save, notes, prefs.secure)
-      notes = await runtime.request({ name: 'notes', payload: { folder, session, save: sealed } })
-      vault.forget(scope, notes)
-    }
-    return vault.visible(scope, notes, prefs.secure)
-  },
+  notes: (args) => runtime.request({ name: 'notes', payload: { ...args, folder: prefs.folder } }),
   async messages(payload) {
     const result = await runtime.request({ name: 'messages', payload })
     for (const row of result.rows) if (row.role === 'error') row.text = redactSaved(row.text)
     return result
   },
-  turn: async (input) => {
+  turn: (input) => {
     const profile = prefs.profiles.find((p) => p.id === prefs.selected)
     if (!profile || !prefs.folder || !input.prompt.trim() || !['plan', 'act'].includes(input.mode))
       throw Error('Select a folder and model and enter a prompt.')
-    const folder = prefs.folder,
-      taskId = input.sessionId ?? randomUUID(),
-      scope = scopeFor(folder, taskId)
+    const folder = prefs.folder
     const servers = profile.advanced.textOnly
       ? []
       : activeServers(prefs.servers, folder).map(registration)
-    const bin = join(app.isPackaged ? process.resourcesPath : root, 'defaults', 'bin')
-    const server = input.mode === 'act' ? servers.findIndex((s) => bundledSSH(s, bin)) : -1
-    const draftNotes = input.sessionId
-      ? undefined
-      : vault.seal(scope, input.draftNotes ?? blankNotes(), blankNotes(), prefs.secure)
-    const sshSecrets =
-      server < 0
-        ? undefined
-        : {
-            server,
-            values: vault.credentials(
-              scope,
-              draftNotes ??
-                (await runtime.request({ name: 'notes', payload: { folder, session: taskId } })),
-              prefs.secure,
-            ),
-          }
     return runtime.request({
       name: 'turn',
       payload: {
         ...input,
         folder,
-        taskId,
         servers,
-        draftNotes,
-        sshSecrets,
         profile,
         ...credentials(profile),
         approval: prefs.approval,

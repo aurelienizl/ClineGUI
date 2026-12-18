@@ -539,10 +539,7 @@
       <button
         class="icon"
         title="Task memory"
-        class:chosen={!!notes.instructions ||
-          !!notes.markdown ||
-          !!notes.variables.length ||
-          !!notes.secrets.length}
+        class:chosen={!!notes.instructions || !!notes.markdown || !!notes.variables.length}
         disabled={loading || (busy && !session)}
         onclick={() => pin('')}
       >
@@ -665,7 +662,6 @@
   </main>
   {#if notebook !== undefined}
     <TaskMemory
-      secure={prefs.secure}
       {session}
       {notes}
       pin={notebook}

@@ -120,14 +120,9 @@ async function run(input: RuntimeTurn) {
   if (running) throw Error('A task is already running.')
   running = true
   cancelled = false
-  const sessionId = input.taskId
+  const sessionId = input.sessionId ?? randomUUID()
   const servers = createTurnServers(cache, sessionId)
-  secrets = [
-    input.key,
-    ...(input.sshSecrets?.values.map((p) => p.value) ?? []),
-    ...Object.values(input.headers),
-    ...input.servers.flatMap(serverValues),
-  ]
+  secrets = [input.key, ...Object.values(input.headers), ...input.servers.flatMap(serverValues)]
   requests = observeRequests(
     (event) => {
       if (!cancelled) activity.emit(event)
@@ -164,7 +159,6 @@ async function run(input: RuntimeTurn) {
           ...expansionHook(
             store,
             mcpTools.map((t) => t.name),
-            servers.credentialTools,
           ),
         },
         extraTools: config.enableTools

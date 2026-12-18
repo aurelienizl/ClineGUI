@@ -9,7 +9,6 @@ import { createDefaultMcpServerClientFactory } from '@cline/sdk'
 import { SessionServers, createTurnServers } from '../src/runtime/servers.ts'
 import { stageExtensions } from '../extensions/build.mjs'
 import { installStarters } from '../src/desktop/starters.ts'
-import { bundledSSH } from '../src/desktop/secret-vault.ts'
 import { resolveServer } from '../src/desktop/servers.ts'
 
 test('standalone MCP server validates inputs and executes bounded SSH commands', async (t) => {
@@ -101,19 +100,8 @@ Host external
   for (const command of ['', ' ', 'id\0'])
     await assert.rejects(call({ ...valid, command }), /remote command/)
   await assert.rejects(call({ ...valid, password: 'secret' }), /only host/)
-  const login = { host: 'fixture@127.0.0.1', port }
-  const credential = { ...login, value: 'test-password-431' }
-  await assert.rejects(call({ ...login, credential: { ...credential, port: port + 1 } }), /mismatch/)
-  assert.match(await call({ ...login, credential }), /hostname && whoami/)
-  await assert.rejects(
-    call({ ...login, credential: { ...credential, value: 'expired' } }),
-    /handshake failed/,
-  )
-  await assert.rejects(call(login), /handshake failed/)
-  const trusted = (server) => bundledSSH(server, join(bundle, 'bin'))
-  assert.ok(trusted(registration))
-  assert.ok(!trusted({ ...registration, transport: { ...registration.transport, env } }))
-  assert.ok(!trusted({ ...registration, transport: { ...registration.transport, command: 'other' } }))
+  await assert.rejects(call({ ...valid, credential: { value: 'unsupported' } }), /only host/)
+  await assert.rejects(call({ host: 'fixture@127.0.0.1', port }), /handshake failed/)
   const host = 'staging'
   const check = await call({ host })
   assert.match(check, /hostname && whoami/)
@@ -184,29 +172,18 @@ Host external
   await assert.rejects(call({ host, command: 'wait' }), /timed out/)
 
   // Two independent Cline turns retain a named shell. Another conversation starts fresh.
-  async function turn(task, args = { host, shell: 'build', command: 'identity' }, sshSecrets) {
+  async function turn(task) {
+    const args = { host, shell: 'build', command: 'identity' }
     const session = createTurnServers(cache, task)
     try {
       const servers = [{ ...registration, transport: { ...registration.transport, env } }]
-      const tools = await session.tools(
-        { servers, mode: 'act', approval: 'ask', sshSecrets },
-        {},
-        assert.fail,
-      )
+      const tools = await session.tools({ servers, mode: 'act', approval: 'ask' }, {}, assert.fail)
       const exec = tools.find((tool) => tool.name.endsWith('__ssh_exec'))
       return JSON.stringify(await exec.execute(args, { agentId: 'test', iteration: 1 }))
     } finally {
       await session.dispose()
     }
   }
-  const secret = { name: 'SSH_PASSWORD', ssh: login, value: credential.value }
-  const args = { ...login, password: '{{SSH_PASSWORD}}' }
-  const output = await turn('ssh-test', args, { server: 0, values: [secret] })
-  assert.deepEqual(args, { ...login, password: '{{SSH_PASSWORD}}' })
-  assert.match(output, /hostname && whoami/)
-  assert.ok(!output.includes(credential.value))
-  assert.deepEqual(Object.keys(login), ['host', 'port'])
-  assert.match(await turn('ssh-test', login, { server: 1, values: [secret] }), /handshake failed/)
   assert.match(await turn('task-a'), /line 1/)
   assert.match(await turn('task-a'), /line 2/)
   assert.match(await turn('task-b'), /line 1/)

@@ -1,30 +1,25 @@
 import assert from 'node:assert/strict'
-import { readdir, readFile, writeFile } from 'node:fs/promises'
+import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { desktop } from './fixture.mjs'
 
 const result = (server) => server.requests.at(-1).messages.findLast((m) => m.role === 'tool')?.content
 desktop(
-  'shared Markdown, task variables, credentials and pins',
-  async ({ click, page, send, server, ready, restart, library }) => {
+  'shared Markdown, task variables and pins',
+  async ({ click, page, send, server, ready, restart }) => {
     const save = async () => {
       await click('Save changes')
       await page.getByRole('dialog', { name: 'Task memory' }).waitFor({ state: 'hidden' })
     }
-    const password = 'testOnly-PASS-482'
     await click('Task memory')
     await page.locator('dialog summary').first().click()
     await page.getByLabel('Task instructions').fill('Always use UTC-4321')
     const doc = page.getByLabel('Shared notebook')
     await doc.fill('## Findings\nUbuntu 24.04')
-    await click('Variables & secrets 0')
+    await click('Variables 0')
     await click('Add variable')
     await page.getByLabel('Variable name').fill('HOST')
     await page.getByLabel('Variable value').fill('staging')
-    await click('Add secret')
-    await page.getByLabel('Secret name').fill('SSH_PASSWORD')
-    await page.getByLabel('SSH destination').fill('alice@staging')
-    await page.getByLabel('Secret value').fill(password)
     if (process.env.CAPTURE) await page.screenshot({ path: 'release/values.png' })
     await save()
     server.tool('notebook_append', { text: '## Build status\nTests passed' })
@@ -33,46 +28,43 @@ desktop(
     await ready()
     const request = () => JSON.stringify(server.requests.at(-1))
     assert.match(request(), /UTC-4321/)
-    assert.match(request(), /alice@staging/)
+    assert.match(request(), /staging/)
+    assert.match(request(), /Reuse confirmed task variables/)
     assert.match(request(), /24\.04/)
     assert.match(result(server), /saved/)
     await click('Pin response to notebook')
     assert.match(await doc.inputValue(), /Tests passed.*Hello developer/s)
     await doc.fill((await doc.inputValue()).replace('Tests passed', 'Verified on Linux'))
     if (process.env.CAPTURE) await page.screenshot({ path: 'release/notebook.png' })
-    await click('Variables & secrets 2')
-    assert.equal(await page.getByLabel('Secret value').inputValue(), '')
-    await page.getByLabel('Search values').fill('HOST')
-    assert.equal(await page.getByLabel('Secret value').count(), 0)
+    await click('Variables 1')
+    const search = page.getByLabel('Search values')
+    await search.fill('missing')
+    await page.getByText('No matching names or values.').waitFor()
+    await search.fill('HOST')
+    assert.equal(await page.getByLabel('Variable value').inputValue(), 'staging')
     await save()
     server.tool('notebook_read', {})
     await send('Recall')
     await ready()
     assert.match(result(server), /Verified on Linux/)
     const ssh = server.requests.at(-1).tools.find((t) => t.function.name.endsWith('__ssh_exec')).function
-    assert.ok(ssh.parameters.properties.password)
-    server.tool(ssh.name, { host: 'alice@{{HOST}}', port: 22, password: '{{SSH_PASSWORD}}' })
+    assert.ok(!('password' in ssh.parameters.properties))
+    server.tool(ssh.name, { host: 'alice@{{HOST}}', port: 22 })
     await send('Use SSH')
     const preview = await page.locator('.review pre').innerText()
     assert.match(preview, /alice@staging/)
-    assert.match(preview, /SSH_PASSWORD/)
-    assert.ok(!preview.includes(password))
     await click('Reject')
     await ready()
-    assert.ok(!JSON.stringify(server.requests).includes(password))
-    const dir = join(library, 'task-data')
-    const [task] = await readdir(dir)
-    assert.ok(!(await readFile(join(dir, task, 'memory.json'), 'utf8')).includes(password))
     await click('New task')
     await send('Check isolation')
     await ready()
-    assert.doesNotMatch(request(), /alice@staging|UTC-4321|Verified on Linux/)
+    assert.doesNotMatch(request(), /staging|UTC-4321|Verified on Linux/)
     const reopened = await restart()
     await reopened.locator('.task .nav').filter({ hasText: 'Keep these findings' }).click()
     await reopened.locator('article').first().waitFor()
     await reopened.getByTitle('Task memory').click()
     assert.match(await reopened.getByLabel('Shared notebook').inputValue(), /Verified on Linux/)
-    await reopened.getByRole('button', { name: 'Variables & secrets 2' }).click()
+    await reopened.getByRole('button', { name: 'Variables 1' }).click()
     assert.equal(await reopened.getByLabel('Variable value').inputValue(), 'staging')
     await reopened.getByRole('button', { name: 'Remove variable HOST' }).click()
     assert.equal(await reopened.getByLabel('Variable value').count(), 0)

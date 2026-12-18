@@ -8,14 +8,12 @@
     session,
     notes,
     pin = '',
-    secure,
     close,
     saved,
   }: {
     session?: string
     notes: Notes
     pin?: string
-    secure: boolean
     close: () => void
     saved: (value: Notes) => void
   } = $props()
@@ -67,10 +65,7 @@
     if (pending || conflict) return
     pending = true
     try {
-      const value = $state.snapshot(draft)
-      validateNotes(value)
-      if (value.secrets.some((row) => !row.value && row.saved === undefined))
-        throw Error('Provide a value for each new secret.')
+      const value = validateNotes($state.snapshot(draft))
       const next = session ? await api('notes', { session, save: value }) : value
       if (next.revision >= notes.revision) saved(next)
       close()
@@ -106,11 +101,11 @@
         <FileText />Notebook
       </button>
       <button type="button" aria-pressed={values} onclick={() => (values = true)}>
-        <Braces />Variables &amp; secrets <span>{draft.variables.length + draft.secrets.length}</span>
+        <Braces />Variables <span>{draft.variables.length}</span>
       </button>
     </nav>
     {#if values}
-      <section><TaskValues bind:draft {secure} /></section>
+      <section><TaskValues bind:draft /></section>
     {:else}
       <section>
         <div class="summary row">

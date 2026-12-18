@@ -70,12 +70,6 @@ func main() {
 		}
 		return nil, errors.New("denied")
 	}}
-	config.PasswordCallback = func(c ssh.ConnMetadata, p []byte) (*ssh.Permissions, error) {
-		if c.User() == "fixture" && string(p) == "test-password-431" {
-			return nil, nil
-		}
-		return nil, errors.New("denied")
-	}
 	config.AddHostKey(server)
 	fmt.Println(listener.Addr().(*net.TCPAddr).Port)
 	for {

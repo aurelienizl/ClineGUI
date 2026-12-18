@@ -2,10 +2,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { mkdtemp, rm, writeFile, access } from 'node:fs/promises'
+import { mkdtemp, rm, readFile, writeFile, access } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 import { blankNotes } from '../src/shared/task.ts'
-import { SecretVault } from '../src/desktop/secret-vault.ts'
 import { expandInput } from '../src/runtime/expansion.ts'
 import { notebookTools } from '../src/runtime/notebook.ts'
 import { Jobs } from '../src/runtime/jobs.ts'
@@ -112,12 +111,11 @@ test('stopping a task cancels child processes and leaves other tasks running', a
   await assert.rejects(access(join(root, 'marker')), /ENOENT/)
 })
 
-test('Markdown and variable tools protect private fields and reject stale edits', async (t) => {
+test('Markdown and variable tools share revisions and reject stale edits', async (t) => {
   const { store, root } = await setup(t)
   const initial = await store.notes({
     ...blankNotes(),
     instructions: 'Always use UTC',
-    secrets: [{ name: 'LOGIN', ssh: { host: 'alice@server', port: 22 }, value: 'os:token' }],
   })
   const notices = []
   assert.deepEqual(
@@ -141,13 +139,12 @@ test('Markdown and variable tools protect private fields and reject stale edits'
   await call('notebook_edit', { before: 'two', after: '$&' })
   await call('notebook_append', { text: '## Finding' })
   assert.equal(notices.at(-1).markdown, 'one $& one\n\n## Finding')
-  assert.equal((await call('variable_set', { name: 'LOGIN', value: 'override' })).isError, true)
-  assert.equal((await call('variable_delete', { name: 'LOGIN' })).isError, true)
+  assert.equal((await call('variable_set', { name: 'invalid', value: 'override' })).isError, true)
+  assert.equal((await call('variable_delete', { name: 'MISSING' })).isError, true)
   await call('variable_set', { name: 'OS', value: 'Ubuntu' })
   await call('variable_set', { name: 'OS', value: 'Debian' })
   assert.deepEqual((await call('variables_read')).output, {
     variables: [{ name: 'OS', value: 'Debian' }],
-    secrets: [{ name: 'LOGIN', ssh: { host: 'alice@server', port: 22 } }],
   })
   await call('variable_delete', { name: 'OS' })
   assert.deepEqual(await store.notes(), {
@@ -155,34 +152,62 @@ test('Markdown and variable tools protect private fields and reject stale edits'
     revision: 7,
     markdown: 'one $& one\n\n## Finding',
   })
-  assert.doesNotMatch(taskPrompt(initial), /os:token/)
 })
 
-test('expansion is single pass, preserves the request and enforces the secret destination', () => {
+test('task memory keeps supported fields and drops old credentials without converting them', async (t) => {
+  const { store } = await setup(t)
+  const notes = await store.notes({
+    ...blankNotes(),
+    markdown: 'Status',
+    variables: [{ name: 'HOST', value: 'staging' }],
+  })
+  const file = join(store.dir, 'memory.json')
+  await writeFile(
+    file,
+    JSON.stringify({
+      ...notes,
+      secrets: [{ name: 'LOGIN', value: 'os:private', ssh: { host: 'alice@server', port: 22 } }],
+    }),
+  )
+  const loaded = await store.notes()
+  assert.deepEqual(loaded, notes)
+  assert.doesNotMatch(taskPrompt(loaded), /LOGIN|os:private|alice@server/)
+  assert.throws(() => expandInput('{{LOGIN}}', loaded), /Unknown task variable/)
+  const saved = await store.notes(loaded)
+  assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), { ...notes, revision: saved.revision })
+})
+
+test('task prompts explain reuse and only suggest tools available in the current mode', () => {
+  const notes = { ...blankNotes(), variables: [{ name: 'HOST', value: 'staging' }] }
+  const act = taskPrompt(notes)
+  assert.match(act, /variable_set.*reuse/)
+  assert.match(act, /variable_delete/)
+  assert.match(act, /run_commands.*job_start/)
+  assert.match(act, /Never store credentials/)
+  const plan = taskPrompt(notes, true, false)
+  assert.match(plan, /variables_read/)
+  assert.match(plan, /\{\{HOST\}\}/)
+  assert.doesNotMatch(plan, /variable_set|variable_delete|run_commands|job_start/)
+  const text = taskPrompt(notes, false)
+  assert.match(text, /staging/)
+  assert.doesNotMatch(text, /variables_read|variable_set|variable_delete|\{\{NAME\}\}/)
+})
+
+test('expansion is single pass, preserves the request and rejects missing names', () => {
   const notes = {
     ...blankNotes(),
     variables: [
       { name: 'HOST', value: 'staging' },
       { name: 'NESTED', value: '{{HOST}}' },
     ],
-    secrets: [{ name: 'PASS', value: 'private', ssh: { host: 'alice@staging', port: 22 } }],
   }
-  const args = { host: 'alice@{{HOST}}', port: 22, password: '{{PASS}}' }
-  assert.deepEqual(expandInput(args, notes, true), { ...args, host: 'alice@staging' })
+  const args = { host: 'alice@{{HOST}}', port: 22 }
+  assert.deepEqual(expandInput(args, notes), { ...args, host: 'alice@staging' })
   assert.equal(args.host, 'alice@{{HOST}}')
   assert.deepEqual(expandInput({ commands: ['echo {{HOST}} {{NESTED}}'] }, notes), {
     commands: ['echo staging {{HOST}}'],
   })
-  for (const input of [{ command: 'echo {{PASS}}' }, '{{UNKNOWN}}', args])
-    assert.throws(() => expandInput(input, notes))
-  for (const change of [
-    { port: 80 },
-    { host: 'other@staging' },
-    { password: 'raw' },
-    { password: '{{HOST}}' },
-    { credential: 'raw' },
-  ])
-    assert.throws(() => expandInput({ ...args, ...change }, notes, true))
+  assert.throws(() => expandInput({ command: 'echo {{UNKNOWN}}' }, notes), /variables_read/)
 })
 
 test('the 1 MiB substitution budget counts UTF-8 bytes across arguments', () => {
@@ -190,44 +215,4 @@ test('the 1 MiB substitution budget counts UTF-8 bytes across arguments', () => 
   const input = Array(64).fill('{{TEXT}}')
   assert.equal(expandInput(input, notes).length, input.length)
   assert.throws(() => expandInput([...input, '{{TEXT}}'], notes), /1 MiB/)
-})
-
-test('secrets are bound to a login and task, masked on return and session-only without secure storage', () => {
-  const codec = { encryptString: (text) => Buffer.from(text), decryptString: (data) => data.toString() }
-  const vault = new SecretVault(codec)
-  const login = { name: 'PASS', ssh: { host: 'dev@box', port: 22 }, value: 'fake-password' }
-  const notes = { ...blankNotes(), secrets: [login] }
-  for (const secure of [true, false]) {
-    const sealed = vault.seal('a', notes, blankNotes(), secure)
-    assert.ok(!JSON.stringify(sealed).includes(login.value))
-    const visible = vault.visible('a', sealed, secure)
-    assert.deepEqual(visible.secrets, [{ ...login, value: '', saved: true }])
-    assert.deepEqual(vault.seal('a', visible, sealed, secure), sealed)
-    assert.deepEqual(vault.credentials('b', sealed, secure), [])
-    assert.deepEqual(vault.credentials('a', sealed, secure), [login])
-    const reopened = new SecretVault(codec)
-    assert.equal(reopened.visible('a', sealed, secure).secrets[0].saved, secure)
-    for (const change of [
-      { ssh: { ...login.ssh, port: 80 } },
-      { ssh: { ...login.ssh, host: 'dev@other' } },
-      { name: 'OTHER' },
-    ]) {
-      assert.deepEqual(
-        vault.credentials('a', { ...sealed, secrets: [{ ...sealed.secrets[0], ...change }] }, secure),
-        [],
-      )
-      assert.throws(
-        () =>
-          vault.seal(
-            'a',
-            { ...visible, secrets: [{ ...visible.secrets[0], ...change }] },
-            sealed,
-            secure,
-          ),
-        /secret/,
-      )
-    }
-    vault.forget('a')
-    if (!secure) assert.deepEqual(vault.credentials('a', sealed, false), [])
-  }
 })

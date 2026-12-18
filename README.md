@@ -2,7 +2,7 @@
 
 ClineGUI is a desktop coding and systems engineering assistant for Windows 11 and Ubuntu. Connect the local Cline SDK to your own OpenAI-compatible Chat Completions endpoint. Work in a repository, edit documents, run commands and review tool output from one window.
 
-[Published releases](https://github.com/aurelienizl/ClineGUI/releases) · [Release notes](docs/releases/1.3.0.md) · [Development](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md)
+[Published releases](https://github.com/aurelienizl/ClineGUI/releases) · [Release notes](docs/releases/1.3.1.md) · [Development](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md)
 
 ## Install
 
@@ -10,8 +10,8 @@ Download the installer for your platform and `SHA256SUMS` from the release. Both
 
 | Platform                  | Check the download                                                               | Install                                                                                                                                    |
 | ------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Windows 11 x64            | In PowerShell, run `Get-FileHash .\ClineGUI-1.3.0-win-x64.exe -Algorithm SHA256` | Run `ClineGUI-1.3.0-win-x64.exe` as your normal user. The installer uses your profile and requests no elevation. Open ClineGUI from Start. |
-| Ubuntu Desktop 24.04+ x64 | Run `sha256sum cline-gui_1.3.0_amd64.deb`                                        | From the download directory run `sudo apt install ./cline-gui_1.3.0_amd64.deb`. Launch `cline-gui` as your normal user.                    |
+| Windows 11 x64            | In PowerShell, run `Get-FileHash .\ClineGUI-1.3.1-win-x64.exe -Algorithm SHA256` | Run `ClineGUI-1.3.1-win-x64.exe` as your normal user. The installer uses your profile and requests no elevation. Open ClineGUI from Start. |
+| Ubuntu Desktop 24.04+ x64 | Run `sha256sum cline-gui_1.3.1_amd64.deb`                                        | From the download directory run `sudo apt install ./cline-gui_1.3.1_amd64.deb`. Launch `cline-gui` as your normal user.                    |
 
 Electron, Node and the SSH client are bundled. APT installs Git and ripgrep on Ubuntu. On Windows, put Git, ripgrep and any needed project tools on PATH. The app version appears beside the logo.
 
@@ -52,13 +52,12 @@ Open **Task memory** in the top bar. Each conversation has its own memory. Click
 
 **Task instructions** are editable only by you. Up to 8,000 characters are sent on every turn, even after compaction. The notebook holds 64,000 characters. With tools enabled, each turn starts with a 4,000-character preview and the model can load the rest with `notebook_read`.
 
-**Variables & secrets** is a searchable table. Names use uppercase letters, digits and underscores and must start with a letter or underscore. For example, add `HOST` with value `build-01.internal`. The model can list variables and secret names in Plan or Act. In Act it can create, update and delete ordinary variables. Only you can manage secrets.
+**Variables** store plain-text values for reuse within a conversation. The model sees their values each turn. In Plan and Act it can refresh them with `variables_read`. In Act it can create, update and delete them under your tool approval settings.
 
-- Use `{{HOST}}` in commands, jobs and MCP string arguments. Expansion runs once before approval. Review the expanded command, including shell quoting. Unknown names stop the call. References in chat, notebook text and file edits stay literal.
-- For SSH, select **Add secret**, name it `SSH_PASSWORD`, and enter the password, exact login (for example `alice@build-01.internal`) and port. The model can call the bundled SSH tool with `{"host":"alice@{{HOST}}","port":22,"password":"{{SSH_PASSWORD}}","command":"hostname"}`. Approval shows the expanded target and the secret reference. Changing the host, user or port to another destination blocks that credential.
-- Only the bundled SSH password field currently accepts secret references. **Store only** keeps a named secret unavailable to tools. Re-create the entry to change its binding. The app encrypts saved secrets with OS storage where available. Otherwise re-enter them after restarting. Instructions and secret changes apply on the next turn.
+- Save confirmed values you expect to reuse, such as `HOST` = `build-01.internal` or `SERVICE` = `nginx`. Use up to 64 uppercase letters, digits and underscores. Start with a letter or underscore.
+- Use `{{HOST}}` in commands, jobs and MCP string arguments. For example, `ssh_exec` can use `{"host":"alice@{{HOST}}","command":"uptime"}`. Expansion runs once before approval. Review the resolved target and shell quoting. Unknown names stop the call. References in chat, notebook text and built-in file edits stay literal.
 
-Notebook text, instructions, variable values and saved output are plain text. Keep credentials out of these fields and chat. Draft task memory from pre-release builds is not imported. Back up your profile before upgrading.
+Notebook text, instructions, variable values and saved output are plain text. Keep credentials out of these fields and chat.
 
 ### Background jobs and saved output
 
@@ -113,11 +112,11 @@ The installer supplies a standalone `ssh-mcp` executable and registers it as a *
 
 To restore it, add a local command named `ssh` and choose the executable under `resources/defaults/bin` in the installation directory. On Windows, set the working directory to that folder and use `.\ssh-mcp.exe` as the executable.
 
-1. Use a private key, SSH agent or [named SSH secret](#task-memory). Obtain the server's verified public host key from your administrator and put it in `~/.ssh/known_hosts` under the actual hostname or IP. Use `[hostname]:port` for a nonstandard port. The [SSH setup guide](extensions/README.md#ssh) covers aliases, key locations and jump hosts. Linux and Windows accept the same tool arguments and SSH configuration syntax.
+1. Use a private key or SSH agent. Obtain the server's verified public host key from your administrator and put it in `~/.ssh/known_hosts` under the actual hostname or IP. Use `[hostname]:port` for a nonstandard port. The [SSH setup guide](extensions/README.md#ssh) covers aliases, key locations and jump hosts. Linux and Windows accept the same tool arguments and SSH configuration syntax.
 2. In **Act**, specify the target and symptom. Calling `ssh_exec` with just `host` checks the remote hostname and account using `hostname && whoami`. Supply `command` to run a specific check. You can also specify a `port`. Calls use a fresh shell by default. Supply a shell name to reuse a noninteractive POSIX session for up to five idle minutes.
 3. Review each command. **Auto-approve all** also allows remote changes without prompting. Commands and results enter the conversation and can reach your model provider. Keep secrets out of both.
 
-Foreground operations default to 30 seconds. To change this, add an argument such as `-timeout=60s` and adjust the MCP timeout in the server editor. Custom arguments or environment entries disable named SSH passwords. Use a key or agent with those settings. A stopped or timed-out SSH connection can leave remote work running. Verify state before retrying. Output over 1 MiB per foreground command stream aborts the call.
+Foreground operations default to 30 seconds. To change this, add an argument such as `-timeout=60s` and adjust the MCP timeout in the server editor. A stopped or timed-out SSH connection can leave remote work running. Verify state before retrying. Output over 1 MiB per foreground command stream aborts the call.
 
 For longer remote operations, ask the model to start `ssh_job_start` and check or cancel that ID with `ssh_job` in the same conversation. SSH jobs are managed in chat, separately from the local jobs panel. The SSH plugin keeps up to 8 MiB per job until 15 minutes after completion. Its process closes after an hour of inactivity, server edits, task deletion or app exit. Closing the connection cannot guarantee termination on the host.
 

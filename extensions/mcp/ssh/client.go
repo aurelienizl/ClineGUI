@@ -91,9 +91,6 @@ func (t target) connect(ctx context.Context, jump *ssh.Client) (*ssh.Client, err
 			return t.signers(ctx), nil
 		})},
 	}
-	if t.password != "" {
-		config.Auth = append(config.Auth, ssh.Password(t.password))
-	}
 	var conn net.Conn
 	if jump == nil {
 		conn, err = (&net.Dialer{}).DialContext(ctx, "tcp", t.address)

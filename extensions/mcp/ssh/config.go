@@ -15,7 +15,6 @@ import (
 )
 
 type target struct {
-	password                                   string
 	address, username, knownHosts, hostKeyName string
 	jump                                       string
 	identities                                 []string

@@ -1,6 +1,6 @@
 import { createTool } from '@cline/sdk'
 import { type Notes } from '../shared/task.ts'
-import { sharedValues, type TaskStore } from './task-store.ts'
+import type { TaskStore } from './task-store.ts'
 
 const failure = (output: string) => ({ isError: true, output })
 const schema = (...fields: string[]) => ({
@@ -29,12 +29,12 @@ export function notebookTools(
   const list = createTool({
     name: 'variables_read',
     description:
-      'List task variables, secret names and permitted destinations. Secret contents stay local.',
+      'Read current task variable names and plain-text values before reusing or changing them.',
     inputSchema: schema(),
     executionMode: 'sequential',
     execute: async () => {
       current = await store.notes()
-      return { output: sharedValues(current) }
+      return { output: { variables: current.variables } }
     },
   })
   if (!act) return [read, list]
@@ -88,12 +88,10 @@ export function notebookTools(
       name: remove ? 'variable_delete' : 'variable_set',
       description: remove
         ? 'Delete a task variable by name.'
-        : 'Create or update a shared non-secret variable. Use uppercase names such as HOST. Never store credentials.',
+        : 'Save a confirmed, reusable task value under an uppercase name such as HOST. Values are plain text. Never store credentials.',
       inputSchema: remove ? schema('name') : schema('name', 'value'),
       execute: async (input: unknown) => {
         const { name, value } = input as { name: string; value: string }
-        if (current.secrets.some((row) => row.name === name))
-          return failure('Only the user can edit secrets.')
         const variables = current.variables.slice()
         const index = variables.findIndex((row) => row.name === name)
         if (remove) {
