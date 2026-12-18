@@ -200,7 +200,7 @@ desktop(
     await content.filter({ hasText: 'bbbb' }).waitFor()
     assert.equal(await content.textContent(), '😀' + suffix)
     await remove()
-    await viewer.locator('.entries button').waitFor()
+    await viewer.locator('.entries button:only-child').waitFor()
     await click('Close jobs')
     await open()
     const missing = viewer.getByText('This saved output is no longer available.')
