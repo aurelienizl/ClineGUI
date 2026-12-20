@@ -2,7 +2,7 @@
 
 ClineGUI is a desktop coding and systems engineering assistant for Windows 11 and Ubuntu. Connect the local Cline SDK to your own OpenAI-compatible Chat Completions endpoint. Work in a repository, edit documents, run commands and review tool output from one window.
 
-[Published releases](https://github.com/aurelienizl/ClineGUI/releases) · [Release notes](docs/releases/1.3.1.md) · [Development](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md)
+[Published releases](https://github.com/aurelienizl/ClineGUI/releases) · [Release notes](docs/releases/1.4.0.md) · [Development](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md)
 
 ## Install
 
@@ -10,10 +10,10 @@ Download the installer for your platform and `SHA256SUMS` from the release. Both
 
 | Platform                  | Check the download                                                               | Install                                                                                                                                    |
 | ------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Windows 11 x64            | In PowerShell, run `Get-FileHash .\ClineGUI-1.3.1-win-x64.exe -Algorithm SHA256` | Run `ClineGUI-1.3.1-win-x64.exe` as your normal user. The installer uses your profile and requests no elevation. Open ClineGUI from Start. |
-| Ubuntu Desktop 24.04+ x64 | Run `sha256sum cline-gui_1.3.1_amd64.deb`                                        | From the download directory run `sudo apt install ./cline-gui_1.3.1_amd64.deb`. Launch `cline-gui` as your normal user.                    |
+| Windows 11 x64            | In PowerShell, run `Get-FileHash .\ClineGUI-1.4.0-win-x64.exe -Algorithm SHA256` | Run `ClineGUI-1.4.0-win-x64.exe` as your normal user. The installer uses your profile and requests no elevation. Open ClineGUI from Start. |
+| Ubuntu Desktop 24.04+ x64 | Run `sha256sum cline-gui_1.4.0_amd64.deb`                                        | From the download directory run `sudo apt install ./cline-gui_1.4.0_amd64.deb`. Launch `cline-gui` as your normal user.                    |
 
-Electron, Node and the SSH client are bundled. APT installs Git and ripgrep on Ubuntu. On Windows, put Git, ripgrep and any needed project tools on PATH. The app version appears beside the logo.
+Electron and Node are bundled. APT installs Git, ripgrep and the OpenSSH client on Ubuntu. Windows users need the [OpenSSH Client optional feature](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_install_firstuse) for SSH work. On Windows, put Git, ripgrep and any needed project tools on PATH. The app version appears beside the logo.
 
 ## Connect and work
 
@@ -79,16 +79,17 @@ Use Git for recovery. Commit important work before an editing task, and review `
 
 ## Customize
 
-Open **Customize** with `Ctrl+.` between turns. **Global** entries apply across folders. **Workspace** entries apply to the selected folder. New profiles include one MCP server, an engineering rule and four diagnostic skills. The **Workflows** tab starts empty. Create your own under **Customize → Workflows**.
+Open **Customize** with `Ctrl+.` between turns. **Global** entries apply across folders. **Workspace** entries apply to the selected folder. New profiles include one MCP server, an engineering rule, four diagnostic skills and a change review workflow. Create your own under **Customize → Workflows**.
 
-| Entry                     | Purpose                                                                                    | Example                                                                |
-| ------------------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
-| MCP · `ssh`               | Runs remote commands, background jobs and SFTP in Act.                                     | “Check uptime on staging via SSH.”                                     |
-| Rule · `engineering`      | Guides concise answers, clarification, evidence collection, safe changes and verification. | Adapt it to your team's runbook.                                       |
-| Skill · `systemd-service` | Correlates unit state, exit codes and journal events.                                      | `/skill systemd-service Why is api.service restarting on web-1?`       |
-| Skill · `host-pressure`   | Distinguishes CPU, memory and I/O pressure.                                                | `/skill host-pressure Investigate slow requests on web-1.`             |
-| Skill · `disk-usage`      | Checks blocks, inodes, quotas and deleted open files.                                      | `/skill disk-usage Why can't the app write to /var on web-1?`          |
-| Skill · `network-path`    | Locates DNS, TCP, TLS or HTTP errors from the affected client.                             | `/skill network-path Check https://api.example.com/health from web-1.` |
+| Entry                      | Purpose                                                                                    | Example                                                                |
+| -------------------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
+| MCP · `ssh`                | Runs remote commands, background jobs and SFTP in Act.                                     | “Check uptime on staging via SSH.”                                     |
+| Workflow · `change-review` | Delegates separate correctness and test coverage reviews.                                  | `/change-review Review the changes in src/parser.ts`                   |
+| Rule · `engineering`       | Guides concise answers, clarification, evidence collection, safe changes and verification. | Adapt it to your team's runbook.                                       |
+| Skill · `systemd-service`  | Correlates unit state, exit codes and journal events.                                      | `/skill systemd-service Why is api.service restarting on web-1?`       |
+| Skill · `host-pressure`    | Distinguishes CPU, memory and I/O pressure.                                                | `/skill host-pressure Investigate slow requests on web-1.`             |
+| Skill · `disk-usage`       | Checks blocks, inodes, quotas and deleted open files.                                      | `/skill disk-usage Why can't the app write to /var on web-1?`          |
+| Skill · `network-path`     | Locates DNS, TCP, TLS or HTTP errors from the affected client.                             | `/skill network-path Check https://api.example.com/health from web-1.` |
 
 Each profile imports a server name or instruction path once. Deleted entries stay deleted. The [extensions directory](extensions/README.md) contains the defaults included in the installer. Custom servers, modified instructions and user workflows stay in place. Existing entries with the same name take precedence. You can disable or remove the new defaults.
 
@@ -106,21 +107,32 @@ Global instructions use the same subdirectories under `cline` in the application
 
 Changes take effect on the next prompt. After compaction or reopening a task, ClineGUI reloads enabled rules, previously invoked skills and the latest workflow from disk. Start a new task to clear task-specific instructions. Earlier messages can still contain old instructions.
 
+Workspace Markdown commands in `.claude/commands/<name>.md` also appear as read-only workflows. Use letters, digits, underscores and hyphens in the filename. A matching Cline command takes precedence. The app reads the description and body and substitutes the text after the command for `$ARGUMENTS`. Claude-specific model and tool settings have no effect. Inline shell directives stay in the prompt as text. Review imported prompts before running them.
+
+### Subagents
+
+Ask for independent work in a normal prompt or run `/change-review` with a set of files. For example, “Ask one subagent to check the parser's behavior and another to assess its tests. Summarize the gaps.” The model decides which calls to make. Give each child a distinct scope. They share the workspace, task notebook, variables and available MCP connections.
+
+- **Plan** keeps the children on read-only tools. **Act** makes edits and commands available. Use separate files for simultaneous edits.
+- **Ask every time** and **Auto-approve reads and waits** prompt before delegation. Child actions follow your normal approval preference and show the originating task. **Stop** cancels the current turn including delegated work. Check background jobs separately.
+- Expand a **Subagent result** for the report. Each run uses additional model requests. Its usage appears separately from the parent context gauge. Only the parent appears in History.
+
 ### MCP servers
 
 The installer supplies a standalone `ssh-mcp` executable and registers it as a **Local command (stdio)** named `ssh`. You can edit, disable or delete it like any other server. **Test connection** starts the executable and lists its four tools without contacting a remote host.
 
 To restore it, add a local command named `ssh` and choose the executable under `resources/defaults/bin` in the installation directory. On Windows, set the working directory to that folder and use `.\ssh-mcp.exe` as the executable.
 
-1. Use a private key or SSH agent. Obtain the server's verified public host key from your administrator and put it in `~/.ssh/known_hosts` under the actual hostname or IP. Use `[hostname]:port` for a nonstandard port. The [SSH setup guide](extensions/README.md#ssh) covers aliases, key locations and jump hosts. Linux and Windows accept the same tool arguments and SSH configuration syntax.
-2. In **Act**, specify the target and symptom. Calling `ssh_exec` with just `host` checks the remote hostname and account using `hostname && whoami`. Supply `command` to run a specific check. You can also specify a `port`. Calls use a fresh shell by default. Supply a shell name to reuse a noninteractive POSIX session for up to five idle minutes.
-3. Review each command. **Auto-approve all** also allows remote changes without prompting. Commands and results enter the conversation and can reach your model provider. Keep secrets out of both.
+1. Verify the host key independently and connect once in a terminal to establish trust. OpenSSH uses your SSH config, agent and keys. To specify a key, add `SSH_IDENTITY_FILE` under **Customize → MCP servers → ssh → Environment variables**.
+2. For password login, set `SSH_HOST`, `SSH_USER` and `SSH_PASSWORD` there. Set `SSH_PORT` for a nonstandard port. Use one registration per password destination. The [SSH setup guide](extensions/README.md#ssh) covers aliases, jump hosts and login options.
+3. In **Act**, ask for a remote identity check. With a configured destination, `ssh_exec` takes `{}` to check the hostname and user, or `{"command":"uptime"}` to run a command. Otherwise include `host` and optionally `port`. A named POSIX shell retains state for five idle minutes.
+4. Review each command. **Auto-approve all** also allows remote changes without prompting. Commands and results enter the conversation and can reach your model provider. Keep secrets out of both.
 
 Foreground operations default to 30 seconds. To change this, add an argument such as `-timeout=60s` and adjust the MCP timeout in the server editor. A stopped or timed-out SSH connection can leave remote work running. Verify state before retrying. Output over 1 MiB per foreground command stream aborts the call.
 
 For longer remote operations, ask the model to start `ssh_job_start` and check or cancel that ID with `ssh_job` in the same conversation. SSH jobs are managed in chat, separately from the local jobs panel. The SSH plugin keeps up to 8 MiB per job until 15 minutes after completion. Its process closes after an hour of inactivity, server edits, task deletion or app exit. Closing the connection cannot guarantee termination on the host.
 
-Use `ssh_files` for SFTP directory listings, partial reads, revision-checked text writes and binary transfers. Review the host, paths and direction before approving. See [SSH v2 tools](extensions/README.md#ssh-v2-tools) for limits and examples.
+Use `ssh_files` for SFTP directory listings, partial reads, revision-checked text writes and binary transfers. Review the host, paths and direction before approving. See [SSH tools](extensions/README.md#ssh-tools) for limits and examples.
 
 To add another server, choose a local executable (stdio), Streamable HTTP or SSE. Enter one argument per line for local commands. **Test connection** starts the process or contacts the server to list its tools. A failed connection appears in chat and the other tools remain available.
 

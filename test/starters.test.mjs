@@ -42,6 +42,7 @@ test('Make builds isolated x64 bundles with matching executable paths', async ()
       assert.equal(bytes.readUInt32BE(0), 0x7f454c46)
       assert.equal(bytes.readUInt16LE(18), 62)
     }
+    assert.ok(config.files.includes('workflows/change-review.md'))
     for (const file of config.files) await readFile(join(folder, 'instructions', file))
     assert.ok(!(await readdir(folder, { recursive: true })).some((path) => path.endsWith('.go')))
   }

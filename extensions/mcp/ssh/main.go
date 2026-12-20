@@ -29,7 +29,7 @@ type arguments struct {
 	Length                                int
 }
 type service struct {
-	pool    pool
+	shells  shellPool
 	jobs    sync.Map
 	life    context.Context
 	workers sync.WaitGroup
@@ -41,17 +41,35 @@ func descriptor(name, description string, fields object, required ...string) obj
 func descriptors() object {
 	str := object{"type": "string"}
 	integer := object{"type": "integer", "minimum": 0}
-	host := func(fields object) object {
-		fields["host"] = object{"type": "string", "description": "SSH alias, hostname or IP, optionally user@host"}
-		fields["port"] = object{"type": "integer", "minimum": 1, "maximum": 65535}
-		return fields
+	remote := func(name, description string, fields object, required ...string) object {
+		if os.Getenv("SSH_HOST") != "" {
+			description = "Use the configured SSH destination. " + description
+			if required == nil {
+				required = []string{}
+			}
+		} else {
+			fields["host"] = object{"type": "string", "description": "SSH alias, hostname or IP, optionally user@host"}
+			required = append(required, "host")
+			if os.Getenv("SSH_PORT") == "" {
+				fields["port"] = object{"type": "integer", "minimum": 1, "maximum": 65535}
+			}
+		}
+		return descriptor(name, description, fields, required...)
 	}
-	return object{"tools": []object{
-		descriptor("ssh_exec", "Verify identity with host only or execute a command. Fresh shell by default. Optional shell name reuses a POSIX shell and its directory and exports for 5 idle minutes. Never send credentials.", host(object{"command": str, "shell": str}), "host"),
-		descriptor("ssh_files", "SFTP on an absolute remote path. List a directory, read UTF-8 by byte offset and length (up to 256 KiB), or write UTF-8 using revision from read or 'new' to create. Upload/download binary files using absolute localPath and a new destination.", host(object{"action": object{"enum": []string{"list", "read", "write", "upload", "download"}, "type": "string"}, "path": str, "offset": integer, "length": integer, "content": str, "revision": str, "localPath": str}), "host", "action", "path"),
-		descriptor("ssh_job_start", "Run a remote command in the background. Use ssh_job to read incremental output or cancel. Jobs live in the current plugin process.", host(object{"command": str}), "host", "command"),
-		descriptor("ssh_job", "Read remote job status and incremental output from byte offset, or cancel the SSH channel. Check remote state after cancellation.", object{"id": str, "offset": integer, "action": object{"type": "string", "enum": []string{"read", "cancel"}}}, "id", "action"),
-	}}
+	tools := []object{
+		remote("ssh_exec", "Omit command to verify identity, or supply a remote command. Fresh shell by default. Optional shell name reuses a POSIX shell and its directory and exports for 5 idle minutes. Never send credentials.",
+			object{"command": str, "shell": str}),
+		remote("ssh_files", "SFTP on an absolute remote path. List a directory, read UTF-8 by byte offset and length (up to 256 KiB), or write UTF-8 using revision from read or 'new' to create. Upload/download binary files using absolute localPath and a new destination.",
+			object{
+				"action": object{"enum": []string{"list", "read", "write", "upload", "download"}, "type": "string"},
+				"path":   str, "offset": integer, "length": integer, "content": str, "revision": str, "localPath": str,
+			}, "action", "path"),
+		remote("ssh_job_start", "Run a remote command in the background. Use ssh_job to read incremental output or cancel. Jobs live in the current plugin process.",
+			object{"command": str}, "command"),
+		descriptor("ssh_job", "Read remote job status and incremental output from byte offset, or cancel the SSH channel. Check remote state after cancellation.",
+			object{"id": str, "offset": integer, "action": object{"type": "string", "enum": []string{"read", "cancel"}}}, "id", "action"),
+	}
+	return object{"tools": tools}
 }
 
 type output struct {
@@ -87,11 +105,8 @@ func (s *service) run(ctx context.Context, name string, args json.RawMessage) (s
 	if name == "ssh_job" {
 		return s.poll(input)
 	}
-	if !destination.MatchString(input.Host) {
-		return "Specify an SSH alias, hostname or IP, optionally prefixed with user@.", true
-	}
-	if input.Port != nil && (*input.Port < 1 || *input.Port > 65535) {
-		return "Choose an SSH port between 1 and 65535.", true
+	if err := input.resolve(); err != nil {
+		return err.Error(), true
 	}
 	if input.Shell != "" && (name != "ssh_exec" || !shellName.MatchString(input.Shell)) {
 		return "Use letters, numbers, underscores or hyphens for the shell name.", true
@@ -112,7 +127,7 @@ func (s *service) run(ctx context.Context, name string, args json.RawMessage) (s
 		return s.start(input)
 	}
 	stdout, stderr := &output{cancel: cancel}, &output{cancel: cancel}
-	status, err := s.pool.execute(ctx, input, stdout, stderr)
+	status, err := s.execute(ctx, input, stdout, stderr)
 	if stdout.total > 1024*1024 || stderr.total > 1024*1024 {
 		return "SSH output exceeded 1 MiB. Narrow the query. Remote state is unknown.", true
 	}
@@ -156,11 +171,14 @@ func reply(id json.RawMessage, result any) {
 }
 
 func main() {
+	if askpass() {
+		return
+	}
 	flag.Parse()
 	var running sync.Map
 	var workers sync.WaitGroup
 	ctx, stop := context.WithCancel(context.Background())
-	svc := service{pool: pool{idle: make(map[string]*routeConn), busy: make(map[string]bool)}, life: ctx}
+	svc := service{life: ctx}
 	input := bufio.NewScanner(os.Stdin)
 	input.Buffer(nil, 2*1024*1024)
 	for input.Scan() {
@@ -178,7 +196,7 @@ func main() {
 		}
 		switch req.Method {
 		case "initialize":
-			reply(req.ID, object{"protocolVersion": req.Params.ProtocolVersion, "capabilities": object{"tools": object{}}, "serverInfo": object{"name": "ssh-mcp", "version": "2"}})
+			reply(req.ID, object{"protocolVersion": req.Params.ProtocolVersion, "capabilities": object{"tools": object{}}, "serverInfo": object{"name": "ssh-mcp", "version": "3"}})
 		case "ping":
 			reply(req.ID, object{})
 		case "tools/list":
@@ -208,5 +226,5 @@ func main() {
 	stop()
 	workers.Wait()
 	svc.workers.Wait()
-	svc.pool.close()
+	svc.shells.close()
 }

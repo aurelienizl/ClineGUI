@@ -1,7 +1,11 @@
 <script lang="ts">
   import { ShieldCheck } from '@lucide/svelte'
-  let { input, name, approve }: { input: string; name: string; approve: (approved: boolean) => void } =
-    $props()
+  let {
+    input,
+    name,
+    approve,
+    source,
+  }: { source?: string; input: string; name: string; approve: (approved: boolean) => void } = $props()
   function editorChange(input: string) {
     try {
       const value = JSON.parse(input)
@@ -16,6 +20,7 @@
 
 <div class="review">
   <div class="row"><ShieldCheck />Review · {name}</div>
+  {#if source}<small>Subagent · {source}</small>{/if}
   {#if change}
     <div class="changes">
       <b>{change.path}</b>{#if change.insert_line}

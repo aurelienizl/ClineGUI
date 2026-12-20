@@ -3,112 +3,159 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
-	"net"
 	"os"
-	"runtime"
+	"os/exec"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
-
-	"github.com/skeema/knownhosts"
-	"golang.org/x/crypto/ssh"
-	"golang.org/x/crypto/ssh/agent"
 )
 
-func openAgent(ctx context.Context, socket string) (io.ReadWriteCloser, error) {
-	if runtime.GOOS == "windows" {
-		return os.OpenFile(socket, os.O_RDWR, 0)
+// A configured destination is fixed for this MCP registration. A model may
+// omit it or repeat it but cannot redirect a configured password.
+func (in *arguments) resolve() error {
+	host, user, password := os.Getenv("SSH_HOST"), os.Getenv("SSH_USER"), os.Getenv("SSH_PASSWORD")
+	if host != "" {
+		if user != "" && !strings.Contains(host, "@") {
+			host = user + "@" + host
+		}
+		if in.Host != "" && in.Host != host && in.Host != os.Getenv("SSH_HOST") {
+			return errors.New("Use the configured SSH_HOST or omit host.")
+		}
+		in.Host = host
+	} else if user != "" && in.Host != "" && !strings.Contains(in.Host, "@") {
+		in.Host = user + "@" + in.Host
 	}
-	return (&net.Dialer{}).DialContext(ctx, "unix", socket)
+	if !destination.MatchString(in.Host) {
+		return errors.New("Specify an SSH alias, hostname or IP, optionally prefixed with user@.")
+	}
+	if password != "" && (host == "" || !strings.Contains(host, "@")) {
+		return errors.New("SSH_PASSWORD requires SSH_HOST and an explicit account (SSH_USER or user@host).")
+	}
+	if strings.ContainsAny(password, "\r\n") {
+		return errors.New("SSH_PASSWORD must be a single line.")
+	}
+	if host != "" && password == "" && os.Getenv("SSH_PORT") == "" && in.Port != nil {
+		return errors.New("Omit port for the configured SSH destination, or configure SSH_PORT.")
+	}
+	if p := os.Getenv("SSH_PORT"); p != "" || password != "" {
+		if p == "" {
+			p = "22"
+		}
+		port, err := strconv.Atoi(p)
+		if err != nil || in.Port != nil && *in.Port != port {
+			return errors.New("Use the configured SSH port.")
+		}
+		in.Port = &port
+	}
+	if in.Port != nil && (*in.Port < 1 || *in.Port > 65535) {
+		return errors.New("Choose an SSH port between 1 and 65535.")
+	}
+	return nil
 }
 
-func (t target) signers(ctx context.Context) []ssh.Signer {
-	var keys, available []ssh.Signer
-	if t.agentSocket != "" {
-		if socket, err := openAgent(ctx, t.agentSocket); err == nil {
-			context.AfterFunc(ctx, func() { socket.Close() })
-			available, _ = agent.NewClient(socket).Signers()
-		}
+// OpenSSH starts this same executable in askpass mode. Never answer host key,
+// passphrase or interactive challenges with an account password.
+func askpass() bool {
+	if os.Getenv("CLINE_SSH_ASKPASS") != "1" {
+		return false
 	}
-	for _, path := range t.identities {
-		info, err := os.Stat(path)
-		if err != nil || !info.Mode().IsRegular() || info.Size() > 1<<20 {
-			continue
-		}
-		data, err := os.ReadFile(path)
+	if len(os.Args) != 2 || !strings.HasSuffix(strings.ToLower(strings.TrimSpace(os.Args[1])), "password:") {
+		os.Exit(1)
+	}
+	fmt.Println(os.Getenv("CLINE_SSH_PASSWORD"))
+	return true
+}
+
+func (in arguments) client(ctx context.Context, subsystem bool, command string) (*exec.Cmd, error) {
+	program := systemSSH()
+	if _, err := os.Stat(program); err != nil {
+		return nil, errors.New("OpenSSH client unavailable. Install the system OpenSSH client or enable it in Windows Optional Features.")
+	}
+	args := []string{"-T", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=10", "-o", "ClearAllForwardings=yes", "-o", "ForwardAgent=no", "-o", "PermitLocalCommand=no"}
+	if file := os.Getenv("SSH_CONFIG"); file != "" {
+		args = append(args, "-F", file)
+	}
+	if in.Port != nil {
+		args = append(args, "-p", strconv.Itoa(*in.Port))
+	}
+	env := os.Environ()
+	if os.Getenv("SSH_PASSWORD") != "" {
+		self, err := os.Executable()
 		if err != nil {
-			continue
+			return nil, err
 		}
-		key, err := ssh.ParsePrivateKey(data)
-		if err == nil {
-			if runtime.GOOS == "windows" || info.Mode().Perm()&0077 == 0 {
-				keys = append(keys, key)
-			}
-			continue
-		}
-		// An encrypted key or a public file can select an agent identity.
-		pub, _, _, _, _ := ssh.ParseAuthorizedKey(data)
-		if encrypted, ok := errors.AsType[*ssh.PassphraseMissingError](err); ok {
-			pub = encrypted.PublicKey
-		}
-		if pub != nil {
-			for i, signer := range available {
-				if ssh.FingerprintSHA256(signer.PublicKey()) == ssh.FingerprintSHA256(pub) {
-					keys = append(keys, signer)
-					available = slices.Delete(available, i, i+1)
-					break
-				}
-			}
+		args = append(args, "-o", "BatchMode=no", "-o", "PreferredAuthentications=password", "-o", "NumberOfPasswordPrompts=1", "-o", "ProxyCommand=none", "-o", "ControlPath=none")
+		// Avoid accidentally forwarding SSH_PASSWORD through a user's SendEnv SSH_*.
+		env = slices.DeleteFunc(env, func(v string) bool { key, _, _ := strings.Cut(v, "="); return strings.EqualFold(key, "SSH_PASSWORD") })
+		env = append(env, "CLINE_SSH_PASSWORD="+os.Getenv("SSH_PASSWORD"), "CLINE_SSH_ASKPASS=1", "SSH_ASKPASS="+self, "SSH_ASKPASS_REQUIRE=force", "DISPLAY=clinegui:0")
+	} else {
+		args = append(args, "-o", "BatchMode=yes")
+		if file := os.Getenv("SSH_IDENTITY_FILE"); file != "" {
+			args = append(args, "-i", file, "-o", "IdentitiesOnly=yes")
 		}
 	}
-	if !t.identitiesOnly {
-		keys = append(keys, available...)
+	if subsystem {
+		args = append(args, "-s")
 	}
-	return keys
+	cmd := exec.CommandContext(ctx, program, append(args, "--", in.Host, command)...)
+	configureProcess(cmd)
+	cmd.Env = env
+	cmd.WaitDelay = 2 * time.Second
+	return cmd, nil
 }
 
-func (t target) connect(ctx context.Context, jump *ssh.Client) (*ssh.Client, error) {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	db, err := knownhosts.NewDB(t.knownHosts)
+func (s *service) execute(ctx context.Context, in arguments, stdout, stderr io.Writer) (int, error) {
+	if in.Shell != "" {
+		return s.shells.execute(ctx, in, stdout)
+	}
+	cmd, err := in.client(ctx, false, in.Command)
 	if err != nil {
-		return nil, errors.New("Cannot read SSH known_hosts. Configure a verified host key first.")
+		return 0, err
 	}
-	algorithms := db.HostKeyAlgorithms(t.hostKeyName)
-	if len(algorithms) == 0 {
-		return nil, errors.New("Unknown SSH host. Verify its key independently and add it to known_hosts.")
-	}
-	supported := ssh.SupportedAlgorithms().HostKeys
-	algorithms = slices.DeleteFunc(algorithms, func(a string) bool { return !slices.Contains(supported, a) })
-	if len(algorithms) == 0 {
-		return nil, errors.New("No supported SSH host key in known_hosts.")
-	}
-	config := &ssh.ClientConfig{
-		User:              t.username,
-		HostKeyCallback:   db.HostKeyCallback(),
-		HostKeyAlgorithms: algorithms,
-		Auth: []ssh.AuthMethod{ssh.PublicKeysCallback(func() ([]ssh.Signer, error) {
-			return t.signers(ctx), nil
-		})},
-	}
-	var conn net.Conn
-	if jump == nil {
-		conn, err = (&net.Dialer{}).DialContext(ctx, "tcp", t.address)
-	} else {
-		conn, err = jump.DialContext(ctx, "tcp", t.address)
-	}
-	if err != nil {
-		return nil, errors.New("SSH connection failed. Check the host, port and network.")
-	}
-	// A tunneled connection has no SetDeadline support.
-	stop := context.AfterFunc(ctx, func() { conn.Close() })
-	defer stop()
-	transport, channels, requests, err := ssh.NewClientConn(conn, t.hostKeyName, config)
-	if err != nil {
-		if knownhosts.IsHostKeyChanged(err) {
-			return nil, errors.New("SSH host key changed. Stop and verify the host independently.")
+	cmd.Stdout, cmd.Stderr = stdout, stderr
+	if err := cmd.Run(); err != nil {
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
+			return exit.ExitCode(), nil
 		}
-		return nil, errors.New("SSH handshake failed. Verify the host key, account and authentication method.")
+		return 0, errors.New("OpenSSH could not execute the command. Check the client installation and connection.")
 	}
-	return ssh.NewClient(transport, channels, requests), nil
+	return 0, nil
+}
+
+// SFTP and persistent shells use an OpenSSH subprocess with two pipes.
+type pipe struct {
+	cmd    *exec.Cmd
+	input  io.WriteCloser
+	output io.ReadCloser
+}
+
+func (in arguments) openPipe(ctx context.Context, subsystem bool, command string) (*pipe, error) {
+	cmd, err := in.client(ctx, subsystem, command)
+	if err != nil {
+		return nil, err
+	}
+	input, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, err
+	}
+	output, err := cmd.StdoutPipe()
+	if err != nil {
+		input.Close()
+		return nil, err
+	}
+	if err = cmd.Start(); err != nil {
+		input.Close()
+		output.Close()
+		return nil, err
+	}
+	return &pipe{cmd, input, output}, nil
+}
+func (p *pipe) close() {
+	p.input.Close()
+	p.output.Close()
+	p.cmd.Process.Kill()
+	p.cmd.Wait()
 }

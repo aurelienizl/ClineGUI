@@ -53,7 +53,7 @@ export type Turn = {
   mode: 'act' | 'plan'
   edit?: { sourceIndex: number; before: string }
 }
-export type Approval = { kind: 'ask'; id: string; name: string; input: string }
+export type Approval = { kind: 'ask'; source?: string; id: string; name: string; input: string }
 export type Question = { kind: 'question'; id: string; question: string; options: string[] }
 export type Interaction = Approval | Question
 export type EventData =

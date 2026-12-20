@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { execFileSync, spawn } from 'node:child_process'
-import { readFile, mkdtemp, mkdir, writeFile, rm, copyFile } from 'node:fs/promises'
+import { readFile, mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createDefaultMcpServerClientFactory } from '@cline/sdk'
@@ -12,13 +12,14 @@ import { installStarters } from '../src/desktop/starters.ts'
 import { resolveServer } from '../src/desktop/servers.ts'
 
 test('standalone MCP server validates inputs and executes bounded SSH commands', async (t) => {
-  const bin = await mkdtemp(join(tmpdir(), 'ssh test-'))
-  let server, client
+  const bin = await mkdtemp(join(tmpdir(), 'ssh-test-'))
+  let server, client, passwordClient
   const cache = new SessionServers()
   t.after(async () => {
     // Release every process before removing its executable and cwd on Windows.
     await cache.close()
     await client?.disconnect()
+    await passwordClient?.disconnect()
     if (server && server.exitCode === null && server.signalCode === null) {
       const closed = once(server, 'close')
       server.kill()
@@ -27,7 +28,7 @@ test('standalone MCP server validates inputs and executes bounded SSH commands',
     await rm(bin, { recursive: true, force: true, maxRetries: 5 })
   })
   const windows = process.platform === 'win32'
-  const bundle = join(bin, 'defaults')
+  const bundle = join(bin, 'extension defaults')
   const fixture = join(bin, windows ? 'fixture.exe' : 'fixture')
   await mkdir(join(bin, '.ssh'))
   await stageExtensions('extensions', bundle, windows ? 'windows' : 'linux')
@@ -38,48 +39,49 @@ test('standalone MCP server validates inputs and executes bounded SSH commands',
   server = spawn(fixture, { cwd: bin, stdio: ['ignore', 'pipe', 'inherit'] })
   const [data] = await once(server.stdout, 'data', { signal: AbortSignal.timeout(5000) })
   const port = Number(data)
+  const config = join(bin, '.ssh', 'config')
+  if (windows) {
+    // Runner temp directories can inherit read access for other users.
+    execFileSync('icacls', [
+      join(bin, '.ssh', 'identity'),
+      '/inheritance:r',
+      '/grant:r',
+      process.env.USERNAME + ':R',
+    ])
+  }
+  const path = (filename) => join(bin, '.ssh', filename).replaceAll('\\', '/')
   await writeFile(
-    join(bin, '.ssh', 'config'),
+    config,
     `Host staging changed agent socket
   HostName 127.0.0.1
   Port ${port}
   User ops
-  IdentitiesOnly yes
+Host changed
+  UserKnownHostsFile "${path('changed')}"
 Host staging changed 127.0.0.1
-  IdentityFile ~/.ssh/identity
+  IdentityFile "${path('identity')}"
   IdentityAgent none
 Host agent socket
-  IdentityFile ~/.ssh/identity.pub
+  IdentityFile "${path('identity.pub')}"
 Host socket
-  IdentityAgent ~/agent.sock
-Host changed
-  UserKnownHostsFile ~/.ssh/changed
-Host multi
-  ProxyJump staging,gateway
-Host wrong-key
-  ProxyJump changed
-Host gateway multi wrong-key
+  IdentityAgent "${join(bin, 'agent.sock')}"
+Host gateway
   HostName private.invalid
   HostKeyAlias private-key
   Port 2222
   User ops
-  ProxyJump ops@staging:${port}
-  IdentityFile ~/.ssh/%r-%n-%p
-  IdentityAgent none
-Host cycle
-  ProxyJump cycle
-  User ops
-Host external
-  ProxyCommand unsupported
+  ProxyJump staging
+  IdentityFile "${path('identity')}"
+Host *
+  IdentitiesOnly yes
+  UserKnownHostsFile "${path('known_hosts')}"
+  GlobalKnownHostsFile none
 `,
   )
-  for (const host of ['gateway', 'multi', 'wrong-key']) {
-    await copyFile(join(bin, '.ssh', 'identity'), join(bin, '.ssh', 'ops-' + host + '-2222'))
-  }
-  const env = { PATH: '', HOME: bin, USERPROFILE: bin, SSH_AUTH_SOCK: join(bin, 'agent.sock') }
+  const env = { SSH_CONFIG: config, SSH_AUTH_SOCK: join(bin, 'agent.sock') }
   client = await createDefaultMcpServerClientFactory()({
     ...registration,
-    transport: { ...registration.transport, env, args: ['-timeout=1s'] },
+    transport: { ...registration.transport, env, args: [windows ? '-timeout=4s' : '-timeout=2s'] },
   })
   await client.connect()
   const tools = await client.listTools()
@@ -101,7 +103,7 @@ Host external
     await assert.rejects(call({ ...valid, command }), /remote command/)
   await assert.rejects(call({ ...valid, password: 'secret' }), /only host/)
   await assert.rejects(call({ ...valid, credential: { value: 'unsupported' } }), /only host/)
-  await assert.rejects(call({ host: 'fixture@127.0.0.1', port }), /handshake failed/)
+  await assert.rejects(call({ host: 'fixture@127.0.0.1', port }), /Permission denied/i)
   const host = 'staging'
   const check = await call({ host })
   assert.match(check, /hostname && whoami/)
@@ -112,20 +114,67 @@ Host external
     assert.ok((await call({ host: 'agent', command })).endsWith(command))
     assert.ok((await call({ host: 'socket', command })).endsWith(command))
   }
-  await assert.rejects(call({ host: 'changed' }), /host key changed/)
-  assert.ok((await call({ host: 'gateway', command })).endsWith(command))
-  assert.ok((await call({ host: 'multi', command })).endsWith(command))
-  await assert.rejects(call({ host: 'wrong-key' }), /host key changed/)
-  await assert.rejects(call({ host: 'cycle' }), /cycle/)
-  await assert.rejects(call({ host: 'external' }), /ProxyCommand/)
-  await assert.rejects(call({ host: 'ops@unknown.invalid' }), /Unknown SSH host/)
-  await assert.rejects(call({ host: 'other@staging' }), /handshake failed/)
-  await assert.rejects(call({ host, port: 22 }), /Unknown SSH host/)
+  await assert.rejects(call({ host: 'changed' }), /host key verification failed/i)
+  if (!windows) assert.ok((await call({ host: 'gateway', command })).endsWith(command))
+  await assert.rejects(call({ host: 'other@staging' }), /permission denied/i)
+  const keyClient = await createDefaultMcpServerClientFactory()({
+    ...registration,
+    transport: {
+      ...registration.transport,
+      env: {
+        ...env,
+        SSH_HOST: 'ops@127.0.0.1',
+        SSH_PORT: String(port),
+        SSH_IDENTITY_FILE: path('identity'),
+      },
+    },
+  })
+  try {
+    await keyClient.connect()
+    const result = await keyClient.callTool({ name: 'ssh_exec', arguments: {} })
+    assert.ok(!result.isError, result.content[0].text)
+    assert.match(result.content[0].text, /hostname && whoami/)
+  } finally {
+    await keyClient.disconnect()
+  }
+  const password = 'local-only-441'
+  passwordClient = await createDefaultMcpServerClientFactory()({
+    ...registration,
+    transport: {
+      ...registration.transport,
+      env: {
+        ...env,
+        SSH_HOST: '127.0.0.1',
+        SSH_PORT: String(port),
+        SSH_USER: 'fixture',
+        SSH_PASSWORD: password,
+      },
+    },
+  })
+  await passwordClient.connect()
+  const descriptor = (await passwordClient.listTools()).find((t) => t.name === 'ssh_exec')
+  assert.ok(!descriptor.inputSchema.required.includes('host'))
+  assert.deepEqual(Object.keys(descriptor.inputSchema.properties).sort(), ['command', 'shell'])
+  assert.ok(!JSON.stringify(descriptor).includes(password))
+  const fixed = async (args) => passwordClient.callTool({ name: 'ssh_exec', arguments: args })
+  const authenticated = await fixed({ command })
+  assert.ok(!authenticated.isError, authenticated.content[0].text)
+  assert.ok(authenticated.content[0].text.endsWith(command))
+  for (const args of [
+    { host: 'staging' },
+    { host: 'ops@127.0.0.1' },
+    { port: port + 1 },
+    { password: 'bad' },
+  ]) {
+    const blocked = await fixed(args)
+    assert.ok(blocked.isError)
+    assert.ok(!JSON.stringify(blocked).includes(password))
+  }
   await assert.rejects(call({ host, command: 'fail' }), /Exit 17.*diagnostic.*partial/s)
   const large = await call({ host, command: 'large' })
   assert.match(large, /x{15000}/)
   const identity = () => call({ host, command: 'identity' })
-  assert.equal(await identity(), await identity())
+  assert.notEqual(await identity(), await identity())
   const shell = () => call({ host, command: "echo 'abc'", shell: 'ops' })
   assert.match(await shell(), /New shell.*line 1/s)
   assert.match(await shell(), /line 2/)

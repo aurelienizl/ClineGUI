@@ -3,6 +3,7 @@
   import DOMPurify from 'dompurify'
   import { marked } from 'marked'
   import {
+    Network,
     NotebookPen,
     Activity,
     ArrowDown,
@@ -218,6 +219,7 @@
               {:else if issue?.state === 'recovered'}<CircleCheck />
               {:else if issue?.state === 'stopped'}<CircleStop />
               {:else if issue}<CircleAlert />
+              {:else if row.label?.startsWith('Subagent')}<Network />
               {:else}<Terminal />{/if}
               {row.label ?? 'Reasoning'}<span class="truncate">
                 {issue ? row.text.slice(0, 160).split('\n', 1)[0] : row.text.slice(0, 160)}
@@ -242,7 +244,9 @@
             </button>{/if}
           {#if row.role === 'tool' && row.progress}
             <div class="live">
-              <small><i class="ready"></i>Live output</small>
+              <small>
+                <i class="ready"></i>{row.label === 'Subagent' ? 'Subagent activity' : 'Live output'}
+              </small>
               <pre use:followOutput={row.progress}></pre>
             </div>
           {/if}
@@ -271,7 +275,12 @@
       {#if review}
         {#key review.id}
           {#if review.kind === 'question'}<Question item={review} answer={respond} />
-          {:else}<ToolApproval input={review.input} name={review.name} approve={respond} />{/if}
+          {:else}<ToolApproval
+              source={review.source}
+              input={review.input}
+              name={review.name}
+              approve={respond}
+            />{/if}
         {/key}
       {/if}
     </div>

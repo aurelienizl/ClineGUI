@@ -1,0 +1,115 @@
+import assert from 'node:assert/strict'
+import { desktop } from './fixture.mjs'
+
+const task = 'Check the project greeting'
+const delegate = { systemPrompt: 'Review a single file for readability.', task }
+desktop(
+  'subagents inherit connection settings, tool approvals and report to the parent',
+  async ({ click, send, server, page, ready }) => {
+    await click('Task memory')
+    await click('Variables 0')
+    await click('Add variable')
+    await page.getByLabel('Variable name').fill('SOURCE')
+    await page.getByLabel('Variable value').fill('hello.md')
+    await click('Save changes')
+    await page.getByRole('dialog', { name: 'Task memory' }).waitFor({ state: 'hidden' })
+    server.tool('spawn_agent', delegate)
+    await send('Ask for a second opinion')
+    await page
+      .locator('.review pre')
+      .getByText(/project greeting/)
+      .waitFor()
+    server.tool('run_commands', { commands: ['cat {{SOURCE}}'] })
+    await click('Approve')
+    await page
+      .locator('.review')
+      .getByText(/Subagent · Check the project greeting/)
+      .waitFor()
+    const child = server.requests.at(-1)
+    assert.equal(child.model, 'test')
+    assert.equal(server.headers.at(-1)['x-tenant'], 'alpha-private')
+    assert.ok(!child.tools.some((t) => t.function.name === 'spawn_agent'))
+    assert.match(JSON.stringify(child.messages), /readability/)
+    assert.match(await page.locator('.review pre').innerText(), /cat hello.md/)
+    server.stream(['Greeting looks clear.'], 0)
+    await click('Approve')
+    await ready()
+    const response = server.requests.at(-1).messages.findLast((m) => m.role === 'tool')
+    assert.match(response.content, /Greeting looks clear/)
+    assert.equal(server.requests.length, 4)
+    assert.match(JSON.stringify(server.requests[2].messages), /# Hello/)
+    if (process.env.CAPTURE) await page.screenshot({ path: 'release/delegation.png' })
+    await click('New task')
+    await page.locator('.task .nav').first().click()
+    await page
+      .locator('summary')
+      .filter({ hasText: /Subagent result.*project greeting.*Greeting looks clear/s })
+      .waitFor()
+    assert.equal(await page.locator('.task .nav').count(), 1)
+  },
+)
+
+desktop('Plan delegates with a read-only tool set', async ({ click, send, page, server, ready }) => {
+  await page.locator('.switch button').first().click()
+  server.tool('spawn_agent', delegate)
+  await send('Plan a review')
+  await click('Approve')
+  await ready()
+  const child = server.requests[1]
+  assert.equal(child.model, 'other')
+  const tools = child.tools.map((t) => t.function.name)
+  assert.ok(tools.includes('read_files'))
+  assert.ok(
+    !tools.some(
+      (name) =>
+        ['editor', 'apply_patch', 'run_commands', 'spawn_agent', 'job_start', 'variable_set'].includes(
+          name,
+        ) || name.endsWith('__ssh_exec'),
+    ),
+  )
+})
+
+desktop(
+  'two delegated tasks return separate reports in one parent turn',
+  async ({ click, send, page, server, ready }) => {
+    server.tool('spawn_agent', delegate, {
+      task: 'Check formatting',
+      systemPrompt: 'Review whitespace.',
+    })
+    await send('/change-review hello.md')
+    await click('Approve')
+    await click('Approve')
+    await ready()
+    assert.equal(server.requests.length, 4)
+    assert.match(JSON.stringify(server.requests[0].messages), /test coverage and propose concrete/)
+    const children = server.requests.slice(1, 3).map((r) => JSON.stringify(r.messages))
+    assert.equal(children.filter((c) => c.includes('whitespace')).length, 1)
+    assert.equal(children.filter((c) => c.includes('readability')).length, 1)
+    assert.equal(server.requests.at(-1).messages.filter((m) => m.role === 'tool').length, 2)
+    assert.equal(await page.locator('summary').filter({ hasText: 'Subagent result' }).count(), 2)
+  },
+)
+
+desktop(
+  'Stop cancels two concurrent child tools and leaves the conversation usable',
+  async ({ click, send, page, server, ready }) => {
+    server.tool('spawn_agent', delegate, { ...delegate, task: 'Check filenames' })
+    await send('Ask both children to wait')
+    await page.locator('.review').waitFor()
+    server.tool('sleep', { seconds: 60 })
+    server.tool('sleep', { seconds: 60 })
+    await click('Approve')
+    await click('Approve')
+    await page
+      .locator('.live')
+      .filter({ hasText: /Using sleep/ })
+      .nth(1)
+      .waitFor()
+    await click('Stop')
+    await ready()
+    assert.equal(server.requests.length, 3)
+    await send('Next request')
+    await ready()
+    assert.equal(server.requests.length, 4)
+  },
+)

@@ -50,6 +50,7 @@
       {/if}
     </tbody>
   </table>
+  <small>Subagent usage is reported separately in chat.</small>
   <strong>Compaction</strong> · {options?.compaction ?? 'SDK default'}
   <small>
     {usage.compactedAt

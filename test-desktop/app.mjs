@@ -1,6 +1,7 @@
 import './workspace.mjs'
 import './conversation.mjs'
 import './controls.mjs'
+import './delegation.mjs'
 import './customization.mjs'
 import './retries.mjs'
 import './scrolling.mjs'

@@ -9,7 +9,19 @@ export function display(value: unknown) {
   return typeof value === 'string' ? value : (JSON.stringify(value, null, 2) ?? '')
 }
 
-function toolInput(name: string | undefined, input: unknown) {
+export function toolLabel(name: string) {
+  return name === 'spawn_agent' ? 'Subagent' : name
+}
+
+export function toolInput(name: string | undefined, input: unknown) {
+  if (
+    name === 'spawn_agent' &&
+    input &&
+    typeof input === 'object' &&
+    'task' in input &&
+    'systemPrompt' in input
+  )
+    return display(input.task) + '\n\n' + display(input.systemPrompt)
   if (
     name === 'run_commands' &&
     input &&
@@ -23,6 +35,43 @@ function toolInput(name: string | undefined, input: unknown) {
 }
 
 function result(name: string | undefined, output: unknown, error?: string): Message {
+  if (name === 'spawn_agent') {
+    if (error) return { role: 'error', label: 'Subagent stopped', text: error }
+    let report = output
+    if (typeof report === 'string') {
+      try {
+        report = JSON.parse(report)
+      } catch {
+        /* A rejected call may have only a plain-text reason. */
+      }
+    }
+    if (report && typeof report === 'object' && 'text' in report) {
+      const { task, text, iterations, usage, finishReason } = report as {
+        task?: string
+        text: unknown
+        iterations?: number
+        usage?: { inputTokens: number; outputTokens: number }
+        finishReason?: string
+      }
+      const failed =
+        finishReason &&
+        ['error', 'max_iterations', 'mistake_limit', 'aborted', 'cancelled'].includes(finishReason)
+      const tokens = usage && usage.inputTokens + usage.outputTokens
+      const label = [
+        failed ? 'Subagent stopped · ' + finishReason : 'Subagent result',
+        iterations && iterations + (iterations === 1 ? ' step' : ' steps'),
+        tokens && tokens.toLocaleString() + ' tokens',
+      ]
+        .filter(Boolean)
+        .join(' · ')
+      return {
+        role: failed ? 'error' : 'result',
+        label,
+        text: (task ? task + '\n\n' : '') + (display(text) || 'No report returned.'),
+      }
+    }
+    return { role: 'result', label: 'Subagent result', text: display(output) }
+  }
   if (error) return { role: 'error', label: 'Tool error', text: error }
   if (name === 'ask_question') return { role: 'user', text: display(output) }
   if (
@@ -150,7 +199,7 @@ export function createActivityStream(send: (event: EventData) => void) {
           message: {
             role: 'tool',
             toolId: event.toolCallId,
-            label: event.toolName,
+            label: toolLabel(event.toolName ?? 'Tool'),
             text: toolInput(event.toolName, event.input),
           },
         })
@@ -217,7 +266,12 @@ export async function readConversation(core: ClineCore, id: string, usage?: Usag
       } else if (part.type === 'tool_use') {
         if (part.name === 'ask_question')
           rows.push({ role: 'question', text: display(part.input.question) })
-        else rows.push({ role: 'tool', label: part.name, text: toolInput(part.name, part.input) })
+        else
+          rows.push({
+            role: 'tool',
+            label: toolLabel(part.name),
+            text: toolInput(part.name, part.input),
+          })
       } else if (part.type === 'tool_result') {
         rows.push(result(part.name, part.content, part.is_error ? display(part.content) : undefined))
       }

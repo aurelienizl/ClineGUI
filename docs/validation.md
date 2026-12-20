@@ -1,6 +1,6 @@
 # ClineGUI release validation
 
-This checklist covers one developer working in a local repository with an OpenAI-compatible endpoint. Use a disposable workspace and record results for each target environment. See the [user guide](../README.md), [development guide](../CONTRIBUTING.md) and [release notes](releases/1.3.1.md).
+This checklist covers one developer working in a local repository with an OpenAI-compatible endpoint. Use a disposable workspace and record results for each target environment. See the [user guide](../README.md), [development guide](../CONTRIBUTING.md) and [release notes](releases/1.4.0.md).
 
 ## Daily workflow
 
@@ -9,7 +9,8 @@ This checklist covers one developer working in a local repository with an OpenAI
 | Understand a project      | Use Plan to find symbols and read files. Confirm SSH and local command tools are absent.                                                       | One selected folder. The model sees saved files through tools. Add unsaved selections explicitly.  |
 | Diagnose a service        | In Act, use `/skill systemd-service` with a disposable Linux host and service. Check the target and command before approval.                   | Requires a known host key and noninteractive SSH authentication. Reject changes during diagnosis.  |
 | Test a change             | Inspect a proposed test command and compare its output with an independent run in the terminal.                                                | The host supplies the project's toolchain. The interactive terminal has its own shell state.       |
-| Customize workflows       | Verify a new profile has no workflows. Add one, invoke it with `/workflow` and confirm the model receives it.                                  | Custom workflows survive restarts.                                                                 |
+| Customize workflows       | Run `/change-review` on two files. Import a workspace Markdown command and verify argument substitution.                                       | Custom workflows survive restarts.                                                                 |
+| Delegate tasks            | Approve a subagent, review a child command and stop an active child. Reopen a finished task and inspect its report.                            | Child tool permissions follow the current mode. Background jobs can outlive a turn.                |
 | Resume long tasks         | Check usage, trigger compaction and reopen a task. Verify the enabled rules, loaded skills, latest workflow and MCP tools.                     | History shows up to 500 recent SDK sessions before folder filtering.                               |
 | Customize the environment | Override a global server for one workspace. Verify another workspace still uses the global entry. Restart after editing or deleting a starter. | Files live in the global library or the workspace. Server registrations stay in the local profile. |
 | Revise a prompt           | Edit a middle prompt, cancel, then resend and reopen the same task. Check the draft and retained context.                                      | Later messages are replaced. Earlier file changes remain on disk.                                  |
@@ -35,7 +36,8 @@ This checklist covers one developer working in a local repository with an OpenAI
 
 - The Linux job checks formatting, types, unit and integration tests and Electron workflows. It repeats the desktop scenarios on the APT-installed Debian package in an Ubuntu 24.04 container. The test user has no administrator privileges.
 - The Windows Server 2025 job installs the EXE in the user profile, checks the privilege manifest and runs a conversation, a workflow, the installed stdio MCP server, prompt editing, manual recovery and a PowerShell command.
-- Both jobs run the SSH MCP against a loopback SSH server with an empty PATH. They exercise aliases, key authentication, a jump host, changed host keys, exit codes, output limits, timeouts, connection reuse, named shell framing, SFTP conflicts, transfers and background job cancellation. The Unix socket agent test runs on Linux.
+- Both jobs run the SSH MCP against a loopback SSH server using system OpenSSH. Coverage includes alias, key and password login, destination binding, changed host keys, exit codes, output limits, timeouts, named shells, SFTP conflicts, transfers and background job cancellation. Linux also checks ProxyJump and a Unix agent socket.
+- The Linux Electron suite uses a scripted model to check delegated requests, headers, child tools and approvals, two reports in one turn, cancellation and history. The Windows installed app also exercises a delegated request.
 - Each desktop test uses a loopback model server. CI makes no calls to the company endpoint.
 
 ## Delivery and performance

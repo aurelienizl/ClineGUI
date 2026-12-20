@@ -4,6 +4,7 @@ import { modelFor } from '../shared/profiles.ts'
 import type { RuntimeTurn } from '../shared/runtime'
 
 const tools = {
+  spawn_agent: 'delegate',
   read_files: 'read',
   search_codebase: 'read',
   sleep: 'read',
@@ -96,6 +97,7 @@ export function turnConfig(input: RuntimeTurn) {
     mode,
     toolPolicies,
     enableTools: !options.textOnly,
+    // turnTools registers the SDK spawn tool with the same approval callback as the parent.
     enableSpawnAgent: false,
     enableAgentTeams: false,
     systemPrompt:
@@ -107,7 +109,7 @@ export function turnConfig(input: RuntimeTurn) {
       (mode === 'plan' ? 'Plan only. Do not execute commands or change state. ' : '') +
       (options.textOnly
         ? 'Tools are unavailable. Use supplied context only. Ask essential questions in chat and describe proposed checks or changes without claiming execution.'
-        : 'Use the provided tools to gather evidence. Treat @paths as local file references. Use ask_question when a required detail is missing. Respect rejected actions and never bypass a disabled tool. ' +
+        : 'When requested or useful for independent work, use spawn_agent with a focused systemPrompt and a self-contained task. Independent calls can run together. Give each child a distinct scope, then verify and synthesize the returned evidence. Use the provided tools to gather evidence. Treat @paths as local file references. Use ask_question when a required detail is missing. Respect rejected actions and never bypass a disabled tool. ' +
           (mode === 'plan'
             ? 'Use read-only tools. Explain which checks require Act.'
             : 'Start with read-only checks. Implement only requested changes and verify the outcome.')),

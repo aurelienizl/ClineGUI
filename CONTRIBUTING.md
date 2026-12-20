@@ -31,6 +31,8 @@ For native development use Node 24, npm, Go 1.26 or newer, GNU Make, Git and a n
 
 ## Distribution defaults
 
+SSH integration tests run the operating system's OpenSSH client against an isolated loopback fixture. The development image includes `openssh-client`. Windows runs need the Windows OpenSSH Client feature. For focused checks run `./dev node --test test/ssh.test.mjs` and, after a build, `./dev desktop-test delegation`.
+
 Add MCP servers, skills, rules and workflows under [extensions/](extensions/README.md). Run `make -C extensions linux` or `make -C extensions windows` to inspect the standalone x64 bundle under `extensions/dist/<platform>/`. The desktop commands `npm run deb` and `npm run win` build the corresponding bundle and copy it to `dist/defaults/` before packaging.
 
 ## Packaging

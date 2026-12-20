@@ -1,5 +1,5 @@
 import { writeAtomic } from '../shared/atomic-write.ts'
-import { checkPath } from '../shared/instruction-path.ts'
+import { checkPath, LinkedInstruction } from '../shared/instruction-path.ts'
 import type { ClineCore } from '@cline/sdk'
 import { commandPrefix } from '../shared/commands.ts'
 import {
@@ -32,9 +32,63 @@ function inside(base: string, path: string) {
   return !isAbsolute(child) && child !== '..' && !child.startsWith('..' + sep)
 }
 
+// Existing Markdown commands are read-only workflows. Only load their prose.
+// Claude-specific model, tool and shell directives have no runtime privileges.
+async function workspaceCommands(folder: string, taken: Set<string>) {
+  const imported: { item: Instruction; instructions: string; name: string; kind: 'workflow' }[] = []
+  if (!folder) return imported
+  const dir = join(folder, '.claude', 'commands')
+  try {
+    await checkPath(folder, dir)
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      if (!entry.isFile() || !/^[a-zA-Z0-9_-]+\.md$/.test(entry.name)) continue
+      const name = basename(entry.name, '.md')
+      if (taken.has(name.toLowerCase())) continue
+      const path = join(dir, entry.name)
+      try {
+        const { instructions, disabled, frontmatter } = parseWorkflowConfigFromMarkdown(
+          await readFile(path, 'utf8'),
+          name,
+        )
+        if (disabled || !instructions.trim()) continue
+        const description =
+          typeof frontmatter.description === 'string' ? frontmatter.description : undefined
+        imported.push({
+          kind: 'workflow',
+          name,
+          instructions,
+          item: {
+            scope: 'workspace',
+            kind: 'workflow',
+            path,
+            name,
+            description,
+            command: name,
+            managed: false,
+            enabled: true,
+          },
+        })
+        taken.add(name.toLowerCase())
+      } catch {
+        /* Ignore an unreadable or malformed external command. */
+      }
+    }
+  } catch (error) {
+    if (
+      !(error instanceof LinkedInstruction) &&
+      !['ENOENT', 'ENOTDIR', 'EACCES'].includes((error as NodeJS.ErrnoException).code ?? '')
+    )
+      throw error
+  }
+  return imported
+}
+
 async function withInstructions<T>(
   folder: string,
-  read: (service: ReturnType<typeof createUserInstructionConfigService>) => T,
+  read: (
+    service: ReturnType<typeof createUserInstructionConfigService>,
+    imported: Awaited<ReturnType<typeof workspaceCommands>>,
+  ) => T,
 ) {
   const options = { workspacePath: folder || undefined }
   const service = createUserInstructionConfigService({
@@ -44,7 +98,9 @@ async function withInstructions<T>(
   })
   try {
     await service.start()
-    return read(service)
+    const commands = service.listRuntimeCommands()
+    const imported = await workspaceCommands(folder, new Set(commands.map((c) => c.name.toLowerCase())))
+    return await read(service, imported)
   } finally {
     service.stop()
   }
@@ -75,8 +131,8 @@ export function commandContext(folder: string, prompt: string, history: History 
   }
   if (prompt.startsWith('/')) references.push(prompt)
   if (!references.length) return ''
-  return withInstructions(folder, (service) => {
-    const commands = service.listRuntimeCommands()
+  return withInstructions(folder, (service, imported) => {
+    const commands = [...service.listRuntimeCommands(), ...imported]
     const active = new Map<string, string>()
     for (const text of references) {
       const prefix = commandPrefix(text)
@@ -92,7 +148,14 @@ export function commandContext(folder: string, prompt: string, history: History 
       const { kind, name, instructions } = command
       active.set(
         kind === 'workflow' ? kind : name + ' skill',
-        '## /' + kind + ' ' + name + '\n' + instructions,
+        '## /' +
+          kind +
+          ' ' +
+          name +
+          '\n' +
+          ('item' in command
+            ? instructions.replaceAll('$ARGUMENTS', () => text.slice(prefix.length).trim())
+            : instructions),
       )
     }
     return active.size
@@ -103,9 +166,9 @@ export function commandContext(folder: string, prompt: string, history: History 
 }
 
 async function discover(folder: string) {
-  return withInstructions(folder, (service) => {
+  return withInstructions(folder, (service, imported) => {
     const commands = service.listRuntimeCommands()
-    const items: Instruction[] = []
+    const items: Instruction[] = imported.map((c) => c.item)
     for (const kind of kinds)
       for (const { filePath: path, item, id } of service.listRecords(kind)) {
         const scope =

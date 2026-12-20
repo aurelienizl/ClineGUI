@@ -57,9 +57,17 @@ export function resolveServer(
       }
     }
     entries.set(key, value)
-    remember?.(storageKey, value)
     return { name: key, saved: true }
   })
+  if (
+    local &&
+    draft.values.some((row) => row.name.trim() === 'SSH_PASSWORD' && row.value === undefined) &&
+    ['SSH_HOST', 'SSH_USER', 'SSH_PORT', 'SSH_CONFIG'].some(
+      (key) => entries.get(key) !== secrets.get(slot(id, key)),
+    )
+  )
+    throw Error('Re-enter SSH_PASSWORD when changing the SSH destination or configuration.')
+  for (const [key, value] of entries) remember?.(slot(id, key), value)
   const server: Server = {
     id,
     workspace: draft.workspace || undefined,

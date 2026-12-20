@@ -22,18 +22,16 @@ func (s *service) files(ctx context.Context, in arguments) (string, error) {
 	if !path.IsAbs(in.Path) || strings.ContainsRune(in.Path, 0) {
 		return "", errors.New("Provide an absolute remote path.")
 	}
-	c, release, err := s.pool.acquire(ctx, in)
+	c, err := in.openPipe(ctx, true, "sftp")
 	if err != nil {
 		return "", err
 	}
-	keep := false
-	defer func() { release(keep) }()
-	fs, err := sftp.NewClient(c.client)
+	defer c.close()
+	fs, err := sftp.NewClientPipe(c.output, c.input)
 	if err != nil {
-		return "", errors.New("SFTP unavailable on this host.")
+		return "", errors.New("Unable to start SFTP. Check the verified host key, authentication and remote SFTP service.")
 	}
 	defer fs.Close()
-	keep = true
 	switch in.Action {
 	case "list":
 		entries, err := fs.ReadDir(in.Path)

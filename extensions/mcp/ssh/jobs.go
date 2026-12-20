@@ -35,7 +35,7 @@ func (s *service) start(in arguments) (string, bool) {
 	s.jobs.Store(id, j)
 	s.workers.Go(func() {
 		defer cancel()
-		code, err := s.pool.execute(ctx, in, j, j)
+		code, err := s.execute(ctx, in, j, j)
 		j.mu.Lock()
 		defer j.mu.Unlock()
 		if ctx.Err() != nil {

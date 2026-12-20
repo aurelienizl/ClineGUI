@@ -160,6 +160,12 @@
           <Plus />{local ? 'Add variable' : 'Add header'}
         </button>
       </div>
+      {#if local && /(?:^|[\\/])ssh-mcp(?:\.exe)?$/i.test(draft.target)}
+        <small>
+          OpenSSH uses your SSH config and agent. Set SSH_IDENTITY_FILE for a key, or SSH_HOST, SSH_USER
+          and SSH_PASSWORD for one account. SSH_PORT and SSH_CONFIG are optional.
+        </small>
+      {/if}
       {#each draft.values as row, i (row)}
         <div class="row header-input">
           <input

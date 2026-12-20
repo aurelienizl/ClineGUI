@@ -6,6 +6,7 @@ ENV PATH="/usr/local/go/bin:${PATH}"
 ENV GOMODCACHE=/opt/go-mod
 COPY go.mod go.sum /tmp/extensions/
 RUN cd /tmp/extensions && go mod download
+RUN apt-get update && apt-get install -y --no-install-recommends openssh-client && rm -rf /var/lib/apt/lists/*
 ENV HOME=/tmp
 USER node
 WORKDIR /workspace

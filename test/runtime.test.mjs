@@ -78,6 +78,7 @@ test('Plan and Act use the configured models and tool approvals', () => {
   assert.match(plan.config.systemPrompt, /Plan only.*Do not execute commands/)
   assert.equal(plan.config.modelId, 'plan')
   assert.equal(plan.config.headers['x-tenant'], 'test')
+  assert.deepEqual(plan.toolPolicies.spawn_agent, { enabled: true, autoApprove: false })
   assert.equal(plan.toolPolicies.editor.enabled, false)
   assert.equal(plan.toolPolicies.fetch_web_content.autoApprove, false)
   const act = turnConfig({ ...input, mode: 'act', approval: 'ask' })

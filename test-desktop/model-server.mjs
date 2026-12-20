@@ -2,7 +2,7 @@ import { once } from 'node:events'
 import { createServer } from 'node:http'
 import { setTimeout as delay } from 'node:timers/promises'
 
-// A test can stage a single tool call or stream. Follow-up requests after a
+// A test can stage a sequence of tool calls and streams. Follow-up requests after a
 // tool result get a normal answer without relying on global request numbers.
 export async function startModelServer(t) {
   const requests = []
@@ -10,7 +10,7 @@ export async function startModelServer(t) {
   const models = []
   let modelFailures = 0
   let failure
-  let next
+  const replies = []
   const server = createServer(async (req, res) => {
     if (req.url === '/mcp') return mcp(req, res)
     if (req.method === 'GET') {
@@ -49,11 +49,10 @@ export async function startModelServer(t) {
       res.end(JSON.stringify({ error: { message: failure.message, type: 'api_error' } }))
       return
     }
-    const { parts, interval, finish, interrupt } = next ?? {
+    const { parts, interval, finish, interrupt } = replies.shift() ?? {
       parts: [{ content: 'Hello ' }, { content: 'developer' }],
       finish: 'stop',
     }
-    next = undefined
     res.writeHead(200, { 'Content-Type': 'text/event-stream' })
     for (const delta of [...parts, null]) {
       if (res.destroyed) return
@@ -97,20 +96,20 @@ export async function startModelServer(t) {
     fail(status, remaining, delay = 0.25, message = 'The service is temporarily unavailable.') {
       failure = { status, remaining, delay, message }
     },
-    tool(name, input) {
-      const call = {
-        index: 0,
-        id: 'call_' + requests.length,
+    tool(name, ...inputs) {
+      const calls = inputs.map((input, index) => ({
+        index,
+        id: 'call_' + (requests.length + replies.length) + '_' + index,
         type: 'function',
         function: { name, arguments: JSON.stringify(input) },
-      }
-      next = { parts: [{ tool_calls: [call] }], finish: 'tool_calls' }
+      }))
+      replies.push({ parts: [{ tool_calls: calls }], finish: 'tool_calls' })
     },
     interrupt(content) {
-      next = { parts: content ? [{ content }] : [], interrupt: true }
+      replies.push({ parts: content ? [{ content }] : [], interrupt: true })
     },
     stream(chunks, interval) {
-      next = { parts: chunks.map((content) => ({ content })), interval, finish: 'stop' }
+      replies.push({ parts: chunks.map((content) => ({ content })), interval, finish: 'stop' })
     },
   }
 }

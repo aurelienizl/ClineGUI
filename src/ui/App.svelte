@@ -387,7 +387,11 @@
           messages.push(
             row.label === 'sleep'
               ? { role: 'notice', label: 'Wait cancelled', text: 'The timer stopped.' }
-              : { role: 'result', label: 'Interrupted output', text: row.progress },
+              : {
+                  role: 'result',
+                  label: row.label === 'Subagent' ? 'Subagent stopped' : 'Interrupted output',
+                  text: row.progress,
+                },
           )
           row.progress = undefined
         }

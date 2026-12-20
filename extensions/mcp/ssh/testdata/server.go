@@ -70,6 +70,12 @@ func main() {
 		}
 		return nil, errors.New("denied")
 	}}
+	config.PasswordCallback = func(c ssh.ConnMetadata, p []byte) (*ssh.Permissions, error) {
+		if c.User() == "fixture" && string(p) == "local-only-441" {
+			return nil, nil
+		}
+		return nil, errors.New("denied")
+	}
 	config.AddHostKey(server)
 	fmt.Println(listener.Addr().(*net.TCPAddr).Port)
 	for {
@@ -129,6 +135,10 @@ func handle(ch ssh.NewChannel, conn net.Conn, server *ssh.ServerConn) {
 	}
 	defer channel.Close()
 	req, ok := <-reqs
+	for ok && req.Type == "env" {
+		req.Reply(true, nil)
+		req, ok = <-reqs
+	}
 	var payload struct{ Command string }
 	if ok && req.Type == "subsystem" && ssh.Unmarshal(req.Payload, &payload) == nil && payload.Command == "sftp" {
 		req.Reply(true, nil)

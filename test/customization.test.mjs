@@ -45,6 +45,27 @@ test('MCP secrets stay out of public preferences and are bound to their destinat
   assert.throws(() => resolveServer({ ...draft, timeout: -1 }, server, secrets), /positive/)
 })
 
+test('changing the configured SSH destination requires a fresh password', () => {
+  const secrets = new Map()
+  const { server } = resolveServer(
+    {
+      ...draft,
+      type: 'stdio',
+      target: 'ssh-mcp',
+      values: [
+        { name: 'SSH_HOST', value: 'ops@staging' },
+        { name: 'SSH_PASSWORD', value: 'dummy' },
+      ],
+    },
+    undefined,
+    secrets,
+    (k, v) => secrets.set(k, v),
+  )
+  assert.equal(resolveServer(server, server, secrets).registration.transport.env.SSH_HOST, 'ops@staging')
+  const changed = { ...server, values: [{ name: 'SSH_HOST', value: 'ops@new' }, server.values[1]] }
+  assert.throws(() => resolveServer(changed, server, secrets), /Re-enter SSH_PASSWORD/)
+})
+
 test('SDK instruction discovery, slash expansion and managed files', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'instruction-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
@@ -58,6 +79,25 @@ test('SDK instruction discovery, slash expansion and managed files', async (t) =
     setEnabled('---\r\nname: test\r\n---\r\nHello', false),
     '---\r\ndisabled: true\r\nname: test\r\n---\r\nHello',
   )
+  const external = join(folder, '.claude', 'commands')
+  await mkdir(external, { recursive: true })
+  const path = join(external, 'team-review.md')
+  await writeFile(
+    path,
+    '---\ndescription: Check team changes\nallowed-tools: Read\nmodel: other\n---\nDelegate the review of $ARGUMENTS. !`echo hello`',
+  )
+  const teamCommand = (await run({ action: 'list' })).items.find((i) => i.path === path)
+  assert.equal(teamCommand.managed, false)
+  assert.equal(teamCommand.description, 'Check team changes')
+  const full = await commandContext(folder, '/workflow team-review docs $&')
+  assert.match(full, /Delegate the review of docs \$&\. !`echo hello`/)
+  assert.doesNotMatch(full, /allowed-tools|model: other/)
+  assert.equal(
+    full,
+    await commandContext(folder, 'continue', [{ role: 'user', content: '/team-review docs $&' }]),
+  )
+  await assert.rejects(run({ action: 'delete', path }), /imported/)
+  await rm(path)
   for (const kind of ['workflow', 'skill', 'rule']) {
     const scope = kind === 'skill' ? 'global' : 'workspace'
     const name = 'my-' + kind

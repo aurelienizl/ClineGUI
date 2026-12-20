@@ -48,11 +48,26 @@ To ship a native executable, follow [ssh](mcp/ssh/server.json). Set the stdio ta
 
 ## SSH
 
-The standalone binary includes the SSH protocol implementation. It works with an empty PATH. Send `{"host":"staging"}` to `ssh_exec` to check the hostname and account, then `{"host":"staging","command":"uptime"}` to run a command. An explicit destination such as `{"host":"ops@server","port":2222,"command":"uptime"}` also works. By default each call opens a new noninteractive shell. Connections reuse verified routes for five idle minutes. Set a `shell` name to retain a POSIX shell's directory and exports across calls to the same host and port. The first call reports **[New shell]**. Calls in one named shell are sequential. A disconnect, timeout or shell exit loses its state. Interactive programs are unsupported.
+The plugin uses the system [OpenSSH client](https://man.openbsd.org/ssh.1) at `/usr/bin/ssh` on Ubuntu or in the Windows system OpenSSH directory. Install the [Windows OpenSSH Client feature](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_install_firstuse) if needed. The desktop app can run without SSH. **Test connection** lists tools locally. To check a login, first verify the host key independently and establish trust using the same client and SSH config in a terminal.
 
-Use a private key or SSH agent for every hop. ClineGUI can expand task variables in string arguments such as `{"host":"{{HOST}}"}` before approval. The standalone server expects the resolved host and rejects passwords.
+Open **Customize → MCP servers → ssh** and add only the environment variables you need. Use **Add variable** once per row. Save the server before the next turn.
 
-### SSH v2 tools
+| Variable            | Use                                                                                                                                               |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SSH_HOST`          | Fix this registration to one destination such as `staging` or `ops@staging.example.com`. This removes host and port from the model's tool schema. |
+| `SSH_USER`          | Supply the account if the host does not include one.                                                                                              |
+| `SSH_PORT`          | Set a port from 1 to 65535. Password login defaults to 22. Key login otherwise follows SSH configuration.                                         |
+| `SSH_IDENTITY_FILE` | Pass the path to the private key with `-i` and use configured identities. Load encrypted keys into the agent first.                               |
+| `SSH_CONFIG`        | Select a trusted SSH config file with `-F`. Local SSH configuration can run programs.                                                             |
+| `SSH_PASSWORD`      | Use a single-line account password for a fixed host and explicit user. Use a separate registration per destination.                               |
+
+**Keys or agent.** No variables are required when your existing config works noninteractively. Send `{"host":"staging"}` to `ssh_exec` to check the hostname and user, then `{"host":"staging","command":"uptime"}`. ClineGUI can expand task variables such as `{{HOST}}` in string arguments before approval.
+
+**Password.** Set `SSH_HOST=staging.example.com` and `SSH_USER=ops`, then enter the password only as the value of `SSH_PASSWORD`. The plugin answers one OpenSSH password prompt through its own askpass helper. The password stays out of command arguments and tool schemas. The SSH process and helper receive it through their environment. This mode disables proxies and connection sharing. It requires server support for password authentication. Interactive challenges, MFA and private-key passphrases are unsupported. Re-enter the password after changing the account, host, port or config path.
+
+**Fixed destination.** Omit host and port from all examples below. Use `{}` to verify identity and `{"command":"uptime"}` for a command. By default each call starts a separate client. Set a `shell` name to retain a POSIX shell's directory and exports across calls for five idle minutes. The first call reports **[New shell]**. Wait for one command to finish before sending another to that shell. A disconnect, timeout or shell exit loses its state.
+
+### SSH tools
 
 | Tool            | Example arguments                                                             | Result                                                                      |
 | --------------- | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
@@ -78,7 +93,7 @@ Host staging
     IdentitiesOnly yes
 ```
 
-Add the independently verified public host key to `known_hosts` for `[staging.example.com]:2222`. Unknown and changed keys are rejected. The client accepts a single `UserKnownHostsFile` path. If you set `HostKeyAlias`, use that literal name in the file. An explicit `user@host` or `port` in the tool call overrides the corresponding setting in `config`.
+Add the independently verified public host key to `known_hosts` for `[staging.example.com]:2222`. Unknown and changed keys are rejected. If you set `HostKeyAlias`, use that literal name in the file. An explicit `user@host` or `port` in the tool call overrides the corresponding setting in `config`.
 
 For a private server, add a jump host to the same file. The model still calls `ssh_exec` with just `{"host":"internal"}` or adds a command as usual.
 
@@ -95,9 +110,9 @@ Host internal
     IdentityFile ~/.ssh/internal
 ```
 
-Each hop needs its own trusted host key and uses local credentials. The client supports up to eight jump hosts, including comma-separated `[user@]host[:port]` entries. The command runs only on the destination. `ProxyCommand` is rejected because it would execute a local program.
+Each hop needs a trusted host key and working local credentials. OpenSSH handles jump hosts in key mode. Use only a trusted local config and verify each hop works noninteractively. The wrapper disables agent forwarding and requests strict host key checks on the target.
 
-Identity paths support `%d` (home), `%n` (original host), `%h` (resolved host), `%r` (remote account), `%p` (port) and `%%` (literal percent). Without an explicit identity, the client tries `id_rsa`, `id_ecdsa` and `id_ed25519`. Keep private files readable only by your account. For encrypted keys, load the key into an agent. The client can use the Windows OpenSSH agent pipe or a Linux agent socket. On Linux, set `IdentityAgent` to an absolute socket path in `config` or set `SSH_AUTH_SOCK` in the MCP environment. Use `IdentityAgent none` to disable agent access. Agent forwarding is unsupported.
+Keep private keys readable only by your account. On Linux, if the desktop process cannot reach the SSH agent, set `IdentityAgent` to its absolute socket path in SSH config or set `SSH_AUTH_SOCK` in the MCP environment. On Windows, use the Windows OpenSSH authentication agent.
 
 ## Instructions
 

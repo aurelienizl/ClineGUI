@@ -1,20 +1,25 @@
 import { SessionServers, createTurnServers, inspectServer, serverValues } from './servers'
 import { instructions, commandContext } from './instructions'
-import { expansionHook } from './expansion'
-import { notebookTools } from './notebook'
-import { Jobs, taskTools, outputHooks } from './jobs'
+import { turnTools } from './turn-tools'
+import { Jobs } from './jobs'
 import { join, resolve } from 'node:path'
 import { TaskStore, taskPrompt, maxBytes } from './task-store'
-import { ClineCore, createDefaultExecutors, CommandExitError } from '@cline/sdk'
+import {
+  ClineCore,
+  createDefaultExecutors,
+  CommandExitError,
+  type ToolExecutors,
+  type ToolApprovalRequest,
+  type ToolApprovalResult,
+} from '@cline/sdk'
 import { randomUUID } from 'node:crypto'
 import type { RuntimeTurn, Work, RuntimeRequest, RuntimeResponse, WorkResult } from '../shared/runtime'
-import { createActivityStream, display, readConversation } from './activity'
+import { createActivityStream, toolInput, toolLabel, readConversation } from './activity'
 import type { Usage } from '../shared/api'
 import { redact } from '../shared/errors'
 import { observeRequests } from './requests'
 import { prepareHistory } from './conversation'
 import { turnConfig } from './turn-config'
-import { sleepTool } from './sleep'
 
 const cache = new SessionServers()
 const jobs = new Jobs((session, count) => respond({ event: { kind: 'jobs', session, count } }))
@@ -43,6 +48,53 @@ function rejectAll() {
   for (const resolve of questions.values()) resolve('Task cancelled')
   questions.clear()
 }
+const toolExecutors: Partial<ToolExecutors> = {
+  async readFile(request, context) {
+    if (!activeStore) throw Error('No active task.')
+    return executors.readFile!({ ...request, path: resolve(activeStore.folder, request.path) }, context)
+  },
+  async bash(command, cwd, context) {
+    const store = activeStore
+    if (!store) throw Error('No active task.')
+    try {
+      return await store.capture('run_commands', await executors.bash!(command, cwd, context))
+    } catch (error) {
+      if (error instanceof CommandExitError)
+        throw new CommandExitError(error.exitCode, await store.capture('run_commands', error.output))
+      throw error
+    }
+  },
+  async askQuestion(question, options) {
+    if (cancelled) return 'Task cancelled'
+    const id = randomUUID()
+    return new Promise<string>((resolve) => {
+      questions.set(id, (answer) => {
+        if (!cancelled) activity.emit({ kind: 'append', message: { role: 'question', text: question } })
+        resolve(answer)
+      })
+      activity.emit({ kind: 'question', id, question, options })
+    })
+  },
+}
+
+function requestToolApproval(
+  request: ToolApprovalRequest,
+  source?: string,
+): Promise<ToolApprovalResult> {
+  if (cancelled) return Promise.resolve({ approved: false })
+  return new Promise((resolve) => {
+    const id = randomUUID()
+    approvals.set(id, resolve)
+    activity.emit({
+      kind: 'ask',
+      id,
+      name: toolLabel(request.toolName),
+      input: toolInput(request.toolName, request.input),
+      source,
+    })
+  })
+}
+
 const core = await ClineCore.create({
   backendMode: 'local',
   clientName: 'ClineGUI',
@@ -68,48 +120,7 @@ const core = await ClineCore.create({
       })
     },
   },
-  capabilities: {
-    toolExecutors: {
-      async readFile(request, context) {
-        if (!activeStore) throw Error('No active task.')
-        return executors.readFile!(
-          { ...request, path: resolve(activeStore.folder, request.path) },
-          context,
-        )
-      },
-      async bash(command, cwd, context) {
-        const store = activeStore
-        if (!store) throw Error('No active task.')
-        try {
-          return await store.capture('run_commands', await executors.bash!(command, cwd, context))
-        } catch (error) {
-          if (error instanceof CommandExitError)
-            throw new CommandExitError(error.exitCode, await store.capture('run_commands', error.output))
-          throw error
-        }
-      },
-      async askQuestion(question, options) {
-        if (cancelled) return 'Task cancelled'
-        const id = randomUUID()
-        return new Promise<string>((resolve) => {
-          questions.set(id, (answer) => {
-            if (!cancelled)
-              activity.emit({ kind: 'append', message: { role: 'question', text: question } })
-            resolve(answer)
-          })
-          activity.emit({ kind: 'question', id, question, options })
-        })
-      },
-    },
-    requestToolApproval(request) {
-      if (cancelled) return { approved: false }
-      return new Promise((resolve) => {
-        const id = randomUUID()
-        approvals.set(id, resolve)
-        activity.emit({ kind: 'ask', id, name: request.toolName, input: display(request.input) })
-      })
-    },
-  },
+  capabilities: { toolExecutors, requestToolApproval },
 })
 core.subscribe((event) => {
   if (event.type === 'agent_event' && event.payload.sessionId === activeSession && !cancelled)
@@ -153,23 +164,19 @@ async function run(input: RuntimeTurn) {
       toolPolicies,
       initialMessages: previous,
       initialCompactionState,
-      localRuntime: {
-        hooks: {
-          ...outputHooks(store),
-          ...expansionHook(
+      localRuntime: config.enableTools
+        ? turnTools({
+            config,
+            toolPolicies,
             store,
-            mcpTools.map((t) => t.name),
-          ),
-        },
-        extraTools: config.enableTools
-          ? [
-              sleepTool,
-              ...notebookTools(store, notes, mode === 'act', notify),
-              ...taskTools(store, jobs, mode === 'act'),
-              ...mcpTools,
-            ]
-          : [],
-      },
+            notes,
+            notify,
+            jobs,
+            mcpTools,
+            toolExecutors,
+            requestToolApproval,
+          })
+        : undefined,
     })
     activeSession = started.sessionId
     if (cancelled) return
