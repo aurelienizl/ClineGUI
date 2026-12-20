@@ -3,27 +3,35 @@
 }
 body {
   font:
-    13px/1.5 'Inter Variable',
+    14px/1.5 -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
     sans-serif;
   overflow: hidden;
 }
 .app {
-  --bg: #11151d;
-  --sidebar: #0c1017;
-  --surface: #191f2a;
-  --hover: #222c39;
-  --ink: #f0f3f6;
-  --sub: #b0bbca;
-  --dim: #8795aa;
-  --line: #27303e;
-  --edge: #364456;
-  --mint: #6de5c6;
-  --accent: #6de5c6;
-  --tint: #183634;
-  --error: #ff998b;
-  --blue: #84beff;
-  --violet: #c1a8ff;
-  --amber: #ffbd7c;
+  --mono: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  --radius: 2px;
+  --bg: #000;
+  --sidebar: #08080a;
+  --surface: #08080a;
+  --panel: #101014;
+  --field: #040405;
+  --code: #020203;
+  --hover: #19191f;
+  --ink: #e6e6ec;
+  --strong: #fff;
+  --sub: #bcbcc5;
+  --dim: #92929f;
+  --line: #202027;
+  --edge: #30303a;
+  --focus: #92929f;
+  --accent: #34d399;
+  --tint: #03140a;
+  --success-edge: #0e381d;
+  --error: #f87171;
+  --blue: #7dd3fc;
+  --amber: #f0b968;
   display: flex;
   height: 100dvh;
   color: var(--ink);
@@ -31,22 +39,26 @@ body {
   color-scheme: dark;
 }
 .app[data-theme='light'] {
-  --bg: #fcfcfc;
-  --sidebar: #f3f5f6;
-  --surface: white;
-  --hover: #e9edf0;
-  --ink: #1a222b;
-  --sub: #58646f;
-  --dim: #697684;
-  --line: #dfe4e7;
-  --edge: #ccd3d9;
-  --mint: #2ab692;
-  --accent: #087258;
-  --tint: #d9f4ed;
-  --error: #b74939;
-  --blue: #165c9f;
-  --violet: #6841ab;
-  --amber: #974d0d;
+  --bg: #fff;
+  --sidebar: #f8f8fa;
+  --surface: #fafafc;
+  --panel: #f1f1f5;
+  --field: #fff;
+  --code: #f6f6f8;
+  --hover: #eaeaf0;
+  --ink: #19191f;
+  --strong: #000;
+  --sub: #494953;
+  --dim: #666672;
+  --line: #dddde5;
+  --edge: #c3c3cc;
+  --focus: #60606b;
+  --accent: #087352;
+  --tint: #ebfaf3;
+  --success-edge: #98cfb9;
+  --error: #b91c1c;
+  --blue: #075985;
+  --amber: #925302;
   color-scheme: light;
 }
 button,
@@ -78,7 +90,8 @@ h3 {
   gap: 8px;
 }
 button {
-  border-radius: 9px;
+  border-radius: var(--radius);
+  font: 12px/1.5 var(--mono);
   cursor: pointer;
   padding: 7px 10px;
   justify-content: center;
@@ -87,7 +100,6 @@ button {
     background 0.12s,
     color 0.12s;
   color: var(--sub);
-  font-weight: 500;
 }
 button:hover:not(:disabled),
 .active {
@@ -98,12 +110,12 @@ button:focus-visible,
 input:focus-visible,
 select:focus-visible,
 summary:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
 }
 button:disabled {
   opacity: 0.55;
-  cursor: default;
-  cursor: default;
+  cursor: not-allowed;
 }
 .lucide {
   width: 16px;
@@ -130,16 +142,17 @@ button:disabled {
 }
 .send,
 .primary {
-  background: var(--mint);
-  color: #082e27;
-  font-weight: 650;
+  background: var(--ink);
+  color: var(--surface);
+  font-weight: 600;
 }
 .send:hover:not(:disabled),
 .primary:hover:not(:disabled) {
-  background: #90f3d9;
-  color: #102226;
+  background: var(--strong);
+  color: var(--bg);
 }
 i {
+  flex-shrink: 0;
   width: 7px;
   height: 7px;
   border-radius: 100%;
@@ -147,20 +160,22 @@ i {
 }
 .ready,
 .working i {
-  background: var(--mint);
+  background: var(--accent);
 }
 .error {
   display: flex;
   justify-content: space-between;
   align-items: center;
   color: var(--error);
+  border: 1px solid color-mix(in srgb, var(--error) 35%, var(--line));
+  background: color-mix(in srgb, var(--error) 7%, var(--bg));
   padding: 10px;
   overflow-wrap: anywhere;
   max-height: 120px;
   overflow: auto;
 }
 small {
-  color: var(--sub);
+  color: var(--dim);
   margin-top: 8px;
   font-size: 11px;
 }
@@ -172,7 +187,7 @@ footer {
 }
 
 ::selection {
-  background: color-mix(in srgb, var(--accent) 26%, transparent);
+  background: color-mix(in srgb, var(--focus) 42%, transparent);
 }
 * {
   scrollbar-color: var(--edge) transparent;
@@ -181,4 +196,15 @@ footer {
 .thread {
   scrollbar-color: auto;
   scrollbar-width: auto;
+}
+.mark {
+  display: inline-grid;
+  place-items: center;
+  font: 14px/1 var(--mono);
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  width: 30px;
+  height: 24px;
+  flex: none;
 }

@@ -53,18 +53,21 @@
   .agents {
     border: 1px solid var(--edge);
     background: var(--surface);
-    border-radius: 14px;
+    border-radius: var(--radius);
     overflow: hidden;
     margin: 12px 0;
   }
   .heading {
-    font-weight: 600;
+    background: var(--panel);
+    margin: 0;
+    font: 600 12px var(--mono);
     padding: 12px 16px;
   }
   .heading :global(svg) {
     color: var(--accent);
   }
   small {
+    margin: 0;
     font-size: 12px;
     font-weight: 400;
     color: var(--sub);

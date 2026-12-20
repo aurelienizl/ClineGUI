@@ -1,5 +1,4 @@
 import { mount } from 'svelte'
-import '@fontsource-variable/inter/index.css'
 import './styles/base.css'
 import './styles/workspace.css'
 import './styles/chat.css'

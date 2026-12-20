@@ -280,7 +280,7 @@
     background: var(--hover);
     color: var(--sub);
     padding: 0 6px;
-    border-radius: 6px;
+    border-radius: var(--radius);
     font-size: 12px;
   }
   section {
@@ -319,7 +319,7 @@
     margin: 0;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-    border-radius: 8px;
+    border-radius: var(--radius);
     background: var(--bg);
   }
   .document .outline {
@@ -347,7 +347,7 @@
     padding: 12px;
     line-height: 1.55;
     border: 1px solid var(--edge);
-    border-radius: 8px;
+    border-radius: var(--radius);
     resize: vertical;
     min-height: 74px;
     background: var(--bg);
@@ -355,7 +355,7 @@
   .document textarea {
     height: clamp(210px, 42vh, 480px);
     line-height: 1.7;
-    font-family: monospace;
+    font-family: var(--mono);
   }
   textarea:focus {
     border-color: var(--accent);

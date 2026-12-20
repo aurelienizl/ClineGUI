@@ -61,7 +61,7 @@
     padding: 4px 5px 4px 12px;
     border: 1px solid var(--edge);
     background: var(--bg);
-    border-radius: 11px;
+    border-radius: var(--radius);
   }
   form:focus-within {
     border-color: var(--accent);

@@ -29,7 +29,6 @@
   import { api, nameOf, reason, setErrorReporter } from './utils'
   import type { Task, Message, ChatError, Interaction, Usage, EventData, Turn } from '../shared/api'
   import Settings from './Settings.svelte'
-  import Mark from './Mark.svelte'
   import TaskHistory from './TaskHistory.svelte'
   import TaskInspector from './TaskInspector.svelte'
   import { finishAgent, updateAgent, type AgentRun } from '../shared/agents'
@@ -491,7 +490,9 @@
       initial={width <= 1050 ? 210 : 248}
     >
       <aside>
-        <div class="brand"><Mark size={30} />ClineGUI<small>v{version}</small></div>
+        <div class="brand">
+          <span class="mark" aria-hidden="true">&gt;_</span>ClineGUI<small>v{version}</small>
+        </div>
         <button class="new" disabled={busy || loading} onclick={newTask}>
           <Plus /> New task <kbd>Ctrl N</kbd>
         </button>
@@ -686,6 +687,7 @@
       >
         {#await terminal then component}
           <component.default
+            {light}
             {attach}
             close={() => {
               terminalVisible = false
@@ -697,8 +699,9 @@
     {/if}
     <div class="status">
       <button disabled={busy} onclick={() => (settings = true)}>
-        <i class:ready={profile}></i>{profile?.name || 'No model configured'}{#if !profile}<ArrowUpRight
-          />{/if}
+        <i class:ready={profile}></i><span class="truncate">
+          {profile?.name || 'No model configured'}
+        </span>{#if !profile}<ArrowUpRight />{/if}
       </button>
       <div class="grow"></div>
       <ContextUsage {usage} options={profile?.advanced} /><span class="divider"></span>

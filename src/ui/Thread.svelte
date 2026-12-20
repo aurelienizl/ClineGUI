@@ -19,7 +19,6 @@
   import { getErrorReporter } from './utils'
   import AgentGroup from './AgentGroup.svelte'
   import { groupAt, type AgentRun } from '../shared/agents'
-  import Mark from './Mark.svelte'
   import Question from './Question.svelte'
   import ToolApproval from './ToolApproval.svelte'
   import type { Message, Interaction } from '../shared/api'
@@ -173,7 +172,7 @@
       {:else if row.role === 'assistant'}
         <article>
           <div class="row">
-            <Mark size={23} /><b>Cline</b><button
+            <span class="mark" aria-hidden="true">&gt;_</span><b>Cline</b><button
               class="icon"
               title="Pin response to notebook"
               onclick={() => pin(row.text)}

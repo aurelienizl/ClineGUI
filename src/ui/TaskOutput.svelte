@@ -271,9 +271,9 @@
     padding: 14px;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-    border-radius: 8px;
+    border-radius: var(--radius);
     user-select: text;
-    font: 12px/1.6 monospace;
+    font: 12px/1.6 var(--mono);
   }
   .tools small {
     margin: 0;

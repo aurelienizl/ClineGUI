@@ -6,7 +6,8 @@
   import { X, Terminal as Shell, MessageSquarePlus } from '@lucide/svelte'
   import { api, getErrorReporter } from './utils'
   const reportError = getErrorReporter()
-  let { close, attach }: { close: () => void; attach: (text: string) => void } = $props()
+  let { light, close, attach }: { light: boolean; close: () => void; attach: (text: string) => void } =
+    $props()
   let mount: HTMLDivElement
   let term: Terminal
   let selected = $state(false)
@@ -25,11 +26,28 @@
     }
     attach(output.trimEnd())
   }
+  function palette() {
+    const css = getComputedStyle(mount)
+    const color = (name: string) => css.getPropertyValue(name).trim()
+    return {
+      background: color('--code'),
+      foreground: color('--ink'),
+      cursor: color('--accent'),
+      cursorAccent: color('--bg'),
+      selectionBackground: light ? '#00000033' : '#ffffff33',
+    }
+  }
+  $effect(() => {
+    const theme = palette()
+    if (term) term.options.theme = theme
+  })
   onMount(() => {
     term = new Terminal({
       fontSize: 13,
       scrollback: 4000,
-      theme: { background: '#101216' },
+      fontFamily: getComputedStyle(mount).getPropertyValue('--mono'),
+      minimumContrastRatio: 4.5,
+      theme: palette(),
       cursorBlink: true,
     })
     const fit = new FitAddon()

@@ -167,6 +167,37 @@ desktop(
   },
 )
 
+desktop('appearance follows the selected theme across open panes', async ({ app, page, click }) => {
+  await click('Files')
+  await click('sample.cpp')
+  await page.locator('.cm-content').waitFor()
+  await page.getByTitle('Toggle terminal').click()
+  await page.locator('.xterm-helper-textarea').waitFor()
+  const colors = () =>
+    page.evaluate(() =>
+      ['.app', '.cm-editor', '.terminal-panel'].map(
+        (selector) => getComputedStyle(document.querySelector(selector)).backgroundColor,
+      ),
+    )
+  const dark = await colors()
+  const shell = await page.locator('.xterm-helper-textarea').elementHandle()
+  for (const theme of ['light', 'system', 'dark']) {
+    await click('Settings')
+    await page.getByLabel('Appearance').selectOption(theme)
+    await click('Save settings')
+    await page.locator('dialog').waitFor({ state: 'detached' })
+    assert.equal(await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource), theme)
+    const current = await app.evaluate(({ nativeTheme }) =>
+      nativeTheme.shouldUseDarkColors ? 'dark' : 'light',
+    )
+    await page.locator('.app[data-theme="' + current + '"]').waitFor()
+    const backgrounds = await colors()
+    assert.equal(backgrounds[0], backgrounds[1])
+    assert.ok(backgrounds.every((color, index) => (color === dark[index]) === (current === 'dark')))
+    assert.ok(await shell.evaluate((element) => element.isConnected))
+  }
+})
+
 desktop('editor syntax, saving and undo', async ({ app, page, click, folder, git }) => {
   await click('Files')
   await click('sample.cpp')

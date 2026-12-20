@@ -1,6 +1,6 @@
 import { activeServers } from '../shared/servers'
 import { terminalAction, closeTerminal } from './terminal'
-import { app, BrowserWindow, dialog, ipcMain } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { realpath } from 'node:fs/promises'
@@ -32,7 +32,11 @@ const actions: Actions = {
   terminal: (input) => terminalAction(window, prefs.folder, input),
   models: listModels,
   preferences: () => prefs,
-  save: saveSettings,
+  save: async (input) => {
+    const saved = await saveSettings(input)
+    nativeTheme.themeSource = saved.theme
+    return saved
+  },
   servers: async (change) => {
     const previous = prefs.servers.find((s) => s.id === ('remove' in change ? change.remove : change.id))
     const result = await changeServer(change)
@@ -101,12 +105,13 @@ app
     // expands it, so use the same canonical URL for loading and IPC validation.
     const pageUrl = pathToFileURL(await realpath(join(root, 'index.html'))).href
     await loadSettings()
+    nativeTheme.themeSource = prefs.theme
     window = new BrowserWindow({
       width: 1320,
       height: 860,
       minWidth: 880,
       minHeight: 620,
-      backgroundColor: '#fafafa',
+      backgroundColor: nativeTheme.shouldUseDarkColors ? '#000' : '#fff',
       autoHideMenuBar: true,
       webPreferences: {
         preload: join(root, 'preload.cjs'),

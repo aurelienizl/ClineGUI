@@ -2,22 +2,24 @@ dialog {
   background: var(--surface);
   color: var(--ink);
   border: 1px solid var(--edge);
-  border-radius: 17px;
+  border-radius: var(--radius);
   padding: 0;
   width: min(620px, 92vw);
-  box-shadow: 0 12px 60px #0005;
 }
 dialog::backdrop {
-  background: #05070a9c;
-  backdrop-filter: blur(4px);
+  background: #000c;
+}
+.app[data-theme='light'] dialog::backdrop {
+  background: #10101466;
 }
 dialog header {
-  background: color-mix(in srgb, var(--tint) 34%, var(--surface));
+  background: var(--surface);
   justify-content: space-between;
 }
-h2 {
-  font-size: 16px;
-  letter-spacing: -0.4px;
+dialog header h2 {
+  font: 600 13px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 dialog section {
   padding: 0 22px 20px;
@@ -27,8 +29,8 @@ h3 {
   font-size: 13px;
   font-weight: 600;
 }
-h3 svg {
-  color: var(--accent);
+dialog h3 svg {
+  color: var(--sub);
 }
 dialog label {
   display: grid;
@@ -41,16 +43,16 @@ dialog label {
 dialog input,
 select {
   padding: 8px 10px;
-  border-radius: 7px;
+  border-radius: var(--radius);
   border: 1px solid var(--edge);
-  background: var(--bg);
+  background: var(--field);
   color: var(--ink);
   width: 100%;
   font-size: 13px;
 }
 dialog input:focus,
 select:focus {
-  border-color: var(--accent);
+  border-color: var(--focus);
 }
 .pair {
   display: grid;
@@ -58,7 +60,7 @@ select:focus {
   gap: 12px;
 }
 dialog footer {
-  background: color-mix(in srgb, var(--bg) 42%, var(--surface));
+  background: var(--surface);
   border-top: 1px solid var(--line);
   padding: 14px 22px;
 }
@@ -70,7 +72,7 @@ dialog .checkbox {
 }
 .checkbox input {
   width: auto;
-  accent-color: var(--mint);
+  accent-color: var(--accent);
 }
 dialog form {
   display: flex;
@@ -101,16 +103,13 @@ dialog form section {
   margin-top: 8px;
 }
 .model-picker button {
-  font: 11px monospace;
+  font: 12px var(--mono);
   border: 1px solid var(--line);
   white-space: normal;
   overflow-wrap: anywhere;
   text-align: left;
 }
 
-dialog h3 svg {
-  color: var(--accent);
-}
 dialog h3 {
   margin-top: 22px;
 }
@@ -129,7 +128,7 @@ dialog .advanced input,
 dialog .advanced select {
   background: var(--surface);
 }
-dialog input:focus-visible,
+dialog input:not([type='checkbox']):focus-visible,
 dialog select:focus-visible {
   outline: none;
 }

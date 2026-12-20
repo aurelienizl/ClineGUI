@@ -71,7 +71,7 @@
     background: var(--surface);
     color: var(--ink);
     box-shadow: 0 12px 40px #0003;
-    border-radius: 14px;
+    border-radius: var(--radius);
     font-size: 12px;
     font-variant-numeric: tabular-nums;
   }
@@ -84,9 +84,9 @@
     color: var(--sub);
   }
   progress {
-    accent-color: var(--accent);
+    accent-color: var(--ink);
     width: 100%;
-    height: 9px;
+    height: 4px;
   }
   table {
     width: 100%;

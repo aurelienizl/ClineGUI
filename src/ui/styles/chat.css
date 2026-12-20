@@ -1,19 +1,15 @@
 .chat {
+  container-type: inline-size;
   overflow: hidden;
   justify-content: flex-end;
 }
-.empty {
+.chat.empty {
   overflow: auto;
   justify-content: safe center;
   padding-bottom: 3vh;
-  background: radial-gradient(
-    ellipse 52% 43% at 50% 30%,
-    color-mix(in srgb, var(--accent) 4%, transparent),
-    transparent
-  );
 }
 .column {
-  width: min(740px, 92%);
+  width: min(760px, 92%);
   margin: 0 auto;
 }
 .composer {
@@ -29,13 +25,10 @@
   display: flex;
   align-items: flex-end;
   gap: 3px;
-  border-radius: 30px;
-  padding: 11px 12px;
+  border-radius: 18px;
+  padding: 10px 12px;
   border: 1px solid var(--edge);
   background: var(--surface);
-  box-shadow:
-    0 8px 26px #0002,
-    0 1px 3px #0001;
 }
 .box .icon,
 .send {
@@ -43,8 +36,7 @@
   height: 36px;
 }
 .box:focus-within {
-  border-color: color-mix(in srgb, var(--accent) 56%, var(--edge));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 8%, transparent);
+  border-color: var(--focus);
 }
 textarea {
   display: block;
@@ -63,7 +55,7 @@ textarea {
 }
 .controls {
   gap: 4px;
-  margin: 9px 8px 0;
+  margin: 10px 0 0;
 }
 .model {
   font-size: 12px;
@@ -75,18 +67,21 @@ textarea {
 }
 .switch {
   background: var(--surface);
-  border-radius: 16px;
-  padding: 3px;
+  border: 1px solid var(--line);
+  padding: 2px;
   gap: 2px;
 }
 .switch button {
-  font-size: 12px;
-  padding: 3px 10px;
-  border-radius: 13px;
+  padding: 3px 12px;
   text-transform: capitalize;
+  color: var(--dim);
+}
+.switch button.chosen {
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--success-edge);
 }
 .send {
-  border-radius: 50%;
+  border-radius: 10px;
   margin-left: 4px;
   flex: none;
 }
@@ -98,79 +93,80 @@ textarea {
 .stop svg {
   width: 12px;
 }
-.box .slash {
-  color: var(--accent);
+.section-label {
+  color: var(--dim);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font: 11px/1.5 var(--mono);
 }
-.model:hover {
-  color: var(--ink);
+.quick-start {
+  margin: 28px 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
 }
-.switch {
-  border: 1px solid var(--line);
-  border-radius: 12px;
+.quick-start::after {
+  content: '';
+  height: 1px;
+  flex: 1;
+  background: var(--line);
 }
-.switch button {
-  border-radius: 9px;
-}
-.outline {
+button.outline {
+  background: var(--panel);
   border: 1px solid var(--edge);
   padding: 7px 12px;
   font-size: 12px;
 }
+button.outline:hover:not(:disabled) {
+  border-color: var(--focus);
+}
 .starters {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  margin: 25px auto 0;
+  gap: 14px;
 }
 .starters button {
-  font-size: 13px;
-  font-weight: 550;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  font: inherit;
   color: var(--ink);
   border: 1px solid var(--line);
-  background: color-mix(in srgb, var(--surface) 66%, transparent);
-  padding: 14px 12px;
-  justify-content: flex-start;
-  border-radius: 14px;
-  text-align: left;
-  gap: 11px;
-}
-.starters button:hover {
-  border-color: var(--edge);
+  border-radius: 0;
   background: var(--surface);
+  padding: 16px;
+  text-align: left;
+  white-space: normal;
+  gap: 4px;
+}
+.starters button:hover:not(:disabled) {
+  border-color: var(--focus);
+  background: var(--panel);
 }
 .starters small {
-  margin: 2px 0 0;
-  font-weight: 400;
-  white-space: normal;
-  line-height: 1.4;
+  margin: 0;
+  font-size: 12px;
 }
 .starter-icon {
-  width: 33px;
-  height: 33px;
-  display: grid;
-  place-items: center;
-  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  color: var(--sub);
+}
+.starter-icon svg:last-child {
+  color: var(--dim);
+}
+.starters button:hover svg:last-child {
   color: var(--accent);
-  border-radius: 10px;
-  background: color-mix(in srgb, currentColor 10%, transparent);
 }
-.starters button:nth-child(2) .starter-icon {
-  color: var(--violet);
-}
-.starters button:nth-child(3) .starter-icon {
-  color: var(--amber);
-}
-.chat {
-  container-type: inline-size;
-}
-@container (max-width:700px) {
-  .starters small {
+@container (max-width:680px) {
+  .starters small,
+  .starter-icon svg:last-child {
     display: none;
   }
   .starters button {
-    justify-content: center;
-    gap: 6px;
-    padding: 8px;
+    padding: 10px;
     font-size: 12px;
   }
 }
@@ -179,9 +175,11 @@ textarea {
     gap: 6px;
   }
   .starters button {
-    flex-direction: column;
-    white-space: normal;
+    align-items: center;
     text-align: center;
+  }
+  .starter-icon {
+    margin-bottom: 4px;
   }
   .box {
     padding: 8px 9px;
@@ -206,6 +204,7 @@ textarea {
 .withTerminal .empty {
   padding: 0;
 }
+.withTerminal .quick-start,
 .withTerminal .starters {
   display: none;
 }
@@ -241,10 +240,10 @@ textarea {
 }
 .user {
   position: relative;
-  border-radius: 15px 15px 3px 15px;
+  border-radius: 10px 10px 2px 10px;
   padding: 11px 16px;
-  background: color-mix(in srgb, var(--tint) 62%, var(--surface));
-  border: 1px solid color-mix(in srgb, var(--accent) 14%, var(--line));
+  background: var(--panel);
+  border: 1px solid var(--edge);
   margin: 12px 0 22px auto;
   max-width: 88%;
   width: fit-content;
@@ -254,6 +253,11 @@ textarea {
 }
 article {
   margin: 12px 0 20px;
+}
+article > .row b {
+  font: bold 13px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
 }
 article button {
   opacity: 0.5;
@@ -266,8 +270,19 @@ article button {
 .markdown h1,
 .markdown h2,
 .markdown h3 {
+  color: var(--strong);
   font-size: 17px;
   letter-spacing: -0.3px;
+}
+.markdown a {
+  color: var(--blue);
+  text-underline-offset: 3px;
+}
+.markdown blockquote {
+  margin-inline: 0;
+  padding-left: 1rem;
+  color: var(--sub);
+  border-left: 2px solid var(--edge);
 }
 .markdown table {
   display: block;
@@ -276,21 +291,26 @@ article button {
 }
 td,
 th {
-  border: 1px solid var(--edge);
-  padding: 5px;
+  border: 1px solid var(--line);
+  padding: 7px 10px;
 }
 pre,
 code {
-  font: 13px/1.6 monospace;
-  background: var(--sidebar);
-  border-radius: 5px;
+  font: 13px/1.65 var(--mono);
 }
 code {
   padding: 2px 4px;
+  background: var(--hover);
 }
 pre {
   padding: 14px;
+  background: var(--code);
+  border: 1px solid var(--line);
   overflow: auto;
+}
+pre code {
+  padding: 0;
+  background: transparent;
 }
 details pre {
   max-height: 25vh;
@@ -302,14 +322,13 @@ details pre,
 }
 details {
   border: 1px solid var(--line);
-  border-radius: 11px;
-  background: color-mix(in srgb, var(--surface) 55%, transparent);
+  background: var(--surface);
   padding: 10px 12px;
   margin: 6px 0;
 }
 summary {
   cursor: pointer;
-  font-size: 12px;
+  font: 12px/1.5 var(--mono);
   white-space: nowrap;
 }
 summary span {
@@ -345,13 +364,12 @@ details[open] summary svg:first-child {
 
 .review {
   padding: 14px;
-  border-radius: 17px;
   background: var(--surface);
   display: flex;
   flex-direction: column;
   max-height: 32vh;
-  border: 1px solid var(--accent);
-  box-shadow: 0 6px 24px #0002;
+  border: 1px solid var(--edge);
+  border-left: 2px solid var(--accent);
 }
 .withTerminal .review {
   max-height: 24vh;
@@ -368,7 +386,7 @@ details[open] summary svg:first-child {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   padding: 4px 8px;
-  font: 13px/1.6 monospace;
+  font: 13px/1.6 var(--mono);
 }
 .review .add {
   background: #22995524;
@@ -383,10 +401,11 @@ details[open] summary svg:first-child {
   --tone: var(--error);
   background: color-mix(in srgb, var(--tone) 6%, var(--bg));
   border: 1px solid color-mix(in srgb, var(--tone) 36%, var(--line));
-  border-radius: 10px;
+  border-left: 2px solid var(--tone);
   margin: 10px 0;
 }
 .issue details {
+  background: transparent;
   margin: 0;
   border: 0;
   padding: 11px 12px;
@@ -409,10 +428,7 @@ details[open] summary svg:first-child {
   font-size: 12px;
 }
 .issue[data-state='retrying'] {
-  --tone: #f0b968;
-}
-.app[data-theme='light'] .issue[data-state='retrying'] {
-  --tone: #925302;
+  --tone: var(--amber);
 }
 .issue[data-state='recovered'] {
   --tone: var(--accent);
@@ -489,7 +505,7 @@ summary time {
   color: var(--accent);
 }
 .box.editing .primary {
-  border-radius: 20px;
+  border-radius: 10px;
   height: 36px;
   padding-inline: 15px;
 }

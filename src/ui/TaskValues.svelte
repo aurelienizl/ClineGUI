@@ -125,14 +125,14 @@
     padding: 6px 0;
   }
   .grid > input {
-    font-family: monospace;
+    font-family: var(--mono);
   }
   .empty {
     color: var(--sub);
     padding: 38px 12px;
     text-align: center;
     border: 1px dashed var(--edge);
-    border-radius: 8px;
+    border-radius: var(--radius);
   }
   p,
   small {

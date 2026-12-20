@@ -6,6 +6,7 @@
   import { modelFor } from '../shared/profiles'
   import {
     ArrowUp,
+    ArrowUpRight,
     Pencil,
     BookOpen,
     Box,
@@ -202,6 +203,7 @@
   </div>
 </div>
 {#if empty}
+  <div class="section-label quick-start">Quick start</div>
   <div class="starters">
     {#each starters as item}<button
         onclick={() => {
@@ -209,9 +211,8 @@
           focus()
         }}
       >
-        <span class="starter-icon"><item.icon /></span><span>
-          {item.label}<small>{item.detail}</small>
-        </span>
+        <span class="starter-icon"><item.icon /><ArrowUpRight /></span>
+        <b>{item.label}</b><small>{item.detail}</small>
       </button>{/each}
   </div>
 {/if}

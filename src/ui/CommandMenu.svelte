@@ -89,7 +89,7 @@
     width: min(470px, 100%);
     background: var(--surface);
     border: 1px solid var(--edge);
-    border-radius: 16px;
+    border-radius: var(--radius);
     box-shadow: 0 12px 40px #0003;
     padding: 6px;
   }

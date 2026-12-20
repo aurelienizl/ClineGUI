@@ -24,6 +24,8 @@ Electron and Node are bundled. APT installs Git, ripgrep and the OpenSSH client 
 
 Use an endpoint that supports streaming and tool calling. For models without tools, select **Advanced model settings → Tool calling → Text only**. This also disables interactive questions and MCP tools. A keyless server receives a placeholder key through the SDK.
 
+Under **Settings → Appearance**, choose **Dark** (default), **Light** or **System**. The chat, editor and terminal switch together without interrupting the shell or discarding edits.
+
 ### Modes and approvals
 
 **Plan** omits the built-in editor and command tools. For MCP it relies on the server's read-only annotations. **Act** also offers editing, command execution and other MCP tools. Tools run with your operating-system permissions. Only enable servers you trust.

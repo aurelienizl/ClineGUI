@@ -197,6 +197,6 @@
     font-size: 12px;
     margin: 6px 0;
     background: var(--bg);
-    border-radius: 6px;
+    border-radius: var(--radius);
   }
 </style>
