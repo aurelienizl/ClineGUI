@@ -7,6 +7,9 @@ ENV GOMODCACHE=/opt/go-mod
 COPY go.mod go.sum /tmp/extensions/
 RUN cd /tmp/extensions && go mod download
 RUN apt-get update && apt-get install -y --no-install-recommends openssh-client && rm -rf /var/lib/apt/lists/*
+# The dev wrapper runs with the host UID. OpenSSH requires a matching passwd entry.
+ARG HOST_UID=1000
+RUN getent passwd "$HOST_UID" >/dev/null || usermod -u "$HOST_UID" node
 ENV HOME=/tmp
 USER node
 WORKDIR /workspace
