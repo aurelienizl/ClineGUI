@@ -102,7 +102,7 @@ test(
     await page.getByLabel('Prompt', { exact: true }).fill('Delegate a review')
     await click('Send')
     await click('Approve')
-    await page.locator('summary').filter({ hasText: 'Subagent result' }).waitFor()
+    await page.locator('.agent[data-state="Complete"]').waitFor()
     await page.getByRole('button', { name: 'Send', exact: true }).waitFor()
     assert.match(JSON.stringify(server.requests.at(-2).messages), /Windows task marker 381/)
     await page.getByTitle('Toggle terminal').click()

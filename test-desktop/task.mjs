@@ -221,3 +221,41 @@ desktop(
     )
   },
 )
+
+desktop(
+  'the parent updates a section and the user can undo it without rolling back variables',
+  async ({ click, send, page, server, ready }) => {
+    const initial = '## Current state\nPending review\n\n## Decisions\nUse SQLite'
+    await click('Task memory')
+    const doc = page.getByLabel('Shared notebook')
+    await doc.fill(initial)
+    await click('Variables 0')
+    await click('Add variable')
+    await page.getByLabel('Variable name').fill('DB')
+    await page.getByLabel('Variable value').fill('sqlite')
+    await click('Save and show beside chat')
+    const inspector = page.getByRole('region', { name: 'Notebook inspector' })
+    await inspector.getByText('Pending review').waitFor()
+    server.tool('notebook_update', { section: 'Current state', text: 'Tests passed' })
+    await send('Update the handoff')
+    await click('Approve')
+    await ready()
+    await inspector.getByText('Tests passed').waitFor()
+    await page.locator('.memory-update').click()
+    assert.equal(await doc.inputValue(), initial.replace('Pending review', 'Tests passed'))
+    await page.getByRole('dialog').getByRole('button', { name: 'History', exact: true }).click()
+    await page.getByText('Undo last notebook change').waitFor()
+    if (process.env.CAPTURE) await page.screenshot({ path: 'release/notebook-history.png' })
+    await click('Undo last notebook change')
+    assert.equal(await doc.inputValue(), initial)
+    await click('Save changes')
+    await inspector.getByText('Pending review').waitFor()
+    await click('Close notebook inspector')
+    await send('What is pending?')
+    await ready()
+    const system = server.requests.at(-1).messages.find((m) => m.role === 'system').content
+    assert.match(system, /Pending review/)
+    assert.match(system, /sqlite/)
+    assert.doesNotMatch(system, /Tests passed/)
+  },
+)

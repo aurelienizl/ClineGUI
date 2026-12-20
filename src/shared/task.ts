@@ -58,7 +58,14 @@ export type Output = {
 }
 export const pageSize = 8192
 export type Page = { text: string; start: number; next: number; total: number }
+export type NotebookVersion = {
+  revision: number
+  changedAt: number
+  changedBy: 'you' | 'Cline'
+  markdown: string
+}
 export type TaskCommands = {
+  notebookHistory: [{ session: string }, NotebookVersion[]]
   notes: [{ session: string; save?: Notes }, Notes]
   outputs: [{ session: string; stop?: string; remove?: string }, Output[]]
   page: [{ session: string; id: string; offset?: number; length?: number }, Page]

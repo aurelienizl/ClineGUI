@@ -27,7 +27,7 @@ desktop('Plan mode tools and headers', async ({ page, server, send }) => {
     'apply_patch',
     'job_start',
     'job_cancel',
-    'notebook_edit',
+    'notebook_update',
     'notebook_append',
     'variable_set',
     'variable_delete',

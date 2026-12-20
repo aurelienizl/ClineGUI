@@ -25,6 +25,7 @@ type Inputs = {
   answer: Commands['answer'][0]
   approve: Commands['approve'][0]
   turn: RuntimeTurn
+  stopAgent: string
   abort: void
   shutdown: void
 }

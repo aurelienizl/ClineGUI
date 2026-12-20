@@ -31,10 +31,13 @@
   import Settings from './Settings.svelte'
   import Mark from './Mark.svelte'
   import TaskHistory from './TaskHistory.svelte'
+  import TaskInspector from './TaskInspector.svelte'
+  import { finishAgent, updateAgent, type AgentRun } from '../shared/agents'
   import Thread from './Thread.svelte'
   import { requestFailure } from '../shared/errors'
   import { defaultPreferences } from '../shared/profiles'
 
+  let inspection = $state.raw<AgentRun | 'notebook'>()
   let notes = $state(blankNotes())
   let runningJobs = $state<Record<string, number>>({})
   let notebook = $state<string>(),
@@ -128,6 +131,11 @@
   const activeTools = new Map<string, number>()
   let compactionRow = -1
   function receive(e: EventData) {
+    if (e.kind === 'withdraw') reviews = reviews.filter((item) => item.id !== e.id)
+    if (e.kind === 'agent') {
+      const run = messages[activeTools.get(e.id) ?? -1]?.agent
+      if (run) updateAgent(run, e)
+    }
     if (e.kind === 'notebook' && e.session === session && e.notes.revision >= notes.revision)
       notes = e.notes
     if (e.kind === 'jobs') {
@@ -163,6 +171,10 @@
           row.durationMs = e.durationMs
         }
         activeTools.delete(e.completed)
+        if (row?.agent) {
+          finishAgent(row.agent, e.message, e.durationMs)
+          return
+        }
       }
       streamIndex = messages.push(e.message) - 1
       if (e.message.role === 'tool' && e.message.toolId) activeTools.set(e.message.toolId, streamIndex)
@@ -207,6 +219,7 @@
   }
   function resetTask() {
     editing = undefined
+    inspection = undefined
     notes = blankNotes()
     notebook = outputs = undefined
     session = undefined
@@ -257,6 +270,7 @@
   }
   function openFile(file: string) {
     if (loading || path === file || !closeFile()) return
+    inspection = undefined
     editor ??= import('./Editor.svelte')
     path = file
   }
@@ -346,6 +360,7 @@
         ? { sourceIndex: target.sourceIndex, before: target.text }
         : undefined
     if (editing && !edit) return
+    if (edit) inspection = undefined
     const last = messages[retryIndex]
     const resending = !editing && last?.role === 'error' && last.retry === 'resend'
     if (resending) {
@@ -383,13 +398,14 @@
       endRetry()
       for (const index of activeTools.values()) {
         const row = messages[index]
-        if (row?.role === 'tool' && row.progress) {
+        if (row?.agent) finishAgent(row.agent)
+        else if (row?.role === 'tool' && row.progress) {
           messages.push(
             row.label === 'sleep'
               ? { role: 'notice', label: 'Wait cancelled', text: 'The timer stopped.' }
               : {
                   role: 'result',
-                  label: row.label === 'Subagent' ? 'Subagent stopped' : 'Interrupted output',
+                  label: 'Interrupted output',
                   text: row.progress,
                 },
           )
@@ -444,6 +460,10 @@
         e.preventDefault()
         settings = true
       }
+    }
+    if (e.key === 'Escape' && inspection) {
+      inspection = undefined
+      return
     }
     if (e.key === 'Escape' && editing && !busy) cancelEdit()
     if (e.key === 'Escape' && busy && !document.querySelector(':popover-open')) stop()
@@ -578,6 +598,8 @@
         {#if messages.length}
           {#key messages[0]}<Thread
               bind:this={thread}
+              selected={inspection === 'notebook' ? undefined : inspection}
+              inspect={(run) => (inspection = inspection === run ? undefined : run)}
               {pin}
               openOutput={(id) => (outputs = id)}
               {editMessage}
@@ -614,10 +636,35 @@
           />
         </div>
       </div>
+      {#if inspection}
+        {#snippet inspector(run: AgentRun | 'notebook')}
+          {#key run}<TaskInspector
+              run={run === 'notebook' ? undefined : run}
+              {pin}
+              {notes}
+              close={() => (inspection = undefined)}
+              openOutput={(id) => (outputs = id)}
+            />{/key}
+        {/snippet}
+        {#if bodyWidth >= minChat + 320}
+          <ResizablePane
+            name="agent inspector"
+            edge="left"
+            min={320}
+            max={bodyWidth - minChat}
+            initial={Math.min(430, bodyWidth * 0.39)}
+          >
+            {@render inspector(inspection)}
+          </ResizablePane>
+        {:else}
+          <div class="agent-drawer">{@render inspector(inspection)}</div>
+        {/if}
+      {/if}
       {#if path && editor}
         {#await editor then component}
           <ResizablePane
             name="editor"
+            hidden={!!inspection}
             edge="left"
             min={minEditor}
             max={bodyWidth - minChat}
@@ -669,6 +716,7 @@
       {session}
       {notes}
       pin={notebook}
+      dock={() => (inspection = 'notebook')}
       saved={(value) => (notes = value)}
       close={() => (notebook = undefined)}
     />

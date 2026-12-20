@@ -1,9 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import DOMPurify from 'dompurify'
-  import { marked } from 'marked'
+  import { render } from './markdown'
   import {
-    Network,
     NotebookPen,
     Activity,
     ArrowDown,
@@ -19,11 +17,15 @@
     CircleStop,
   } from '@lucide/svelte'
   import { getErrorReporter } from './utils'
+  import AgentGroup from './AgentGroup.svelte'
+  import { groupAt, type AgentRun } from '../shared/agents'
   import Mark from './Mark.svelte'
   import Question from './Question.svelte'
   import ToolApproval from './ToolApproval.svelte'
   import type { Message, Interaction } from '../shared/api'
   let {
+    inspect,
+    selected,
     pin,
     openOutput,
     editMessage,
@@ -38,6 +40,8 @@
     review,
     respond,
   }: {
+    inspect: (run: AgentRun) => void
+    selected?: AgentRun
     pin: (text: string) => void
     openOutput: (id: string) => void
     editMessage: (index: number) => void
@@ -66,36 +70,6 @@
     }
     update(text)
     return { update }
-  }
-  function render(text: string) {
-    return DOMPurify.sanitize(marked.parse(text, { async: false, breaks: true }), {
-      ALLOWED_TAGS: [
-        'p',
-        'strong',
-        'em',
-        'ul',
-        'ol',
-        'li',
-        'pre',
-        'code',
-        'h1',
-        'h2',
-        'h3',
-        'h4',
-        'h5',
-        'hr',
-        'br',
-        'blockquote',
-        'table',
-        'thead',
-        'tbody',
-        'tr',
-        'th',
-        'td',
-        'del',
-      ],
-      ALLOWED_ATTR: [],
-    })
   }
   // The range under the mouse must survive token arrival. Append only the new
   // characters and format the completed answer once selection has ended.
@@ -171,7 +145,14 @@
 <div class="thread" class:following={busy && follow} bind:this={thread} onscroll={track}>
   <div class="column">
     {#each messages as row, i}
-      {#if row.role === 'user'}
+      {#if row.agent}
+        {@const runs = groupAt(messages, i)}
+        {#if runs.length}<AgentGroup {runs} {inspect} {selected} />{/if}
+      {:else if row.notebookChange}
+        <button class="memory-update" onclick={() => pin('')}>
+          <NotebookPen />Notebook updated <span>{row.text}</span><ChevronRight />
+        </button>
+      {:else if row.role === 'user'}
         <div class="user" class:editing={editing === i}>
           {row.text}{#if row.sourceIndex !== undefined}
             <button
@@ -219,7 +200,6 @@
               {:else if issue?.state === 'recovered'}<CircleCheck />
               {:else if issue?.state === 'stopped'}<CircleStop />
               {:else if issue}<CircleAlert />
-              {:else if row.label?.startsWith('Subagent')}<Network />
               {:else}<Terminal />{/if}
               {row.label ?? 'Reasoning'}<span class="truncate">
                 {issue ? row.text.slice(0, 160).split('\n', 1)[0] : row.text.slice(0, 160)}
@@ -245,7 +225,7 @@
           {#if row.role === 'tool' && row.progress}
             <div class="live">
               <small>
-                <i class="ready"></i>{row.label === 'Subagent' ? 'Subagent activity' : 'Live output'}
+                <i class="ready"></i>Live output
               </small>
               <pre use:followOutput={row.progress}></pre>
             </div>

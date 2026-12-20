@@ -2,7 +2,7 @@
 
 ClineGUI is a desktop coding and systems engineering assistant for Windows 11 and Ubuntu. Connect the local Cline SDK to your own OpenAI-compatible Chat Completions endpoint. Work in a repository, edit documents, run commands and review tool output from one window.
 
-[Published releases](https://github.com/aurelienizl/ClineGUI/releases) · [Release notes](docs/releases/1.4.0.md) · [Development](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md)
+[Published releases](https://github.com/aurelienizl/ClineGUI/releases) · [Release notes](docs/releases/1.5.0.md) · [Development](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md)
 
 ## Install
 
@@ -10,8 +10,8 @@ Download the installer for your platform and `SHA256SUMS` from the release. Both
 
 | Platform                  | Check the download                                                               | Install                                                                                                                                    |
 | ------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Windows 11 x64            | In PowerShell, run `Get-FileHash .\ClineGUI-1.4.0-win-x64.exe -Algorithm SHA256` | Run `ClineGUI-1.4.0-win-x64.exe` as your normal user. The installer uses your profile and requests no elevation. Open ClineGUI from Start. |
-| Ubuntu Desktop 24.04+ x64 | Run `sha256sum cline-gui_1.4.0_amd64.deb`                                        | From the download directory run `sudo apt install ./cline-gui_1.4.0_amd64.deb`. Launch `cline-gui` as your normal user.                    |
+| Windows 11 x64            | In PowerShell, run `Get-FileHash .\ClineGUI-1.5.0-win-x64.exe -Algorithm SHA256` | Run `ClineGUI-1.5.0-win-x64.exe` as your normal user. The installer uses your profile and requests no elevation. Open ClineGUI from Start. |
+| Ubuntu Desktop 24.04+ x64 | Run `sha256sum cline-gui_1.5.0_amd64.deb`                                        | From the download directory run `sudo apt install ./cline-gui_1.5.0_amd64.deb`. Launch `cline-gui` as your normal user.                    |
 
 Electron and Node are bundled. APT installs Git, ripgrep and the OpenSSH client on Ubuntu. Windows users need the [OpenSSH Client optional feature](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_install_firstuse) for SSH work. On Windows, put Git, ripgrep and any needed project tools on PATH. The app version appears beside the logo.
 
@@ -48,16 +48,20 @@ For a job already running in the background, try “Wait 30 seconds, then check 
 
 Open **Task memory** in the top bar. Each conversation has its own memory. Click **Save changes**. New conversations persist the draft when you send the first prompt. Editing a prompt keeps this memory. Deleting the conversation removes it.
 
-**Notebook** is one shared Markdown document. Use headings to build the outline, add findings and next steps, or pin a response, tool block or output page. The model can read the notebook in Plan and Act. In Act it can append text or replace one exact excerpt under your usual approval settings. If another edit conflicts with yours, copy your draft and reopen Task memory.
+**Notebook** is one shared Markdown document. Choose **Show beside chat** to watch it update as you work. Use headings for the outline and pin a response, agent report, tool block or output page. **Task memory → History** holds the ten previous Markdown versions. Undo or restore a version, review the draft, then choose **Save changes**. Variables and instructions stay as they are.
 
-**Task instructions** are editable only by you. Up to 8,000 characters are sent on every turn, even after compaction. The notebook holds 64,000 characters. With tools enabled, each turn starts with a 4,000-character preview and the model can load the rest with `notebook_read`.
+Cline can read the notebook in Plan and Act. In Act the parent can create or replace a section with `notebook_update` or add evidence with `notebook_append` under your existing approval settings. Use unique Markdown headings such as `## Current state`, `## Decisions` and `## Remaining work`. A section runs up to the next heading, including when that heading starts a subsection. A conflicting save leaves the newer version intact. Copy your unsaved edits before reopening Task memory.
+
+The parent is prompted to save durable findings at milestones, after delegated work and before handing off unfinished work. The model decides what to save. Check the notebook before relying on it, especially before pausing a task.
+
+**Task instructions** are editable only by you. Up to 8,000 characters are sent on every turn, even after compaction. The notebook holds 64,000 characters. With tools enabled, each turn includes up to 4,000 characters, prioritizing working state, decisions, open work and the end of long notes, and the model can load the rest with `notebook_read`.
 
 **Variables** store plain-text values for reuse within a conversation. The model sees their values each turn. In Plan and Act it can refresh them with `variables_read`. In Act it can create, update and delete them under your tool approval settings.
 
 - Save confirmed values you expect to reuse, such as `HOST` = `build-01.internal` or `SERVICE` = `nginx`. Use up to 64 uppercase letters, digits and underscores. Start with a letter or underscore.
 - Use `{{HOST}}` in commands, jobs and MCP string arguments. For example, `ssh_exec` can use `{"host":"alice@{{HOST}}","command":"uptime"}`. Expansion runs once before approval. Review the resolved target and shell quoting. Unknown names stop the call. References in chat, notebook text and built-in file edits stay literal.
 
-Notebook text, instructions, variable values and saved output are plain text. Keep credentials out of these fields and chat.
+Notebook text and its history, instructions, variable values and saved output are plain text. Keep credentials out of these fields and chat.
 
 ### Background jobs and saved output
 
@@ -115,7 +119,9 @@ Ask for independent work in a normal prompt or run `/change-review` with a set o
 
 - **Plan** keeps the children on read-only tools. **Act** makes edits and commands available. Use separate files for simultaneous edits.
 - **Ask every time** and **Auto-approve reads and waits** prompt before delegation. Child actions follow your normal approval preference and show the originating task. **Stop** cancels the current turn including delegated work. Check background jobs separately.
-- Expand a **Subagent result** for the report. Each run uses additional model requests. Its usage appears separately from the parent context gauge. Only the parent appears in History.
+- Select a row in **Agent activity** to inspect the assignment, tool calls, time, report and reported token usage. **Stop agent** cancels just that assignment. The parent and siblings continue. The inspector temporarily replaces the editor without discarding its buffer. Esc closes the inspector first.
+- Children read task memory. The parent combines their findings and makes notebook updates. You can also pin a report yourself.
+- The inspector keeps previews of the latest 32 tool calls per agent while the conversation is open. Reopening restores assignments and final reports from the parent transcript. Each run uses additional model requests. Its usage appears separately from the parent context gauge.
 
 ### MCP servers
 

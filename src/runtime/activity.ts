@@ -1,3 +1,4 @@
+import { finishAgent, type AgentRun } from '../shared/agents.ts'
 import { requestFailure } from '../shared/errors.ts'
 import type { AgentEvent, ClineCore } from '@cline/sdk'
 import { projectSessionMessagesForDisplay, projectSessionCompactionState } from '@cline/sdk'
@@ -34,7 +35,27 @@ export function toolInput(name: string | undefined, input: unknown) {
   return display(input)
 }
 
-function result(name: string | undefined, output: unknown, error?: string): Message {
+function toolMessage(name: string, input: unknown, id?: string): Message {
+  const message: Message = {
+    role: 'tool',
+    toolId: id,
+    label: toolLabel(name),
+    text: toolInput(name, input),
+  }
+  if (name === 'spawn_agent' && id) {
+    const { task, systemPrompt } = (input ?? {}) as { task?: string; systemPrompt?: string }
+    message.agent = {
+      id,
+      task: display(task) || 'Delegated task',
+      instructions: display(systemPrompt),
+      status: 'Starting',
+      steps: [],
+    }
+  }
+  return message
+}
+
+export function result(name: string | undefined, output: unknown, error?: string): Message {
   if (name === 'spawn_agent') {
     if (error) return { role: 'error', label: 'Subagent stopped', text: error }
     let report = output
@@ -73,6 +94,23 @@ function result(name: string | undefined, output: unknown, error?: string): Mess
     return { role: 'result', label: 'Subagent result', text: display(output) }
   }
   if (error) return { role: 'error', label: 'Tool error', text: error }
+  if (name === 'notebook_append' || name === 'notebook_update') {
+    try {
+      const raw = typeof output === 'string' ? JSON.parse(output) : output
+      if (raw?.isError)
+        return { role: 'error', label: 'Notebook change failed', text: display(raw.output) }
+      const value = raw?.output ?? raw
+      if (value?.saved)
+        return {
+          role: 'result',
+          label: 'Notebook updated',
+          text: 'Revision ' + value.revision,
+          notebookChange: true,
+        }
+    } catch {
+      /* Fall back to the original tool output. */
+    }
+  }
   if (name === 'ask_question') return { role: 'user', text: display(output) }
   if (
     name === 'run_commands' &&
@@ -196,12 +234,7 @@ export function createActivityStream(send: (event: EventData) => void) {
         if (event.toolName === 'ask_question') return
         emit({
           kind: 'append',
-          message: {
-            role: 'tool',
-            toolId: event.toolCallId,
-            label: toolLabel(event.toolName ?? 'Tool'),
-            text: toolInput(event.toolName, event.input),
-          },
+          message: toolMessage(event.toolName ?? 'Tool', event.input, event.toolCallId),
         })
       } else if (contentType === 'text' || contentType === 'reasoning') {
         const text = event.text ?? event.reasoning ?? ''
@@ -236,6 +269,7 @@ export function createActivityStream(send: (event: EventData) => void) {
 
 export async function readConversation(core: ClineCore, id: string, usage?: Usage) {
   const rows: Message[] = []
+  const pending = new Map<string, AgentRun>()
   const history = await core.readMessages(id)
   if (usage) {
     const state = await core.readSessionCompactionState(id)
@@ -266,16 +300,25 @@ export async function readConversation(core: ClineCore, id: string, usage?: Usag
       } else if (part.type === 'tool_use') {
         if (part.name === 'ask_question')
           rows.push({ role: 'question', text: display(part.input.question) })
-        else
-          rows.push({
-            role: 'tool',
-            label: toolLabel(part.name),
-            text: toolInput(part.name, part.input),
-          })
+        else {
+          const entry = toolMessage(part.name, part.input, part.id)
+          if (entry.agent) pending.set(part.id, entry.agent)
+          rows.push(entry)
+        }
       } else if (part.type === 'tool_result') {
-        rows.push(result(part.name, part.content, part.is_error ? display(part.content) : undefined))
+        const run = pending.get(part.tool_use_id)
+        const entry = result(
+          run ? 'spawn_agent' : part.name,
+          part.content,
+          part.is_error ? display(part.content) : undefined,
+        )
+        if (run) {
+          finishAgent(run, entry)
+          pending.delete(part.tool_use_id)
+        } else rows.push(entry)
       }
     }
   }
+  for (const run of pending.values()) finishAgent(run)
   return rows
 }

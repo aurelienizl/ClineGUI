@@ -1,7 +1,23 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte'
-  import { NotebookPen, X, ListTree, Braces, FileText } from '@lucide/svelte'
-  import { instructionLimit, noteLimit, validateNotes, type Notes } from '../shared/task'
+  import {
+    NotebookPen,
+    X,
+    ListTree,
+    Braces,
+    FileText,
+    History,
+    Undo2,
+    PanelRightOpen,
+  } from '@lucide/svelte'
+  import { headings } from '../shared/notebook'
+  import {
+    instructionLimit,
+    noteLimit,
+    validateNotes,
+    type Notes,
+    type NotebookVersion,
+  } from '../shared/task'
   import TaskValues from './TaskValues.svelte'
   import { api, reason } from './utils'
   let {
@@ -9,11 +25,13 @@
     notes,
     pin = '',
     close,
+    dock,
     saved,
   }: {
     session?: string
     notes: Notes
     pin?: string
+    dock: () => void
     close: () => void
     saved: (value: Notes) => void
   } = $props()
@@ -21,10 +39,36 @@
   let draft = $state(structuredClone(original))
   let dialog: HTMLDialogElement,
     editor = $state<HTMLTextAreaElement>()
-  let values = $state(false),
-    error = $state(''),
+  let view = $state<'notebook' | 'variables' | 'history'>('notebook')
+  let revisions = $state<NotebookVersion[]>([])
+  let selected = $state(0)
+  async function history() {
+    if (!session) return
+    pending = true
+    try {
+      revisions = await api('notebookHistory', { session })
+      selected = 0
+      view = 'history'
+    } catch (e) {
+      error = reason(e)
+    } finally {
+      pending = false
+    }
+  }
+  function restore() {
+    const version = revisions[selected]
+    if (!version) return
+    if (
+      original.markdown !== draft.markdown &&
+      !confirm('Replace your unsaved notebook edits with this version?')
+    )
+      return
+    draft.markdown = version.markdown
+    view = 'notebook'
+  }
+  let error = $state(''),
     pending = $state(false)
-  const headings = $derived([...draft.markdown.matchAll(/^#{1,6}[ \t]+(.+)$/gm)])
+  const outline = $derived(headings(draft.markdown))
   const conflict = $derived(notes.revision !== draft.revision)
   const unchanged = () => JSON.stringify(original) === JSON.stringify(draft)
   $effect(() => {
@@ -61,13 +105,14 @@
   function cancel() {
     if (!pending && (unchanged() || confirm('Discard changes to task memory?'))) close()
   }
-  async function save() {
+  async function save(show = false) {
     if (pending || conflict) return
     pending = true
     try {
       const value = validateNotes($state.snapshot(draft))
       const next = session ? await api('notes', { session, save: value }) : value
       if (next.revision >= notes.revision) saved(next)
+      if (show) dock()
       close()
     } catch (e) {
       error = reason(e)
@@ -94,17 +139,60 @@
   >
     <header>
       <h2 class="row"><NotebookPen /> Task memory</h2>
+      <div class="grow"></div>
+      <button
+        type="button"
+        disabled={pending || conflict}
+        onclick={() => {
+          if (unchanged()) {
+            dock()
+            close()
+          } else void save(true)
+        }}
+      >
+        <PanelRightOpen />{unchanged() ? 'Show beside chat' : 'Save and show beside chat'}
+      </button>
       <button class="icon" aria-label="Close task memory" type="button" onclick={cancel}><X /></button>
     </header>
     <nav class="row" aria-label="Task memory views">
-      <button type="button" aria-pressed={!values} onclick={() => (values = false)}>
+      <button type="button" aria-pressed={view === 'notebook'} onclick={() => (view = 'notebook')}>
         <FileText />Notebook
       </button>
-      <button type="button" aria-pressed={values} onclick={() => (values = true)}>
+      <button type="button" aria-pressed={view === 'variables'} onclick={() => (view = 'variables')}>
         <Braces />Variables <span>{draft.variables.length}</span>
       </button>
+      <button
+        type="button"
+        disabled={!session || pending}
+        aria-pressed={view === 'history'}
+        onclick={history}
+      >
+        <History />History
+      </button>
     </nav>
-    {#if values}
+    {#if view === 'history'}
+      <section>
+        {#if revisions.length}
+          <small>Previous notebook versions · Restoring only changes the Markdown draft.</small>
+          <div class="versions">
+            <div class="choices">
+              {#each revisions as version, i}
+                <button type="button" class:active={selected === i} onclick={() => (selected = i)}>
+                  <b>
+                    Before {version.changedBy === 'you' ? 'your edit' : 'Cline’s edit'} · v{version.revision}
+                  </b>
+                  <small>{new Date(version.changedAt).toLocaleString()}</small>
+                </button>
+              {/each}
+            </div>
+            <pre>{revisions[selected]?.markdown || 'Empty notebook'}</pre>
+          </div>
+          <button type="button" class="outline" onclick={restore}>
+            <Undo2 />{selected === 0 ? 'Undo last notebook change' : 'Restore this version'}
+          </button>
+        {:else}<p>Previous versions appear after you or Cline change the notebook.</p>{/if}
+      </section>
+    {:else if view === 'variables'}
       <section><TaskValues bind:draft /></section>
     {:else}
       <section>
@@ -114,16 +202,16 @@
           </small>
         </div>
         <div class="document">
-          {#if headings.length}
+          {#if outline.length}
             <div class="outline">
               <small><ListTree />Outline</small>
-              {#each headings as heading}
+              {#each outline as heading}
                 <button
                   type="button"
-                  title={heading[1]}
-                  onclick={() => jump(heading.index, heading[0].length)}
+                  title={heading.title}
+                  onclick={() => jump(heading.start, heading.body - heading.start)}
                 >
-                  {heading[1]}
+                  {heading.title}
                 </button>
               {/each}
             </div>
@@ -132,7 +220,7 @@
             bind:this={editor}
             maxlength={noteLimit}
             aria-label="Shared notebook"
-            placeholder={'## Findings\nRecord observations, versions and decisions here.\n\n## Next steps\n- [ ] Verify the fix'}
+            placeholder={'## Current state\nWhat are we working on?\n\n## Confirmed findings\nRecord evidence and references here.\n\n## Decisions\n\n## Remaining work'}
             bind:value={draft.markdown}></textarea>
         </div>
         <details open={!!draft.instructions}>
@@ -162,7 +250,7 @@
       <div class="grow"></div>
       <button type="button" onclick={cancel}>Cancel</button><button
         class="primary"
-        disabled={pending || conflict}
+        disabled={pending || conflict || view === 'history'}
       >
         Save changes
       </button>
@@ -209,7 +297,32 @@
     display: flex;
     gap: 12px;
   }
-  .outline {
+  .versions {
+    display: grid;
+    grid-template-columns: minmax(150px, 30%) 1fr;
+    gap: 14px;
+    height: 40vh;
+    margin: 12px 0;
+  }
+  .choices,
+  .versions pre {
+    overflow: auto;
+  }
+  .choices button {
+    display: block;
+    width: 100%;
+    text-align: left;
+    white-space: normal;
+    margin-bottom: 6px;
+  }
+  .versions pre {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    border-radius: 8px;
+    background: var(--bg);
+  }
+  .document .outline {
     border-right: 1px solid var(--line);
     padding-right: 10px;
     width: 20%;

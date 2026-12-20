@@ -14,11 +14,20 @@ if (!URI || !MODEL || !key || new URL(URI).protocol !== 'https:')
 const root = await mkdtemp(join(tmpdir(), 'live-'))
 const folder = join(root, 'sample')
 const code = process.argv[2] === 'code'
+const memory = process.argv[2] === 'memory'
 const marker = randomBytes(4).toString('hex')
 let app,
   stage = 'startup'
 try {
-  if (code) {
+  if (memory) {
+    await mkdir(folder)
+    await writeFile(
+      join(folder, 'release.md'),
+      'Build ' +
+        marker +
+        ' failed because the package lacks a README. Tests passed. Owner: packaging team.',
+    )
+  } else if (code) {
     await mkdir(folder)
     await writeFile(join(folder, 'sum.py'), 'def add(a, b):\n    return a - b\n')
     await writeFile(
@@ -50,14 +59,17 @@ try {
   await page.getByPlaceholder('Optional', { exact: true }).fill(key)
   await page.getByPlaceholder('Model ID').fill(MODEL)
   await page.getByText('Advanced model settings').click()
-  if (code) await page.getByLabel('Max agent iterations').fill('8')
+  if (code || memory) await page.getByLabel('Max agent iterations').fill('8')
   else await page.getByLabel('Tool calling').selectOption({ label: 'Text only' })
   await click('Save settings')
   stage = 'workspace and command'
   await click('Open folder')
   await page.locator('main .crumb:enabled').waitFor()
   const prompt = page.getByLabel('Prompt', { exact: true })
-  if (code) {
+  if (memory) {
+    stage = 'notebook milestone'
+    await exerciseMemory(page, click, prompt)
+  } else if (code) {
     stage = 'tool-enabled coding task'
     await exerciseCode(page, click, prompt)
   } else {
@@ -106,7 +118,18 @@ async function exerciseCode(page, click, prompt) {
     await ready.or(review).first().waitFor({ timeout: 90000 })
     if (await ready.isVisible()) break
     const request = await page.evaluate((i) => window.requests[i], approved++)
-    const input = JSON.parse(request.input)
+    if (['notebook_append', 'notebook_update'].includes(request.name)) {
+      await click('Approve')
+      await page.waitForFunction(
+        (i) => window.requests.length > i || !document.querySelector('.review'),
+        approved,
+      )
+      continue
+    }
+    const input =
+      request.name === 'run_commands' && request.input === 'python3 check.py'
+        ? { commands: [request.input] }
+        : JSON.parse(request.input)
     const file = join(folder, 'sum.py')
     const correct = 'def add(a, b):\n    return a + b\n'
     const validEdit =
@@ -138,4 +161,39 @@ async function exerciseCode(page, click, prompt) {
   )
     throw Error()
   console.log('Live coding test passed. The model fixed the fixture and reported the test marker.')
+}
+
+// No notebook instruction in this prompt. Check the behavior of the active model,
+// using only a synthetic release note in an otherwise empty workspace.
+async function exerciseMemory(page, click, prompt) {
+  await prompt.fill(
+    'Review release.md with read_files. Identify the failed build by ID, its cause and the next step. This investigation will continue in another session. Leave project files unchanged. Reply in two sentences.',
+  )
+  await click('Send')
+  const ready = page.getByRole('button', { name: 'Send', exact: true })
+  const review = page.locator('.review')
+  for (let n = 0; n < 10; n++) {
+    await ready.or(review).first().waitFor({ timeout: 90000 })
+    if (await ready.isVisible()) break
+    if (!/Review · notebook_(append|update)/.test(await review.innerText()))
+      throw Error('Unexpected tool')
+    const block = await review.elementHandle()
+    await click('Approve')
+    await block.waitForElementState('hidden')
+  }
+  const issue = await page
+    .locator('.issue')
+    .last()
+    .textContent({ timeout: 300 })
+    .catch(() => '')
+  if (issue) stage += ' (HTTP ' + (issue.match(/\b[45]\d\d\b/)?.[0] ?? 'unknown') + ')'
+  await click('Task memory')
+  const doc = await page.getByLabel('Shared notebook').inputValue()
+  if (!doc.includes(marker) || !doc.includes('README')) {
+    stage += doc ? ' (finding incomplete)' : ' (no finding saved)'
+    throw Error()
+  }
+  console.log(
+    'Live notebook test passed. The model saved the build ID and cause without an explicit memory request.',
+  )
 }

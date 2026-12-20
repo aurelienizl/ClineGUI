@@ -6,7 +6,7 @@ import { mkdtemp, rm, readFile, writeFile, access } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 import { blankNotes } from '../src/shared/task.ts'
 import { expandInput } from '../src/runtime/expansion.ts'
-import { notebookTools } from '../src/runtime/notebook.ts'
+import { memoryHooks, notebookTools } from '../src/runtime/notebook.ts'
 import { Jobs } from '../src/runtime/jobs.ts'
 import { TaskStore, taskPrompt } from '../src/runtime/task-store.ts'
 
@@ -135,10 +135,10 @@ test('Markdown and variable tools share revisions and reject stale edits', async
   )
   assert.equal((await call('notebook_append', { text: 'old' })).isError, true)
   assert.equal((await call('notebook_read')).output.markdown, 'one two one')
-  assert.equal((await call('notebook_edit', { before: 'one', after: 'ambiguous' })).isError, true)
-  await call('notebook_edit', { before: 'two', after: '$&' })
-  await call('notebook_append', { text: '## Finding' })
-  assert.equal(notices.at(-1).markdown, 'one $& one\n\n## Finding')
+  assert.equal((await call('notebook_update', { section: '', text: 'bad' })).isError, true)
+  await call('notebook_update', { section: 'Finding', text: 'old' })
+  await call('notebook_update', { section: 'Finding', text: '$&' })
+  assert.equal(notices.at(-1).markdown, 'one two one\n\n## Finding\n$&')
   assert.equal((await call('variable_set', { name: 'invalid', value: 'override' })).isError, true)
   assert.equal((await call('variable_delete', { name: 'MISSING' })).isError, true)
   await call('variable_set', { name: 'OS', value: 'Ubuntu' })
@@ -150,7 +150,7 @@ test('Markdown and variable tools share revisions and reject stale edits', async
   assert.deepEqual(await store.notes(), {
     ...initial,
     revision: 7,
-    markdown: 'one $& one\n\n## Finding',
+    markdown: 'one two one\n\n## Finding\n$&',
   })
 })
 
@@ -215,4 +215,79 @@ test('the 1 MiB substitution budget counts UTF-8 bytes across arguments', () => 
   const input = Array(64).fill('{{TEXT}}')
   assert.equal(expandInput(input, notes).length, input.length)
   assert.throws(() => expandInput([...input, '{{TEXT}}'], notes), /1 MiB/)
+})
+
+test('section tools update only the requested body and keep fenced headings and nested sections intact', async (t) => {
+  const { store } = await setup(t)
+  const initial = await store.notes({
+    ...blankNotes(),
+    markdown: '# Project\r\n\r\n## State\r\nold\r\n\r\n### Detail\r\n~~~md\r\n## State\r\n~~~\r\n',
+  })
+  const tools = notebookTools(store, initial, true, () => {})
+  const call = (name, input) => tools.find((t) => t.name === name).execute(input)
+  assert.equal((await call('notebook_read', { section: 'state' })).output.markdown, 'old')
+  await call('notebook_update', { section: 'STATE', text: 'done' })
+  await call('notebook_append', { section: 'State', text: 'verified' })
+  assert.equal((await store.notes()).markdown, initial.markdown.replace('old', 'done\r\n\r\nverified'))
+  assert.ok((await call('notebook_update', { section: 'State', text: '## Conflict' })).isError)
+  await call('notebook_append', { text: '## State\nother' })
+  assert.ok((await call('notebook_read', { section: 'State' })).isError)
+  assert.ok((await call('notebook_update', { section: 'State', text: 'conflict' })).isError)
+  assert.equal((await store.notebookHistory()).length, 4)
+})
+
+test('long notebooks keep decisions, recent findings and the end of the document in bounded context', async (t) => {
+  const { store } = await setup(t)
+  const markdown =
+    '## Decisions\nUse SQLite\n## Logs\n' +
+    'old-'.repeat(2500) +
+    '\n## Current state\nReview pending\n## Findings\n' +
+    'x'.repeat(5000) +
+    'last finding'
+  const notes = await store.notes({ ...blankNotes(), markdown })
+  const prompt = taskPrompt(notes)
+  assert.match(prompt, /Use SQLite/)
+  assert.match(prompt, /Review pending/)
+  assert.match(prompt, /last finding/)
+  const tools = notebookTools(store, notes, true, () => {})
+  const update = () =>
+    tools
+      .find((tool) => tool.name === 'notebook_update')
+      .execute({ section: 'Decisions', text: 'Keep SQLite' })
+  assert.equal((await update()).isError, true)
+  await tools.find((tool) => tool.name === 'notebook_read').execute({ section: 'Decisions' })
+  assert.equal((await update()).output.saved, true)
+  assert.match((await store.notes()).markdown, /Keep SQLite/)
+  assert.ok(prompt.length < 6000)
+  assert.doesNotMatch(taskPrompt(notes, true, true, true), /notebook_update|variable_set/)
+  assert.doesNotMatch(taskPrompt(notes, true, false), /notebook_update/)
+})
+
+test('history stores ten previous Markdown versions, isolated from instructions, variables and other tasks', async (t) => {
+  const { store, other, root } = await setup(t)
+  let notes = blankNotes()
+  for (let n = 1; n <= 13; n++) notes = await store.notes({ ...notes, markdown: 'note ' + n }, 'Cline')
+  await store.notes({ ...notes, instructions: 'stable', variables: [{ name: 'HOST', value: 'stage' }] })
+  const versions = await new TaskStore(root, root, 'one').notebookHistory()
+  assert.equal(versions.length, 10)
+  assert.equal(versions[0].markdown, 'note 12')
+  assert.equal(versions[0].changedBy, 'Cline')
+  assert.equal(versions.at(-1).markdown, 'note 3')
+  assert.doesNotMatch(JSON.stringify(versions), /stable|stage/)
+  assert.deepEqual(await other.notebookHistory(), [])
+  assert.doesNotMatch(taskPrompt(await store.notes()), /note 12/)
+})
+
+test('memory reminders follow milestones once per iteration and preserve captured tool output', async () => {
+  const base = { result: { output: 'saved preview' } }
+  const hooks = memoryHooks({ afterTool: () => base })
+  const call = (name, iteration) =>
+    hooks.afterTool({ tool: { name }, snapshot: { iteration }, result: {} })
+  for (let i = 1; i <= 4; i++) assert.equal(await call('read_files', i), base)
+  const fifth = await call('run_commands', 5)
+  assert.match(fifth.appendContext, /notebook/)
+  assert.equal(fifth.result, base.result)
+  assert.match((await call('spawn_agent', 6)).appendContext, /notebook/)
+  assert.equal(await call('spawn_agent', 6), base)
+  assert.equal(await call('notebook_update', 7), base)
 })

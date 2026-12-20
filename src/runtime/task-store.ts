@@ -8,9 +8,13 @@ import {
   pageSize,
   validateNotes,
   type Notes,
+  type NotebookVersion,
+  noteLimit,
   type Output,
   type Page,
 } from '../shared/task.ts'
+
+import { notebookPreview } from '../shared/notebook.ts'
 
 export const maxBytes = 32 * 1024 * 1024
 export const previewSize = 12000
@@ -21,19 +25,19 @@ function missing(error: unknown) {
 
 const enqueue = createWriteQueue()
 
-export function taskPrompt(notes: Notes, tools = true, act = true) {
+export function taskPrompt(notes: Notes, tools = true, act = true, delegated = false) {
   const { instructions, markdown, variables } = notes
-  const preview =
-    tools && markdown.length > 4000
-      ? markdown.slice(0, 4000) + '… (use notebook_read for the rest)'
-      : markdown
+  const preview = tools ? notebookPreview(markdown) : markdown
   return [
     instructions.trim() ? 'Persistent user instructions for this task:\n' + instructions : '',
     tools
-      ? 'Use notebook_read for findings. Reuse confirmed task variables from the current snapshot. Check variables_read if a value is missing or may have changed. Ask only if a required value remains unclear. Never store credentials in task memory.'
+      ? 'Consult the shared notebook before repeating work. Use notebook_read for missing sections, after compaction, or if facts may have changed. Reuse confirmed task variables from the current snapshot. Check variables_read if a value is missing or may have changed. Ask only if a required value remains unclear. Never store credentials in task memory.'
       : '',
-    tools && act
-      ? 'Use notebook_append or notebook_edit for findings. Use variable_set for confirmed values to reuse across calls or turns (HOST, SERVICE, LOG_DIR). Skip one-off values. Update changed values and use variable_delete for obsolete ones.'
+    tools && delegated
+      ? 'Report durable findings, evidence and uncertainties to the parent for the notebook. Only the parent updates task memory.'
+      : '',
+    tools && act && !delegated
+      ? 'Maintain a concise task notebook as you work. At each meaningful milestone, after combining subagent reports and before handing off unfinished work, save new durable information before answering. Use notebook_update to refresh Current state, Decisions and Remaining work as needed. Use notebook_append for confirmed findings with evidence. Distinguish hypotheses from verified results. Preserve user notes, avoid duplicates and skip trivial turns. Use variable_set for confirmed values to reuse across calls or turns (HOST, SERVICE, LOG_DIR). Skip one-off values. Update changed values and use variable_delete for obsolete ones.'
       : '',
     tools
       ? 'Use {{NAME}} in MCP string arguments' +
@@ -50,15 +54,35 @@ export function taskPrompt(notes: Notes, tools = true, act = true) {
     .join('')
 }
 
-async function readNotes(path: string): Promise<Notes> {
+async function readNotes(path: string): Promise<{ notes: Notes; history: NotebookVersion[] }> {
   let data
   try {
     data = JSON.parse(await readFile(path, 'utf8'))
   } catch (e) {
-    if (missing(e)) return blankNotes()
+    if (missing(e)) return { notes: blankNotes(), history: [] }
     throw e
   }
-  return validateNotes(data)
+  const notes = validateNotes(data)
+  const history: NotebookVersion[] = []
+  if (Array.isArray(data.history)) {
+    for (const entry of data.history.slice(0, 10)) {
+      if (
+        !entry ||
+        typeof entry.markdown !== 'string' ||
+        entry.markdown.length > noteLimit ||
+        !Number.isSafeInteger(entry.revision) ||
+        !Number.isFinite(entry.changedAt)
+      )
+        continue
+      history.push({
+        markdown: entry.markdown,
+        revision: entry.revision,
+        changedAt: entry.changedAt,
+        changedBy: entry.changedBy === 'Cline' ? 'Cline' : 'you',
+      })
+    }
+  }
+  return { notes, history }
 }
 
 // Neither the conversation ID nor tool input can supply a filesystem path.
@@ -82,17 +106,32 @@ export class TaskStore {
     await mkdir(this.dir, { recursive: true, mode: 0o700 })
   }
 
-  async notes(save?: Notes): Promise<Notes> {
+  async notebookHistory() {
+    return (await readNotes(join(this.dir, 'memory.json'))).history
+  }
+
+  async notes(save?: Notes, changedBy: NotebookVersion['changedBy'] = 'you'): Promise<Notes> {
     const path = join(this.dir, 'memory.json')
-    if (save === undefined) return readNotes(path)
+    if (save === undefined) return (await readNotes(path)).notes
     return enqueue(async () => {
       const value = validateNotes(save)
-      const current = await readNotes(path)
+      const { notes: current, history } = await readNotes(path)
       if (current.revision !== value.revision)
         throw Error('Task memory changed. Refresh with notebook_read or variables_read before saving.')
       value.revision++
       await this.init()
-      await writeAtomic(path, JSON.stringify(value))
+      if (current.markdown !== value.markdown) {
+        history.unshift({
+          revision: current.revision,
+          markdown: current.markdown,
+          changedAt: Date.now(),
+          changedBy,
+        })
+      }
+      await writeAtomic(
+        path,
+        JSON.stringify(history.length ? { ...value, history: history.slice(0, 10) } : value),
+      )
       return value
     })
   }

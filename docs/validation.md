@@ -1,6 +1,6 @@
 # ClineGUI release validation
 
-This checklist covers one developer working in a local repository with an OpenAI-compatible endpoint. Use a disposable workspace and record results for each target environment. See the [user guide](../README.md), [development guide](../CONTRIBUTING.md) and [release notes](releases/1.4.0.md).
+This checklist covers one developer working in a local repository with an OpenAI-compatible endpoint. Use a disposable workspace and record results for each target environment. See the [user guide](../README.md), [development guide](../CONTRIBUTING.md) and [release notes](releases/1.5.0.md).
 
 ## Daily workflow
 
@@ -18,7 +18,7 @@ This checklist covers one developer working in a local repository with an OpenAI
 
 ### Task continuity
 
-- Set instructions, add Markdown headings and pin a response. Approve a model edit and check Plan can read the change. Verify the instructions and notebook survive compaction and restart. A new task starts empty.
+- Set instructions, add Markdown headings and pin a response. Dock the notebook, approve a model edit, undo it through History and confirm variables stay unchanged. Check Plan can read the change. Verify the instructions and notebook survive compaction and restart. A new task starts empty.
 - Set `HOST` and use `{{HOST}}` in a job. Verify the resolved command appears before approval. Change the variable and verify the next call sees the new value. Ensure an unknown variable stops the call.
 - Open a 1.3.0 test conversation with saved task credentials. Confirm only ordinary variables appear in the UI and model context. Save an edit and verify `memory.json` omits the old credentials. Check SSH with a key or agent.
 - Page through UTF-8 output with a multibyte character across an 8 KiB boundary. Check Next, Previous and Latest. Delete one of two results, then reopen its chat link. Verify the viewer reports that the result is unavailable and lets you select the other result.
@@ -28,7 +28,7 @@ This checklist covers one developer working in a local repository with an OpenAI
 ## Known boundaries
 
 - Single workspace, active turn, text editor and interactive terminal. The editor supports one UTF-8 file up to 3 MiB. One workspace per window.
-- Code search, file reads, commands and test output provide codebase context. No persistent language server diagnostics, browser automation, rich attachments or multi-agent orchestration.
+- Code search, file reads, commands and test output provide codebase context. No persistent language server diagnostics, browser automation, rich attachments or peer-to-peer agent teams.
 - Connection profiles use OpenAI-compatible Chat Completions. No proprietary accounts, hosted sessions, billing, provider catalog or interactive MCP OAuth flow.
 - Tool behavior, reasoning, usage and context capacity depend on the endpoint and selected model. Review the [configuration guide](../README.md#connect-and-work).
 
@@ -37,7 +37,7 @@ This checklist covers one developer working in a local repository with an OpenAI
 - The Linux job checks formatting, types, unit and integration tests and Electron workflows. It repeats the desktop scenarios on the APT-installed Debian package in an Ubuntu 24.04 container. The test user has no administrator privileges.
 - The Windows Server 2025 job installs the EXE in the user profile, checks the privilege manifest and runs a conversation, a workflow, the installed stdio MCP server, prompt editing, manual recovery and a PowerShell command.
 - Both jobs run the SSH MCP against a loopback SSH server using system OpenSSH. Coverage includes alias, key and password login, destination binding, changed host keys, exit codes, output limits, timeouts, named shells, SFTP conflicts, transfers and background job cancellation. Linux also checks ProxyJump and a Unix agent socket.
-- The Linux Electron suite uses a scripted model to check delegated requests, headers, child tools and approvals, two reports in one turn, cancellation and history. The Windows installed app also exercises a delegated request.
+- The Linux Electron suite uses a scripted model to check delegated requests, headers, child tools and approvals, two reports in one turn, per-agent cancellation while waiting for approval or running a tool, whole-turn cancellation and history. The Windows installed app also exercises a delegated request.
 - Each desktop test uses a loopback model server. CI makes no calls to the company endpoint.
 
 ## Delivery and performance

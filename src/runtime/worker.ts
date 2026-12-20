@@ -37,6 +37,7 @@ const activity = createActivityStream((event) => {
     event.message.text = redact(event.message.text, secrets)
   respond({ event })
 })
+const controllers = new Map<string, AbortController>()
 const questions = new Map<string, (answer: string) => void>()
 const approvals = new Map<string, (result: { approved: boolean; reason?: string }) => void>()
 let running = false
@@ -80,11 +81,21 @@ const toolExecutors: Partial<ToolExecutors> = {
 function requestToolApproval(
   request: ToolApprovalRequest,
   source?: string,
+  signal?: AbortSignal,
 ): Promise<ToolApprovalResult> {
-  if (cancelled) return Promise.resolve({ approved: false })
+  if (cancelled || signal?.aborted) return Promise.resolve({ approved: false })
   return new Promise((resolve) => {
     const id = randomUUID()
-    approvals.set(id, resolve)
+    const withdraw = () => {
+      if (!approvals.delete(id)) return
+      activity.emit({ kind: 'withdraw', id })
+      resolve({ approved: false, reason: 'Task cancelled' })
+    }
+    signal?.addEventListener('abort', withdraw, { once: true })
+    approvals.set(id, (value) => {
+      signal?.removeEventListener('abort', withdraw)
+      resolve(value)
+    })
     activity.emit({
       kind: 'ask',
       id,
@@ -175,6 +186,14 @@ async function run(input: RuntimeTurn) {
             mcpTools,
             toolExecutors,
             requestToolApproval,
+            controllers,
+            emit: (event) => {
+              if (!cancelled) activity.emit(event)
+            },
+            preview: (text) => {
+              const masked = redact(text, secrets)
+              return masked.length > 1000 ? masked.slice(0, 1000) + '…' : masked
+            },
           })
         : undefined,
     })
@@ -195,6 +214,8 @@ async function run(input: RuntimeTurn) {
       throw Error(redact(requests.describe(reason), secrets))
     }
   } finally {
+    for (const controller of controllers.values()) controller.abort()
+    controllers.clear()
     activeStore = undefined
     requests = undefined
     secrets = []
@@ -229,6 +250,8 @@ async function handle(work: Work): Promise<WorkResult<Work['name']>> {
       const rows = await readConversation(core, work.payload, usage)
       return { rows, usage }
     }
+    case 'notebookHistory':
+      return storeFor(work.payload.folder, work.payload.session).notebookHistory()
     case 'notes':
     case 'page':
     case 'outputs':
@@ -267,6 +290,9 @@ async function handle(work: Work): Promise<WorkResult<Work['name']>> {
       resolve({ approved, reason: approved ? undefined : 'The user rejected this action.' })
       return
     }
+    case 'stopAgent':
+      controllers.get(work.payload)?.abort()
+      return
     case 'abort':
     case 'shutdown':
       cancelled = true

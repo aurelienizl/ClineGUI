@@ -1,4 +1,5 @@
-import { createTool } from '@cline/sdk'
+import { sectionRange, writeSection } from '../shared/notebook.ts'
+import { createTool, type AgentHooks } from '@cline/sdk'
 import { type Notes } from '../shared/task.ts'
 import type { TaskStore } from './task-store.ts'
 
@@ -16,14 +17,42 @@ export function notebookTools(
   act: boolean,
   notify: (notes: Notes) => void,
 ) {
+  // A read of one section or the variables must not authorize replacement of unseen prose.
+  let seen = current.markdown.length <= 4000 ? current.markdown : undefined
+  const readSections = new Set<string>()
+  function refresh(next: Notes) {
+    if (next.markdown !== current.markdown) readSections.clear()
+    current = next
+  }
   const read = createTool({
     name: 'notebook_read',
-    description: 'Read the shared Markdown notebook for this task.',
-    inputSchema: schema(),
+    description:
+      'Recall the shared task notebook. Omit section for all Markdown, or pass one exact heading title without # marks for its body.',
+    inputSchema: { ...schema('section'), required: [] },
     executionMode: 'sequential',
-    execute: async () => {
-      current = await store.notes()
-      return { output: { markdown: current.markdown } }
+    execute: async (input: unknown) => {
+      const { section } = input as { section?: string }
+      refresh(await store.notes())
+      if (section === undefined) {
+        if (current.markdown.length <= 10000) seen = current.markdown
+        return { output: { markdown: current.markdown } }
+      }
+      try {
+        const range = sectionRange(current.markdown, section)
+        if (!range)
+          return failure(
+            'Heading not found. Read the notebook without a section to see the available headings.',
+          )
+        readSections.add(range.title)
+        return {
+          output: {
+            section: range.title,
+            markdown: current.markdown.slice(range.body, range.end).trim(),
+          },
+        }
+      } catch (e) {
+        return failure((e as Error).message)
+      }
     },
   })
   const list = createTool({
@@ -33,7 +62,7 @@ export function notebookTools(
     inputSchema: schema(),
     executionMode: 'sequential',
     execute: async () => {
-      current = await store.notes()
+      refresh(await store.notes())
       return { output: { variables: current.variables } }
     },
   })
@@ -42,7 +71,9 @@ export function notebookTools(
   // Use the last observed revision. A stale tool must re-read before attempting another write.
   async function save(change: Pick<Notes, 'markdown'> | Pick<Notes, 'variables'>) {
     try {
-      current = await store.notes({ ...current, ...change })
+      const hadFullContext = seen === current.markdown
+      current = await store.notes({ ...current, ...change }, 'Cline')
+      if (hadFullContext) seen = current.markdown
     } catch (e) {
       return failure(e instanceof Error ? e.message : 'Could not save task memory.')
     }
@@ -50,38 +81,33 @@ export function notebookTools(
     return { output: { saved: true, revision: current.revision } }
   }
   const write = { executionMode: 'sequential', retryable: false } as const
-  const append = createTool({
-    ...write,
-    name: 'notebook_append',
-    description:
-      'Append Markdown findings or decisions to the shared task notebook. Never include secrets.',
-    inputSchema: schema('text'),
-    execute: async (input: unknown) => {
-      const { text } = input as { text: string }
-      if (typeof text !== 'string' || !text.trim()) return failure('Provide Markdown text.')
-      return save({ markdown: [current.markdown, text].filter(Boolean).join('\n\n') })
-    },
-  })
-  const edit = createTool({
-    ...write,
-    name: 'notebook_edit',
-    description:
-      'Replace one exact, unique Markdown excerpt. Use an empty replacement to delete. Read first if unsure.',
-    inputSchema: schema('before', 'after'),
-    execute: async (input: unknown) => {
-      const { before, after } = input as { before: string; after: string }
-      const text = current.markdown
-      if (
-        typeof before !== 'string' ||
-        !before ||
-        typeof after !== 'string' ||
-        !text.includes(before) ||
-        text.indexOf(before) !== text.lastIndexOf(before)
-      )
-        return failure('Provide a unique, nonempty excerpt from notebook_read.')
-      return save({ markdown: text.replace(before, () => after) })
-    },
-  })
+  function sectionTool(append: boolean) {
+    return createTool({
+      ...write,
+      name: append ? 'notebook_append' : 'notebook_update',
+      description: append
+        ? 'Record a new durable finding with evidence in a named section. Omit section to append Markdown at the end. Never store credentials.'
+        : 'Create or replace the body of one section by heading title without # marks. Keep Current state, Decisions and Remaining work up to date. Read the section first if incomplete. Preserve user notes. Supply body text only, up to the next heading.',
+      inputSchema: { ...schema('section', 'text'), required: append ? ['text'] : ['section', 'text'] },
+      execute: async (input: unknown) => {
+        const { text, section } = input as { text: string; section?: string }
+        try {
+          if (!append && section !== undefined && seen !== current.markdown) {
+            const range = sectionRange(current.markdown, section)
+            if (range && !readSections.has(range.title))
+              return failure(
+                'Read this section with notebook_read before replacing it. The preview may be incomplete.',
+              )
+          }
+          const markdown = writeSection(current.markdown, section, text, append)
+          if (markdown === current.markdown) return { output: { unchanged: true } }
+          return save({ markdown })
+        } catch (e) {
+          return failure((e as Error).message)
+        }
+      },
+    })
+  }
   function variableTool(remove: boolean) {
     return createTool({
       ...write,
@@ -102,5 +128,33 @@ export function notebookTools(
       },
     })
   }
-  return [read, list, append, edit, variableTool(false), variableTool(true)]
+  return [read, list, sectionTool(true), sectionTool(false), variableTool(false), variableTool(true)]
+}
+
+// Piggyback on an existing tool round trip. Never run another model request
+// solely to write notes or attach the same reminder to every parallel report.
+export function memoryHooks(base: AgentHooks): AgentHooks {
+  let actions = 0
+  let remindedAt = -1
+  return {
+    ...base,
+    async afterTool(event) {
+      const response = await base.afterTool?.(event)
+      const { tool, result, snapshot } = event
+      if (result.isError || tool.name === 'sleep' || tool.name === 'ask_question') return response
+      if (tool.name.startsWith('notebook_')) {
+        actions = 0
+        return response
+      }
+      if (++actions < 5 && tool.name !== 'spawn_agent') return response
+      if (remindedAt === snapshot.iteration) return response
+      actions = 0
+      remindedAt = snapshot.iteration
+      return {
+        ...response,
+        appendContext:
+          'Before moving on, reconcile the evidence from this work. If it changes the task state, update the shared notebook with the verified finding, decision or next step. Skip duplicates and routine activity.',
+      }
+    },
+  }
 }

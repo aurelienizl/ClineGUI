@@ -13,7 +13,7 @@ const tools = {
   job_status: 'read',
   read_output: 'read',
   notebook_read: 'read',
-  notebook_edit: 'write',
+  notebook_update: 'write',
   notebook_append: 'write',
   variables_read: 'read',
   variable_set: 'write',

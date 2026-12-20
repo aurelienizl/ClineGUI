@@ -31,6 +31,13 @@ desktop(
     assert.ok(!child.tools.some((t) => t.function.name === 'spawn_agent'))
     assert.match(JSON.stringify(child.messages), /readability/)
     assert.match(await page.locator('.review pre').innerText(), /cat hello.md/)
+    assert.ok(
+      !child.tools.some((t) =>
+        ['variable_set', 'notebook_update', 'notebook_append'].includes(t.function.name),
+      ),
+    )
+    await page.locator('.agent[data-state="Needs approval"]').click()
+    await page.getByRole('button', { name: 'Stop agent' }).waitFor()
     server.stream(['Greeting looks clear.'], 0)
     await click('Approve')
     await ready()
@@ -38,13 +45,17 @@ desktop(
     assert.match(response.content, /Greeting looks clear/)
     assert.equal(server.requests.length, 4)
     assert.match(JSON.stringify(server.requests[2].messages), /# Hello/)
+    await page
+      .locator('.inspector')
+      .getByText(/Greeting looks clear/)
+      .waitFor()
+    await page.locator('.inspector summary').click()
+    assert.match(await page.locator('.inspector').innerText(), /# Hello/)
     if (process.env.CAPTURE) await page.screenshot({ path: 'release/delegation.png' })
     await click('New task')
     await page.locator('.task .nav').first().click()
-    await page
-      .locator('summary')
-      .filter({ hasText: /Subagent result.*project greeting.*Greeting looks clear/s })
-      .waitFor()
+    await page.locator('.agent').first().click()
+    assert.match(await page.locator('.inspector').innerText(), /Greeting looks clear/)
     assert.equal(await page.locator('.task .nav').count(), 1)
   },
 )
@@ -86,7 +97,9 @@ desktop(
     assert.equal(children.filter((c) => c.includes('whitespace')).length, 1)
     assert.equal(children.filter((c) => c.includes('readability')).length, 1)
     assert.equal(server.requests.at(-1).messages.filter((m) => m.role === 'tool').length, 2)
-    assert.equal(await page.locator('summary').filter({ hasText: 'Subagent result' }).count(), 2)
+    assert.equal(await page.locator('.agents').count(), 1)
+    assert.equal(await page.locator('.agent[data-state="Complete"]').count(), 2)
+    assert.match(JSON.stringify(server.requests.at(-1).messages), /reconcile the evidence/)
   },
 )
 
@@ -100,16 +113,55 @@ desktop(
     server.tool('sleep', { seconds: 60 })
     await click('Approve')
     await click('Approve')
-    await page
-      .locator('.live')
-      .filter({ hasText: /Using sleep/ })
-      .nth(1)
-      .waitFor()
+    await page.locator('.agent').filter({ hasText: /sleep/ }).nth(1).waitFor()
     await click('Stop')
     await ready()
     assert.equal(server.requests.length, 3)
     await send('Next request')
     await ready()
     assert.equal(server.requests.length, 4)
+  },
+)
+
+desktop(
+  'stop one agent during approval without cancelling its sibling or parent',
+  async ({ click, send, page, server, ready }) => {
+    server.tool('spawn_agent', delegate, { ...delegate, task: 'Check formatting' })
+    await send('Check the greeting and formatting')
+    await page.locator('.review').waitFor()
+    server.tool('run_commands', { commands: ['cat hello.md'] })
+    await click('Approve')
+    await click('Approve')
+    await page.locator('.agent[data-state="Needs approval"]').click()
+    await page
+      .locator('.review pre')
+      .getByText(/cat hello/)
+      .waitFor()
+    if (process.env.CAPTURE) await page.screenshot({ path: 'release/agent-review.png' })
+    await click('Stop agent')
+    await ready()
+    assert.equal(await page.locator('.review').count(), 0)
+    assert.equal(await page.locator('.agent[data-state="Stopped"]').count(), 1)
+    assert.equal(await page.locator('.agent[data-state="Complete"]').count(), 1)
+    assert.equal(server.requests.length, 4)
+    assert.match(JSON.stringify(server.requests.at(-1).messages), /Stopped by the user/)
+  },
+)
+
+desktop(
+  'stop one running child while its sibling finishes the turn',
+  async ({ click, send, page, server, ready }) => {
+    server.tool('spawn_agent', delegate, { ...delegate, task: 'Check formatting' })
+    server.tool('sleep', { seconds: 60 })
+    await send('Run both checks')
+    await click('Approve')
+    await click('Approve')
+    await page.locator('.agent').filter({ hasText: 'sleep' }).click()
+    await click('Stop agent')
+    await ready()
+    assert.equal(await page.locator('.agent[data-state="Stopped"]').count(), 1)
+    assert.equal(await page.locator('.agent[data-state="Complete"]').count(), 1)
+    assert.equal(server.requests.length, 4)
+    assert.match(JSON.stringify(server.requests.at(-1).messages), /Stopped by the user/)
   },
 )

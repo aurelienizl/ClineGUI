@@ -56,10 +56,16 @@ const actions: Actions = {
   remove: (session) => runtime.request({ name: 'remove', payload: { session, folder: prefs.folder } }),
   outputs: (args) => runtime.request({ name: 'outputs', payload: { ...args, folder: prefs.folder } }),
   page: (args) => runtime.request({ name: 'page', payload: { ...args, folder: prefs.folder } }),
+  notebookHistory: (args) =>
+    runtime.request({ name: 'notebookHistory', payload: { ...args, folder: prefs.folder } }),
   notes: (args) => runtime.request({ name: 'notes', payload: { ...args, folder: prefs.folder } }),
   async messages(payload) {
     const result = await runtime.request({ name: 'messages', payload })
-    for (const row of result.rows) if (row.role === 'error') row.text = redactSaved(row.text)
+    for (const row of result.rows) {
+      if (row.role === 'error') row.text = redactSaved(row.text)
+      if (row.agent?.report && row.agent.status === 'Failed')
+        row.agent.report = redactSaved(row.agent.report)
+    }
     return result
   },
   turn: (input) => {
@@ -82,6 +88,7 @@ const actions: Actions = {
       },
     })
   },
+  stopAgent: (payload) => runtime.request({ name: 'stopAgent', payload }),
   abort: () => runtime.request({ name: 'abort' }),
   answer: (payload) => runtime.request({ name: 'answer', payload }),
   approve: (payload) => runtime.request({ name: 'approve', payload }),

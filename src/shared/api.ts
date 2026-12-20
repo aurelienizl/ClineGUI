@@ -35,7 +35,7 @@ export type Metrics = {
   cost?: number
 }
 export type Usage = { latest?: Metrics; totals: Metrics; compactedAt?: string }
-export type Message =
+export type Message = { agent?: import('./agents').AgentRun; notebookChange?: boolean } & (
   | ChatError
   | {
       role: 'user' | 'assistant' | 'tool' | 'result' | 'reasoning' | 'question' | 'notice'
@@ -46,6 +46,7 @@ export type Message =
       durationMs?: number
       progress?: string
     }
+)
 export type Turn = {
   draftNotes?: import('./task').Notes
   prompt: string
@@ -57,6 +58,8 @@ export type Approval = { kind: 'ask'; source?: string; id: string; name: string;
 export type Question = { kind: 'question'; id: string; question: string; options: string[] }
 export type Interaction = Approval | Question
 export type EventData =
+  | import('./agents').AgentUpdate
+  | { kind: 'withdraw'; id: string }
   | { kind: 'notebook'; session: string; notes: import('./task').Notes }
   | { kind: 'jobs'; session: string; count: number }
   | { kind: 'retry'; text: string; attempt: number; maxRetries: number }
@@ -94,6 +97,7 @@ export type Commands = import('./task').TaskCommands & {
   remove: [string, void]
   messages: [string, { rows: Message[]; usage: Usage }]
   turn: [Turn, void]
+  stopAgent: [string, void]
   abort: [void, void]
   answer: [{ id: string; answer: string }, void]
   approve: [{ id: string; approved: boolean }, void]
