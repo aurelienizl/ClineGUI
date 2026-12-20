@@ -2,7 +2,7 @@
 
 ClineGUI is a desktop coding and systems engineering assistant for Windows 11 and Ubuntu. Connect the local Cline SDK to your own OpenAI-compatible Chat Completions endpoint. Work in a repository, edit documents, run commands and review tool output from one window.
 
-[Published releases](https://github.com/aurelienizl/ClineGUI/releases) · [Release notes](docs/releases/1.5.1.md) · [Development](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md)
+[Published releases](https://github.com/aurelienizl/ClineGUI/releases) · [Release notes](docs/releases/1.5.2.md) · [Development](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md)
 
 ## Install
 
@@ -10,8 +10,8 @@ Download the installer for your platform and `SHA256SUMS` from the release. Both
 
 | Platform                  | Check the download                                                               | Install                                                                                                                                    |
 | ------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Windows 11 x64            | In PowerShell, run `Get-FileHash .\ClineGUI-1.5.1-win-x64.exe -Algorithm SHA256` | Run `ClineGUI-1.5.1-win-x64.exe` as your normal user. The installer uses your profile and requests no elevation. Open ClineGUI from Start. |
-| Ubuntu Desktop 24.04+ x64 | Run `sha256sum cline-gui_1.5.1_amd64.deb`                                        | From the download directory run `sudo apt install ./cline-gui_1.5.1_amd64.deb`. Launch `cline-gui` as your normal user.                    |
+| Windows 11 x64            | In PowerShell, run `Get-FileHash .\ClineGUI-1.5.2-win-x64.exe -Algorithm SHA256` | Run `ClineGUI-1.5.2-win-x64.exe` as your normal user. The installer uses your profile and requests no elevation. Open ClineGUI from Start. |
+| Ubuntu Desktop 24.04+ x64 | Run `sha256sum cline-gui_1.5.2_amd64.deb`                                        | From the download directory run `sudo apt install ./cline-gui_1.5.2_amd64.deb`. Launch `cline-gui` as your normal user.                    |
 
 Electron and Node are bundled. APT installs Git, ripgrep and the OpenSSH client on Ubuntu. Windows users need the [OpenSSH Client optional feature](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_install_firstuse) for SSH work. On Windows, put Git, ripgrep and any needed project tools on PATH. The app version appears beside the logo.
 
