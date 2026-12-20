@@ -19,14 +19,21 @@ export type AgentRun = {
   steps: AgentStep[]
   report?: string
   summary?: string
+  retry?: string
 }
 export type AgentUpdate = { kind: 'agent'; id: string } & (
   | { event: 'start'; token: string; started: number }
   | { event: 'approval'; waiting: boolean }
+  | { event: 'retry'; attempt: number; maxRetries: number }
   | { event: 'step'; step: AgentStep }
   | { event: 'end'; stepId: string; output: string; failed: boolean; durationMs?: number }
 )
 export function updateAgent(run: AgentRun, event: AgentUpdate) {
+  if (event.event === 'retry') {
+    run.retry = 'Retrying request · ' + event.attempt + ' of ' + event.maxRetries
+    return
+  }
+  run.retry = undefined
   if (event.event === 'start') {
     run.token = event.token
     run.started = event.started
@@ -50,6 +57,7 @@ export function finishAgent(run: AgentRun, message?: Message, durationMs?: numbe
         ? 'Failed'
         : 'Complete'
   run.token = undefined
+  run.retry = undefined
   run.report = message?.text
   run.summary = message?.label
   run.durationMs = durationMs ?? (run.started ? Date.now() - run.started : undefined)

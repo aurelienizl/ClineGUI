@@ -165,3 +165,47 @@ desktop(
     assert.match(JSON.stringify(server.requests.at(-1).messages), /Stopped by the user/)
   },
 )
+
+desktop(
+  'a failed child keeps its HTTP status and masked upstream reason after the SDK retries',
+  async ({ click, send, page, server, ready }) => {
+    const assignment = task + ' and check the formatting of the release notes.'.repeat(4)
+    server.tool('spawn_agent', { ...delegate, task: assignment })
+    await send('Check the release notes')
+    await page.locator('.review').waitFor()
+    server.tool('run_commands', { commands: ['exit 1'] })
+    await click('Approve')
+    await page
+      .locator('.review')
+      .getByText(/Subagent · Check the project greeting/)
+      .waitFor()
+    server.fail(503, 4, 0.4, 'Provider returned error', {
+      raw: JSON.stringify({ error: { message: 'No capacity for dummy on alpha-private' } }),
+    })
+    await click('Approve')
+    await page
+      .locator('.agent')
+      .getByText(/Retrying request · 1 of 3/)
+      .waitFor()
+    await ready()
+    assert.equal(server.requests.length, 7)
+    for (const request of server.requests.slice(2, 6))
+      assert.deepEqual(request.messages, server.requests[2].messages)
+    const report = server.requests.at(-1).messages.findLast((m) => m.role === 'tool').content
+    assert.match(report, /HTTP 503/)
+    assert.match(report, /No capacity/)
+    assert.doesNotMatch(report, /dummy|alpha-private/)
+    await page.locator('.agent[data-state="Failed"]').click()
+    assert.equal(await page.locator('.inspector summary .failed').count(), 1)
+    const details = await page.locator('.inspector').innerText()
+    assert.match(details, /HTTP 503/)
+    assert.match(details, /No capacity/)
+    assert.doesNotMatch(details, /dummy|alpha-private|Retrying request/)
+    assert.equal(details.split(task).length, 2)
+    assert.equal(await page.locator('.issue').count(), 0)
+    await click('New task')
+    await page.locator('.task .nav').first().click()
+    await page.locator('.agent[data-state="Failed"]').click()
+    assert.match(await page.locator('.inspector').innerText(), /No capacity/)
+  },
+)

@@ -1,6 +1,6 @@
 # ClineGUI release validation
 
-This checklist covers one developer working in a local repository with an OpenAI-compatible endpoint. Use a disposable workspace and record results for each target environment. See the [user guide](../README.md), [development guide](../CONTRIBUTING.md) and [release notes](releases/1.5.0.md).
+This checklist covers one developer working in a local repository with an OpenAI-compatible endpoint. Use a disposable workspace and record results for each target environment. See the [user guide](../README.md), [development guide](../CONTRIBUTING.md) and [release notes](releases/1.5.1.md).
 
 ## Daily workflow
 
@@ -18,6 +18,8 @@ This checklist covers one developer working in a local repository with an OpenAI
 
 ### Task continuity
 
+- Ask the model to append Markdown with a blank section and update one named section with a heading in its text. Check the next section and fenced examples stay intact.
+- Simulate a delegated request returning HTTP 503 with a nested provider message. Confirm the assignment shows retries, preserves the reason after reopening, and masks credentials.
 - Set instructions, add Markdown headings and pin a response. Dock the notebook, approve a model edit, undo it through History and confirm variables stay unchanged. Check Plan can read the change. Verify the instructions and notebook survive compaction and restart. A new task starts empty.
 - Set `HOST` and use `{{HOST}}` in a job. Verify the resolved command appears before approval. Change the variable and verify the next call sees the new value. Ensure an unknown variable stops the call.
 - Open a 1.3.0 test conversation with saved task credentials. Confirm only ordinary variables appear in the UI and model context. Save an edit and verify `memory.json` omits the old credentials. Check SSH with a key or agent.

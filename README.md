@@ -2,7 +2,7 @@
 
 ClineGUI is a desktop coding and systems engineering assistant for Windows 11 and Ubuntu. Connect the local Cline SDK to your own OpenAI-compatible Chat Completions endpoint. Work in a repository, edit documents, run commands and review tool output from one window.
 
-[Published releases](https://github.com/aurelienizl/ClineGUI/releases) · [Release notes](docs/releases/1.5.0.md) · [Development](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md)
+[Published releases](https://github.com/aurelienizl/ClineGUI/releases) · [Release notes](docs/releases/1.5.1.md) · [Development](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md)
 
 ## Install
 
@@ -10,8 +10,8 @@ Download the installer for your platform and `SHA256SUMS` from the release. Both
 
 | Platform                  | Check the download                                                               | Install                                                                                                                                    |
 | ------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Windows 11 x64            | In PowerShell, run `Get-FileHash .\ClineGUI-1.5.0-win-x64.exe -Algorithm SHA256` | Run `ClineGUI-1.5.0-win-x64.exe` as your normal user. The installer uses your profile and requests no elevation. Open ClineGUI from Start. |
-| Ubuntu Desktop 24.04+ x64 | Run `sha256sum cline-gui_1.5.0_amd64.deb`                                        | From the download directory run `sudo apt install ./cline-gui_1.5.0_amd64.deb`. Launch `cline-gui` as your normal user.                    |
+| Windows 11 x64            | In PowerShell, run `Get-FileHash .\ClineGUI-1.5.1-win-x64.exe -Algorithm SHA256` | Run `ClineGUI-1.5.1-win-x64.exe` as your normal user. The installer uses your profile and requests no elevation. Open ClineGUI from Start. |
+| Ubuntu Desktop 24.04+ x64 | Run `sha256sum cline-gui_1.5.1_amd64.deb`                                        | From the download directory run `sudo apt install ./cline-gui_1.5.1_amd64.deb`. Launch `cline-gui` as your normal user.                    |
 
 Electron and Node are bundled. APT installs Git, ripgrep and the OpenSSH client on Ubuntu. Windows users need the [OpenSSH Client optional feature](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_install_firstuse) for SSH work. On Windows, put Git, ripgrep and any needed project tools on PATH. The app version appears beside the logo.
 
@@ -50,7 +50,7 @@ Open **Task memory** in the top bar. Each conversation has its own memory. Click
 
 **Notebook** is one shared Markdown document. Choose **Show beside chat** to watch it update as you work. Use headings for the outline and pin a response, agent report, tool block or output page. **Task memory → History** holds the ten previous Markdown versions. Undo or restore a version, review the draft, then choose **Save changes**. Variables and instructions stay as they are.
 
-Cline can read the notebook in Plan and Act. In Act the parent can create or replace a section with `notebook_update` or add evidence with `notebook_append` under your existing approval settings. Use unique Markdown headings such as `## Current state`, `## Decisions` and `## Remaining work`. A section runs up to the next heading, including when that heading starts a subsection. A conflicting save leaves the newer version intact. Copy your unsaved edits before reopening Task memory.
+Cline can read the notebook in Plan and Act. In Act the parent can create or replace a section with `notebook_update` or add evidence with `notebook_append` under your existing approval settings. Use unique Markdown headings such as `## Current state`, `## Decisions` and `## Remaining work`. A section runs up to the next heading, including when that heading starts a subsection. With a blank or omitted section, `notebook_append` keeps the supplied Markdown at the end of the notebook. In a named write, ClineGUI removes a repeated opening title and turns extra headings into bold labels so they stay inside the section. A conflicting save leaves the newer version intact. Copy your unsaved edits before reopening Task memory.
 
 The parent is prompted to save durable findings at milestones, after delegated work and before handing off unfinished work. The model decides what to save. Check the notebook before relying on it, especially before pausing a task.
 
@@ -120,6 +120,7 @@ Ask for independent work in a normal prompt or run `/change-review` with a set o
 - **Plan** keeps the children on read-only tools. **Act** makes edits and commands available. Use separate files for simultaneous edits.
 - **Ask every time** and **Auto-approve reads and waits** prompt before delegation. Child actions follow your normal approval preference and show the originating task. **Stop** cancels the current turn including delegated work. Check background jobs separately.
 - Select a row in **Agent activity** to inspect the assignment, tool calls, time, report and reported token usage. **Stop agent** cancels just that assignment. The parent and siblings continue. The inspector temporarily replaces the editor without discarding its buffer. Esc closes the inspector first.
+- If a model request fails, check the assignment for retry progress, the HTTP status and any short reason the provider supplied. Token counts are cumulative across requests in the assignment. They do not measure the size of the last request.
 - Children read task memory. The parent combines their findings and makes notebook updates. You can also pin a report yourself.
 - The inspector keeps previews of the latest 32 tool calls per agent while the conversation is open. Reopening restores assignments and final reports from the parent transcript. Each run uses additional model requests. Its usage appears separately from the parent context gauge.
 

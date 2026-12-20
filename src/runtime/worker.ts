@@ -187,6 +187,7 @@ async function run(input: RuntimeTurn) {
             toolExecutors,
             requestToolApproval,
             controllers,
+            timeoutSeconds: input.profile.advanced.timeoutSeconds,
             emit: (event) => {
               if (!cancelled) activity.emit(event)
             },

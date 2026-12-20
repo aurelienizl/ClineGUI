@@ -11,6 +11,7 @@ import {
 } from '@cline/sdk'
 import { result, toolInput } from './activity'
 import { notebookTools } from './notebook'
+import { observeRequests } from './requests'
 import { type TaskStore, taskPrompt } from './task-store'
 import type { turnConfig } from './turn-config'
 import type { AgentUpdate } from '../shared/agents'
@@ -19,6 +20,7 @@ export type Delegation = {
   controllers: Map<string, AbortController>
   emit: (event: AgentUpdate) => void
   preview: (text: string) => string
+  timeoutSeconds?: number
   requestToolApproval: (
     request: ToolApprovalRequest,
     source: string,
@@ -45,12 +47,12 @@ export function delegationTool({
   controllers,
   emit,
   preview,
+  timeoutSeconds,
   requestToolApproval,
 }: Options): AgentTool {
   const act = config.mode === 'act'
-  const configProvider = createDelegatedAgentConfigProvider({ ...config, hooks })
   return {
-    ...createSpawnAgentTool({ configProvider }),
+    ...createSpawnAgentTool({ configProvider: createDelegatedAgentConfigProvider(config) }),
     async execute(input: unknown, context) {
       const { systemPrompt, task } = (input ?? {}) as { systemPrompt?: unknown; task?: unknown }
       if (typeof systemPrompt !== 'string' || typeof task !== 'string' || !task.trim())
@@ -72,8 +74,32 @@ export function delegationTool({
         enableSubmitAndExit: false,
       }).filter((t) => toolPolicies[t.name]?.enabled)
       let pending = 0
+      // SDK children create their own gateway. Keep timeouts, retries and the
+      // last HTTP error local to this assignment, even during parallel runs.
+      const requests = observeRequests(
+        (event) => {
+          if (event.kind === 'retry' && !signal.aborted)
+            emit({
+              kind: 'agent',
+              id,
+              event: 'retry',
+              attempt: event.attempt,
+              maxRetries: event.maxRetries,
+            })
+        },
+        fetch,
+        timeoutSeconds,
+      )
       const child = createSpawnAgentTool({
-        configProvider,
+        configProvider: createDelegatedAgentConfigProvider({
+          ...config,
+          hooks,
+          providerConfig: {
+            providerId: config.providerId,
+            modelId: config.modelId,
+            fetch: requests.fetch,
+          },
+        }),
         toolPolicies,
         subAgentTools: [...tools, ...shared, ...notebookTools(store, current, false, () => {})],
         async requestToolApproval(request) {
@@ -128,9 +154,14 @@ export function delegationTool({
           },
           { ...context, signal },
         )
-        if (!local.signal.aborted) return { ...response, task: source }
+        if (!local.signal.aborted) {
+          if (response.finishReason === 'error')
+            return { ...response, task: source, text: preview(requests.describe(response.text)) }
+          return { ...response, task: source }
+        }
       } catch (error) {
-        if (!local.signal.aborted) throw error
+        if (!local.signal.aborted)
+          throw Error(preview(requests.describe(error instanceof Error ? error.message : String(error))))
       } finally {
         controllers.delete(token)
         local.abort()

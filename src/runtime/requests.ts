@@ -2,6 +2,59 @@ import { STATUS_CODES } from 'node:http'
 import { isTransient, maxRetries } from '../shared/retry.ts'
 import type { EventData } from '../shared/api'
 
+// Gateways can hide the actual message behind "Provider returned error" in
+// both HTTP failures and successful HTTP streams. Keep only a short reason.
+function providerReason(json: string) {
+  try {
+    const error = JSON.parse(json)?.error
+    if (!error) return
+    const raw = error.metadata?.raw
+    const nested = typeof raw === 'string' && raw.trimStart().startsWith('{') ? JSON.parse(raw) : raw
+    const message = typeof nested === 'string' ? nested : (nested?.error?.message ?? nested?.message)
+    const code = Number(error.code)
+    const reason =
+      typeof message === 'string' && message.length <= 1000 && !/[<>\r\n]/.test(message)
+        ? message.trim()
+        : ''
+    return (
+      reason || (Number.isInteger(code) && code >= 400 && code <= 599 ? 'Provider error ' + code : '')
+    )
+  } catch {
+    // Invalid payloads still reach the SDK unchanged.
+  }
+}
+
+// Observe complete SSE data lines or one JSON error as the SDK reads them.
+// No second reader, no wait for the full stream and no changes to the bytes.
+function observeBody(response: Response, notify: (reason: string) => void) {
+  const type = response.headers.get('content-type') ?? ''
+  const stream = type.includes('text/event-stream')
+  if (!response.body || (!stream && !type.includes('json'))) return response
+  const decoder = new TextDecoder()
+  let pending = ''
+  const limit = 32768
+  function inspect(line: string) {
+    if (line.length > limit || !line.includes('"error"')) return
+    const reason = providerReason(stream ? line.replace(/^data:\s*/, '') : line)
+    if (reason) notify(reason)
+  }
+  const body = response.body.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        const text = pending + decoder.decode(chunk, { stream: true })
+        const lines = stream ? text.split('\n') : [text]
+        pending = lines.pop()!.slice(0, limit + 1)
+        for (const line of lines) inspect(line)
+        controller.enqueue(chunk)
+      },
+      flush() {
+        inspect(pending + decoder.decode())
+      },
+    }),
+  )
+  return new Response(body, response)
+}
+
 // Cline 0.2.2's gateway already retries failed requests three times with
 // exponential backoff and Retry-After. Observe it, never replay a whole turn.
 export function observeRequests(
@@ -43,12 +96,20 @@ export function observeRequests(
         status === 429 ? 'Rate limit reached' : STATUS_CODES[status] || 'Request failed'
       failed(description + ' (HTTP ' + status + ')', isTransient(status))
     }
-    return response
+    const statusMessage = problem
+    return observeBody(response, (reason) => {
+      problem = statusMessage ? statusMessage + '\n' + reason : reason
+    })
   }
 
   return {
     fetch: monitoredFetch,
     describe(detail: string) {
+      if (detail.trim() === 'Provider returned error')
+        return (
+          problem ||
+          'The model provider returned an error without further details. Check the endpoint logs or retry the request.'
+        )
       return problem && !detail.includes(problem) ? problem + '\n' + detail : detail
     },
   }

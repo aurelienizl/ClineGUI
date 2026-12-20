@@ -67,8 +67,7 @@ export function result(name: string | undefined, output: unknown, error?: string
       }
     }
     if (report && typeof report === 'object' && 'text' in report) {
-      const { task, text, iterations, usage, finishReason } = report as {
-        task?: string
+      const { text, iterations, usage, finishReason } = report as {
         text: unknown
         iterations?: number
         usage?: { inputTokens: number; outputTokens: number }
@@ -81,14 +80,14 @@ export function result(name: string | undefined, output: unknown, error?: string
       const label = [
         failed ? 'Subagent stopped · ' + finishReason : 'Subagent result',
         iterations && iterations + (iterations === 1 ? ' step' : ' steps'),
-        tokens && tokens.toLocaleString() + ' tokens',
+        tokens && tokens.toLocaleString() + ' tokens total',
       ]
         .filter(Boolean)
         .join(' · ')
       return {
         role: failed ? 'error' : 'result',
         label,
-        text: (task ? task + '\n\n' : '') + (display(text) || 'No report returned.'),
+        text: display(text) || 'No report returned.',
       }
     }
     return { role: 'result', label: 'Subagent result', text: display(output) }

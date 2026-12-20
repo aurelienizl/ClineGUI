@@ -217,6 +217,28 @@ test('the 1 MiB substitution budget counts UTF-8 bytes across arguments', () => 
   assert.throws(() => expandInput([...input, '{{TEXT}}'], notes), /1 MiB/)
 })
 
+test('notebook accepts blank optional sections and Markdown from the model', async (t) => {
+  const { store } = await setup(t)
+  const tools = notebookTools(store, blankNotes(), true, () => {})
+  const call = (name, input) => tools.find((t) => t.name === name).execute(input)
+  const text = '## Verified: Workspace Overview\n\n**Project:** a documentation tool'
+  assert.ok((await call('notebook_append', { section: '', text })).output.saved)
+  assert.equal((await call('notebook_read', { section: '  ' })).output.markdown, text)
+  const section = 'Workspace mapping'
+  const body = '## Summary\n\n92 files\n### Checks\n```md\n## Example\n```'
+  assert.ok((await call('notebook_update', { section, text: body })).output.saved)
+  assert.equal(
+    (await call('notebook_read', { section: '## Workspace mapping' })).output.markdown,
+    '**Summary**\n\n92 files\n**Checks**\n```md\n## Example\n```',
+  )
+  assert.ok(
+    (await call('notebook_append', { section, text: '## Workspace mapping\nVerified' })).output.saved,
+  )
+  assert.match((await store.notes()).markdown, /```\n\nVerified$/)
+  assert.ok((await call('notebook_update', { section, text: '## Workspace mapping' })).isError)
+  assert.ok((await call('notebook_update', { section: 'Bad\nname', text: 'draft' })).isError)
+})
+
 test('section tools update only the requested body and keep fenced headings and nested sections intact', async (t) => {
   const { store } = await setup(t)
   const initial = await store.notes({
@@ -229,11 +251,12 @@ test('section tools update only the requested body and keep fenced headings and 
   await call('notebook_update', { section: 'STATE', text: 'done' })
   await call('notebook_append', { section: 'State', text: 'verified' })
   assert.equal((await store.notes()).markdown, initial.markdown.replace('old', 'done\r\n\r\nverified'))
-  assert.ok((await call('notebook_update', { section: 'State', text: '## Conflict' })).isError)
+  await call('notebook_update', { section: '## State', text: '## STATE\n### Checks\npassed' })
+  assert.equal((await store.notes()).markdown, initial.markdown.replace('old', '**Checks**\r\npassed'))
   await call('notebook_append', { text: '## State\nother' })
   assert.ok((await call('notebook_read', { section: 'State' })).isError)
   assert.ok((await call('notebook_update', { section: 'State', text: 'conflict' })).isError)
-  assert.equal((await store.notebookHistory()).length, 4)
+  assert.equal((await store.notebookHistory()).length, 5)
 })
 
 test('long notebooks keep decisions, recent findings and the end of the document in bounded context', async (t) => {

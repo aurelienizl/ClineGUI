@@ -46,7 +46,11 @@ export async function startModelServer(t) {
         'Content-Type': 'application/json',
         'Retry-After': String(failure.delay),
       })
-      res.end(JSON.stringify({ error: { message: failure.message, type: 'api_error' } }))
+      res.end(
+        JSON.stringify({
+          error: { message: failure.message, type: 'api_error', metadata: failure.metadata },
+        }),
+      )
       return
     }
     const { parts, interval, finish, interrupt } = replies.shift() ?? {
@@ -93,8 +97,14 @@ export async function startModelServer(t) {
     failDiscovery(count) {
       modelFailures = count
     },
-    fail(status, remaining, delay = 0.25, message = 'The service is temporarily unavailable.') {
-      failure = { status, remaining, delay, message }
+    fail(
+      status,
+      remaining,
+      delay = 0.25,
+      message = 'The service is temporarily unavailable.',
+      metadata,
+    ) {
+      failure = { status, remaining, delay, message, metadata }
     },
     tool(name, ...inputs) {
       const calls = inputs.map((input, index) => ({

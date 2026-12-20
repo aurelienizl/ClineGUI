@@ -98,6 +98,7 @@
       </div>
       <h2>{run.task}</h2>
       {#if run.instructions}<p class="instructions">{run.instructions}</p>{/if}
+      {#if run.retry}<p role="status">{run.retry}</p>{/if}
       {#if run.steps.length}
         <h3><Activity />Tool activity</h3>
         {#each run.steps as step}
@@ -114,9 +115,11 @@
       {/if}
       {#if run.report}
         <h3>{run.summary}</h3>
-        <div class="markdown">{@html render(run.report.replace(run.task + '\n\n', ''))}</div>
+        <div class="markdown">{@html render(run.report)}</div>
         {#if savedId}<button onclick={() => openOutput(savedId!)}>View saved output</button>{/if}
-        <button class="outline" onclick={() => pin(run.report!)}><Pin />Pin to notebook</button>
+        <button class="outline" onclick={() => pin(run.task + '\n\n' + run.report!)}>
+          <Pin />Pin to notebook
+        </button>
       {/if}
     {/if}
   </div>

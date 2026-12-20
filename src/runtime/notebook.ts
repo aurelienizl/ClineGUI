@@ -1,4 +1,4 @@
-import { sectionRange, writeSection } from '../shared/notebook.ts'
+import { sectionRange, sectionTitle, writeSection } from '../shared/notebook.ts'
 import { createTool, type AgentHooks } from '@cline/sdk'
 import { type Notes } from '../shared/task.ts'
 import type { TaskStore } from './task-store.ts'
@@ -27,17 +27,17 @@ export function notebookTools(
   const read = createTool({
     name: 'notebook_read',
     description:
-      'Recall the shared task notebook. Omit section for all Markdown, or pass one exact heading title without # marks for its body.',
+      'Recall the shared task notebook. Omit section or leave it blank for all Markdown. Pass a heading title for its body.',
     inputSchema: { ...schema('section'), required: [] },
     executionMode: 'sequential',
     execute: async (input: unknown) => {
-      const { section } = input as { section?: string }
-      refresh(await store.notes())
-      if (section === undefined) {
-        if (current.markdown.length <= 10000) seen = current.markdown
-        return { output: { markdown: current.markdown } }
-      }
       try {
+        const section = sectionTitle((input as { section?: string }).section)
+        refresh(await store.notes())
+        if (section === undefined) {
+          if (current.markdown.length <= 10000) seen = current.markdown
+          return { output: { markdown: current.markdown } }
+        }
         const range = sectionRange(current.markdown, section)
         if (!range)
           return failure(
@@ -86,12 +86,13 @@ export function notebookTools(
       ...write,
       name: append ? 'notebook_append' : 'notebook_update',
       description: append
-        ? 'Record a new durable finding with evidence in a named section. Omit section to append Markdown at the end. Never store credentials.'
-        : 'Create or replace the body of one section by heading title without # marks. Keep Current state, Decisions and Remaining work up to date. Read the section first if incomplete. Preserve user notes. Supply body text only, up to the next heading.',
+        ? 'Append a durable finding with evidence. Omit section or leave it blank for free-form Markdown with headings. To add to one section, pass its title and body text. Never store credentials.'
+        : 'Create or replace one section up to the next heading. Pass a title in section and Markdown in text. Extra headings become bold labels. Read the section first if incomplete. Preserve user notes.',
       inputSchema: { ...schema('section', 'text'), required: append ? ['text'] : ['section', 'text'] },
       execute: async (input: unknown) => {
-        const { text, section } = input as { text: string; section?: string }
         try {
+          const { text, section: title } = input as { text: string; section?: string }
+          const section = sectionTitle(title)
           if (!append && section !== undefined && seen !== current.markdown) {
             const range = sectionRange(current.markdown, section)
             if (range && !readSections.has(range.title))

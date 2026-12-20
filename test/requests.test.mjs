@@ -56,3 +56,57 @@ test('discovery recognizes retry hints in milliseconds, seconds and HTTP dates',
 test('error details mask repeated and overlapping credentials', () => {
   assert.equal(redact('Bearer token token', ['token', '', 'Bearer token']), '[redacted] [redacted]')
 })
+
+test('HTTP and streamed gateway failures surface only the upstream message and preserve SDK bytes', async () => {
+  const error = JSON.stringify({
+    error: {
+      message: 'Provider returned error',
+      metadata: {
+        raw: JSON.stringify({ error: { message: 'Too many input tokens', debug: 'private trace' } }),
+      },
+    },
+  })
+  for (const status of [400, 200]) {
+    const payload = status === 400 ? error : 'data: ' + error + '\r\n\r\ndata: [DONE]\n\n'
+    const bytes = new TextEncoder().encode(payload)
+    const monitor = observeRequests(
+      () => {},
+      async () =>
+        new Response(
+          new ReadableStream({
+            start(c) {
+              c.enqueue(bytes.slice(0, 12))
+              c.enqueue(bytes.slice(12))
+              c.close()
+            },
+          }),
+          {
+            status,
+            headers: { 'content-type': status === 400 ? 'application/json' : 'text/event-stream' },
+          },
+        ),
+    )
+    const response = await monitor.fetch('url')
+    assert.equal(await response.text(), payload)
+    const message = monitor.describe('Provider returned error')
+    assert.match(message, /Too many input tokens/)
+    assert.doesNotMatch(message, /private trace|Provider returned error/)
+    assert.equal(message.includes('HTTP 400'), status === 400)
+  }
+})
+
+test('gateway diagnostics ignore oversized data, malformed JSON and normal model text', async () => {
+  for (const payload of [
+    '{',
+    '{"error":{"metadata":{"raw":"' + 'a'.repeat(34000) + '"}}}',
+    '{"choices":[{"delta":{"content":"error"}}]}',
+  ]) {
+    const monitor = observeRequests(
+      () => {},
+      async () =>
+        new Response('data: ' + payload + '\n\n', { headers: { 'content-type': 'text/event-stream' } }),
+    )
+    await (await monitor.fetch('url')).text()
+    assert.equal(monitor.describe('test'), 'test')
+  }
+})

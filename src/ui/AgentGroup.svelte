@@ -41,10 +41,7 @@
       <span class="grow truncate">
         <b>{run.task}</b>
         <small class="truncate">
-          {run.report?.replace(run.task + '\n\n', '') ||
-            last?.name ||
-            run.instructions ||
-            'Preparing assignment'}
+          {run.retry || run.report || last?.name || run.instructions || 'Preparing assignment'}
         </small>
       </span>
       <span class="status-text">{run.status}</span><ChevronRight />
