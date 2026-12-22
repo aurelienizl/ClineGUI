@@ -1,3 +1,4 @@
+import { stageCompiler } from './typst.mjs'
 import { execFileSync } from 'node:child_process'
 import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, posix, resolve, win32 } from 'node:path'
@@ -69,6 +70,7 @@ export async function stageExtensions(source, output, platform) {
     binaries.add(binary.toLowerCase())
     await mkdir(join(output, 'bin'), { recursive: true })
     if (!sources.includes('main.go')) throw Error('Missing main.go for MCP server ' + name)
+    if (binary === 'typst-mcp') await stageCompiler(output, platform)
     if (platform === 'windows') server.target += '.exe'
     execFileSync(
       'go',

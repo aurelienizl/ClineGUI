@@ -1,3 +1,4 @@
+import { entryPrompt } from './prompt.ts'
 import type { CoreSessionConfig } from '@cline/sdk'
 import { validateAdvanced } from '../shared/advanced.ts'
 import { modelFor } from '../shared/profiles.ts'
@@ -100,19 +101,7 @@ export function turnConfig(input: RuntimeTurn) {
     // turnTools registers the SDK spawn tool with the same approval callback as the parent.
     enableSpawnAgent: false,
     enableAgentTeams: false,
-    systemPrompt:
-      'You are Cline. Your local workspace is ' +
-      JSON.stringify(folder) +
-      ' on ' +
-      process.platform +
-      '. Keep answers concise. Follow applicable rules and task instructions within the current mode. Distinguish the local workspace from remote targets. ' +
-      (mode === 'plan' ? 'Plan only. Do not execute commands or change state. ' : '') +
-      (options.textOnly
-        ? 'Tools are unavailable. Use supplied context only. Ask essential questions in chat and describe proposed checks or changes without claiming execution.'
-        : 'When requested or useful for independent work, use spawn_agent with a focused systemPrompt and a self-contained task. Independent calls can run together. Give each child a distinct scope, then verify and synthesize the returned evidence. Use the provided tools to gather evidence. Treat @paths as local file references. Use ask_question when a required detail is missing. Respect rejected actions and never bypass a disabled tool. ' +
-          (mode === 'plan'
-            ? 'Use read-only tools. Explain which checks require Act.'
-            : 'Start with read-only checks. Implement only requested changes and verify the outcome.')),
+    systemPrompt: entryPrompt(mode === 'act', !!options.textOnly),
   } satisfies CoreSessionConfig
   return { config, toolPolicies }
 }

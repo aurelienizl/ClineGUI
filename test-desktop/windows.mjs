@@ -105,6 +105,14 @@ test(
     await page.locator('.agent[data-state="Complete"]').waitFor()
     await page.getByRole('button', { name: 'Send', exact: true }).waitFor()
     assert.match(JSON.stringify(server.requests.at(-2).messages), /Windows task marker 381/)
+    for (const action of ['init', 'compile']) {
+      server.tool('typst__typst_' + action, { path: 'équipe.typ' })
+      await page.getByLabel('Prompt', { exact: true }).fill('Document ' + action)
+      await click('Send')
+      await click('Approve')
+      await page.getByRole('button', { name: 'Send', exact: true }).waitFor()
+    }
+    assert.equal((await readFile(join(folder, 'équipe.pdf'))).subarray(0, 5).toString(), '%PDF-')
     await page.getByTitle('Toggle terminal').click()
     await page.locator('.xterm-helper-textarea').waitFor()
     await page.keyboard.type('Set-Content -Path proof.txt -Value terminal-ready')

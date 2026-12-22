@@ -1,3 +1,4 @@
+import { credentialWarning } from '../shared/credentials.ts'
 import { spawn, execFile, type ChildProcessByStdio } from 'node:child_process'
 import type { Readable } from 'node:stream'
 import { createWriteStream } from 'node:fs'
@@ -196,13 +197,15 @@ export function taskTools(store: TaskStore, jobs: Jobs, act: boolean) {
   return [list, read, start, cancel]
 }
 
-export function outputHooks(store: TaskStore): AgentHooks {
+export function outputHooks(store: TaskStore, mask: (text: string) => string): AgentHooks {
   return {
     async afterTool({ tool, result }) {
-      if (tool.name === 'read_output' || tool.name === 'ask_question') return
       const text =
         typeof result.output === 'string' ? result.output : JSON.stringify(result.output, null, 2)
-      if (!text || text.length <= previewSize) return
+      if (!text) return
+      if (mask(text) !== text) return { result: { ...result, output: credentialWarning, isError: true } }
+      if (tool.name === 'read_output' || tool.name === 'ask_question' || text.length <= previewSize)
+        return
       return { result: { ...result, output: await store.capture(tool.name, text) } }
     },
   }

@@ -10,10 +10,10 @@ make windows
 
 Each target replaces only its own output. Copy the entire output directory to keep the relative paths in `config.json` valid.
 
-| Output          | SSH executable    | Registration and instructions  |
-| --------------- | ----------------- | ------------------------------ |
-| `dist/linux/`   | `bin/ssh-mcp`     | `config.json`, `instructions/` |
-| `dist/windows/` | `bin/ssh-mcp.exe` | `config.json`, `instructions/` |
+| Output          | Binaries under `bin/`                       | Registration and instructions  |
+| --------------- | ------------------------------------------- | ------------------------------ |
+| `dist/linux/`   | `ssh-mcp`, `typst-mcp`, `typst`             | `config.json`, `instructions/` |
+| `dist/windows/` | `ssh-mcp.exe`, `typst-mcp.exe`, `typst.exe` | `config.json`, `instructions/` |
 
 The desktop [packaging commands](../CONTRIBUTING.md#packaging) run the matching Make target automatically.
 
@@ -45,6 +45,15 @@ The folder name becomes the server name. For example, to register a Streamable H
 For SSE use `"type": "sse"`. For an executable on the user's PATH use `"type": "stdio"`, a command name as the target and an optional `args` array. The optional `cwd` is an absolute working directory. Servers default to enabled. Set `timeout` in whole seconds.
 
 To ship a native executable, follow [ssh](mcp/ssh/server.json). Set the stdio target to `./bin/<binary-name>` without an extension. Place a Go `main` package with a `main.go` beside `server.json`. Make discovers each package, compiles it with CGO disabled and the build adds the Windows executable suffix when needed. Use a unique binary name. A sibling `NOTICE.txt` ships as `licenses/<name>.txt`. The first build downloads the dependencies pinned in `go.mod` and `go.sum`.
+
+## Typst
+
+The [bridge](mcp/typst/main.go) runs the adjacent [Typst 0.15.1 compiler](https://github.com/typst/typst/releases/tag/v0.15.1). At build time, `typst.mjs` downloads the x64 archive, verifies its SHA-256 digest and copies the binary, license and notices. No compiler download occurs at runtime. Linux builders need `xz-utils` and, for Windows archives, `7z`. Windows builders use the system tar. Run `node typst.mjs` to prefill both archives in `TYPST_BUILD_CACHE` or the default home cache under `.cache/clinegui`. The development image does this before offline tests.
+
+The installed app passes the selected folder to the bundled bridge as `CLINEGUI_WORKSPACE`. When running the standalone bridge set that variable yourself. Both Act tools take a path relative to that folder, for example `{"path":"report.typ"}`.
+
+- `typst_init` creates the [A4 template](mcp/typst/template.typ) in an existing directory. Edit the new source in the workspace.
+- `typst_compile` accepts a single regular source file up to 2 MiB. The compiler receives the source on stdin with an empty project root, isolated package paths and only embedded fonts. Use self-contained documents. The bridge limits compilation to 30 seconds and PDF output to 32 MiB. The result names a new sibling PDF, adding a numeric suffix on conflict. Diagnostics report positions without echoing source.
 
 ## SSH
 
@@ -116,7 +125,7 @@ Keep private keys readable only by your account. On Linux, if the desktop proces
 
 ## Instructions
 
-Rules are plain Markdown. Include a short description in the front matter of a skill or workflow so the model and the slash menu can identify it. See [systemd-service](skills/systemd-service/SKILL.md) for a complete example. A directory can stay empty.
+Rules are plain Markdown. Include a short description in the front matter of a skill or workflow so the model and the slash menu can identify it. See [code-conformity](skills/code-conformity/SKILL.md) for a complete example. A directory can stay empty.
 
 ## Profile defaults
 

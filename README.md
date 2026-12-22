@@ -2,7 +2,7 @@
 
 ClineGUI is a desktop coding and systems engineering assistant for Windows 11 and Ubuntu. Connect the local Cline SDK to your own OpenAI-compatible Chat Completions endpoint. Work in a repository, edit documents, run commands and review tool output from one window.
 
-[Published releases](https://github.com/aurelienizl/ClineGUI/releases) · [Release notes](docs/releases/1.5.2.md) · [Development](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md)
+[Published releases](https://github.com/aurelienizl/ClineGUI/releases) · [Release notes](docs/releases/1.6.0.md) · [Development](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md)
 
 ## Install
 
@@ -10,8 +10,8 @@ Download the installer for your platform and `SHA256SUMS` from the release. Both
 
 | Platform                  | Check the download                                                               | Install                                                                                                                                    |
 | ------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Windows 11 x64            | In PowerShell, run `Get-FileHash .\ClineGUI-1.5.2-win-x64.exe -Algorithm SHA256` | Run `ClineGUI-1.5.2-win-x64.exe` as your normal user. The installer uses your profile and requests no elevation. Open ClineGUI from Start. |
-| Ubuntu Desktop 24.04+ x64 | Run `sha256sum cline-gui_1.5.2_amd64.deb`                                        | From the download directory run `sudo apt install ./cline-gui_1.5.2_amd64.deb`. Launch `cline-gui` as your normal user.                    |
+| Windows 11 x64            | In PowerShell, run `Get-FileHash .\ClineGUI-1.6.0-win-x64.exe -Algorithm SHA256` | Run `ClineGUI-1.6.0-win-x64.exe` as your normal user. The installer uses your profile and requests no elevation. Open ClineGUI from Start. |
+| Ubuntu Desktop 24.04+ x64 | Run `sha256sum cline-gui_1.6.0_amd64.deb`                                        | From the download directory run `sudo apt install ./cline-gui_1.6.0_amd64.deb`. Launch `cline-gui` as your normal user.                    |
 
 Electron and Node are bundled. APT installs Git, ripgrep and the OpenSSH client on Ubuntu. Windows users need the [OpenSSH Client optional feature](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_install_firstuse) for SSH work. On Windows, put Git, ripgrep and any needed project tools on PATH. The app version appears beside the logo.
 
@@ -20,7 +20,7 @@ Electron and Node are bundled. APT installs Git, ripgrep and the OpenSSH client 
 1. Open **Settings** with `Ctrl+,`. Enter the base URL including the API prefix, for example `https://models.example.com/v1`. Add your API key and any required custom headers. Keep secrets out of the URL.
 2. ClineGUI queries `GET <base URL>/models` with the same credentials as chat. Focus **Act model** or **Plan model** and select a model, or enter an ID manually. An empty Plan model uses the Act model. An explicit `Authorization` header takes precedence over the generated bearer header.
 3. Choose **Save settings**, then **Open folder**. Select **Plan** to explore local files or plan a diagnosis.
-4. Switch to **Act** for commands or edits. For example, with a trusted SSH alias named `staging`, try `/skill systemd-service Diagnose nginx.service on staging over SSH. Read-only checks only.` Confirm the host and command before approving.
+4. Try `/skill code-review Review the parser and its tests.` Switch to **Act** for commands, edits and PDF generation. Check the target and proposed action before approval.
 
 Use an endpoint that supports streaming and tool calling. For models without tools, select **Advanced model settings → Tool calling → Text only**. This also disables interactive questions and MCP tools. A keyless server receives a placeholder key through the SDK.
 
@@ -85,23 +85,36 @@ Use Git for recovery. Commit important work before an editing task, and review `
 
 ## Customize
 
-Open **Customize** with `Ctrl+.` between turns. **Global** entries apply across folders. **Workspace** entries apply to the selected folder. New profiles include one MCP server, an engineering rule, four diagnostic skills and a change review workflow. Create your own under **Customize → Workflows**.
+Open **Customize** with `Ctrl+.` between turns. **Global** entries apply across folders. **Workspace** entries apply to the selected folder. New profiles include two MCP servers, one assistant rule and three skills. There are no bundled workflows. Create your own under **Customize → Workflows**.
 
-| Entry                      | Purpose                                                                                    | Example                                                                |
-| -------------------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
-| MCP · `ssh`                | Runs remote commands, background jobs and SFTP in Act.                                     | “Check uptime on staging via SSH.”                                     |
-| Workflow · `change-review` | Delegates separate correctness and test coverage reviews.                                  | `/change-review Review the changes in src/parser.ts`                   |
-| Rule · `engineering`       | Guides concise answers, clarification, evidence collection, safe changes and verification. | Adapt it to your team's runbook.                                       |
-| Skill · `systemd-service`  | Correlates unit state, exit codes and journal events.                                      | `/skill systemd-service Why is api.service restarting on web-1?`       |
-| Skill · `host-pressure`    | Distinguishes CPU, memory and I/O pressure.                                                | `/skill host-pressure Investigate slow requests on web-1.`             |
-| Skill · `disk-usage`       | Checks blocks, inodes, quotas and deleted open files.                                      | `/skill disk-usage Why can't the app write to /var on web-1?`          |
-| Skill · `network-path`     | Locates DNS, TCP, TLS or HTTP errors from the affected client.                             | `/skill network-path Check https://api.example.com/health from web-1.` |
+| Entry                             | Purpose                                                                 | Example                                                                               |
+| --------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| MCP · `ssh`                       | Remote commands, jobs and SFTP in Act.                                  | “Check uptime on staging via SSH.”                                                    |
+| MCP · `typst`                     | Create a template and compile a local PDF in Act.                       | “Compile handover.typ.”                                                               |
+| Rule · `assistant`                | Concise, evidence-based answers and confidential handling.              | Adapt it to your team's conventions.                                                  |
+| Skill · `code-review`             | Review correctness, regression tests and documented defensive controls. | `/skill code-review Review src/parser.ts`                                             |
+| Skill · `code-conformity`         | Check project rules, C or C++ references and language-specific syntax.  | `/skill code-conformity Check src/ against our style guide`                           |
+| Skill · `technical-documentation` | Draft a controlled procedure, specification or verification report.     | `/skill technical-documentation Draft a handover procedure from the approved runbook` |
+
+On upgrade, the app removes unchanged bundled systems skills, the engineering rule and the old change review workflow. It compares previously installed files against their original contents.
 
 Each profile imports a server name or instruction path once. Deleted entries stay deleted. The [extensions directory](extensions/README.md) contains the defaults included in the installer. Custom servers, modified instructions and user workflows stay in place. Existing entries with the same name take precedence. You can disable or remove the new defaults.
 
+### Standards and technical documents
+
+For C and C++, identify the authorized Markdown standards folder in your request. The conformity skill references `coding_style-c.md` and `coding_style-cxx.md` by section and PDF page. These personal-use documents are excluded from the build. Only use them where permitted, including on the selected model endpoint. Without an authorized source, the skill reports the missing coverage and uses project conventions and generic checks.
+
+In Act, the [documentation skill](extensions/skills/technical-documentation/SKILL.md) creates an editable A4 [Typst template](extensions/mcp/typst/template.typ) with revision control, responsible roles, hold points and a verification matrix. Replace the sample values and review evidence before release. The bundled compiler works offline on Windows and Linux x64. Keep content in one `.typ` file with embedded fonts. Building `handover.typ` creates `handover.pdf`, then `handover-2.pdf` on a second build. Existing files are preserved.
+
+### Protecting credentials
+
+Use Settings and MCP authentication fields or an SSH alias. Keep credentials and personal information out of prompts, questions, notebook entries, task variables, logs and documents. The assistant is instructed to refuse destructive or exposing actions and pause on suspicious activity. If warned, revoke and rotate affected credentials privately. Never paste replacement values.
+
+The app blocks some direct reads of common credential paths and filters recognized credentials from outgoing model messages. These are limited safeguards. Previously saved messages, terminal output, shell commands, MCP tools and unrecognized values can still expose data. Review tool requests and use a trusted endpoint.
+
 ### Instructions
 
-Type `/` at the start of a prompt. Filter by typing `/skill` or `/workflow` followed by part of a name. Select with the arrow keys, insert with Enter or Tab, and dismiss with Esc. A short command such as `/disk-usage` also works. Review the prompt before sending.
+Type `/` at the start of a prompt. Filter by typing `/skill` or `/workflow` followed by part of a name. Select with the arrow keys, insert with Enter or Tab, and dismiss with Esc. A short command such as `/code-review` also works. Review the prompt before sending.
 
 | Entry    | How it works                                                                                                            | Workspace file                  |
 | -------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
@@ -117,7 +130,7 @@ Workspace Markdown commands in `.claude/commands/<name>.md` also appear as read-
 
 ### Subagents
 
-Ask for independent work in a normal prompt or run `/change-review` with a set of files. For example, “Ask one subagent to check the parser's behavior and another to assess its tests. Summarize the gaps.” The model decides which calls to make. Give each child a distinct scope. They share the workspace, task notebook, variables and available MCP connections.
+Ask for independent work in a normal prompt or run `/skill code-review` with a set of files. For example, “Ask one subagent to check the parser's behavior and another to assess its tests. Summarize the gaps.” The model decides which calls to make. Give each child a distinct scope. They share the workspace, task notebook, variables and available MCP connections.
 
 - **Plan** keeps the children on read-only tools. **Act** makes edits and commands available. Use separate files for simultaneous edits.
 - **Ask every time** and **Auto-approve reads and waits** prompt before delegation. Child actions follow your normal approval preference and show the originating task. **Stop** cancels the current turn including delegated work. Check background jobs separately.
@@ -134,7 +147,7 @@ To restore it, add a local command named `ssh` and choose the executable under `
 
 1. Verify the host key independently and connect once in a terminal to establish trust. OpenSSH uses your SSH config, agent and keys. To specify a key, add `SSH_IDENTITY_FILE` under **Customize → MCP servers → ssh → Environment variables**.
 2. For password login, set `SSH_HOST`, `SSH_USER` and `SSH_PASSWORD` there. Set `SSH_PORT` for a nonstandard port. Use one registration per password destination. The [SSH setup guide](extensions/README.md#ssh) covers aliases, jump hosts and login options.
-3. In **Act**, ask for a remote identity check. With a configured destination, `ssh_exec` takes `{}` to check the hostname and user, or `{"command":"uptime"}` to run a command. Otherwise include `host` and optionally `port`. A named POSIX shell retains state for five idle minutes.
+3. In **Act**, use an authorized alias or configured destination. With a configured destination, `ssh_exec` takes `{"command":"uptime"}`. Omitting the command returns hostname and account information, which can be sensitive. Otherwise include `host` and optionally `port`. A named POSIX shell retains state for five idle minutes.
 4. Review each command. **Auto-approve all** also allows remote changes without prompting. Commands and results enter the conversation and can reach your model provider. Keep secrets out of both.
 
 Foreground operations default to 30 seconds. To change this, add an argument such as `-timeout=60s` and adjust the MCP timeout in the server editor. A stopped or timed-out SSH connection can leave remote work running. Verify state before retrying. Output over 1 MiB per foreground command stream aborts the call.

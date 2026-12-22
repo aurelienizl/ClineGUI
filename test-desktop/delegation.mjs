@@ -27,6 +27,7 @@ desktop(
       .waitFor()
     const child = server.requests.at(-1)
     assert.equal(child.model, 'test')
+    assert.match(JSON.stringify(child.messages), /Warn the parent to alert the user/)
     assert.equal(server.headers.at(-1)['x-tenant'], 'alpha-private')
     assert.ok(!child.tools.some((t) => t.function.name === 'spawn_agent'))
     assert.match(JSON.stringify(child.messages), /readability/)
@@ -87,12 +88,12 @@ desktop(
       task: 'Check formatting',
       systemPrompt: 'Review whitespace.',
     })
-    await send('/change-review hello.md')
+    await send('/skill code-review hello.md')
     await click('Approve')
     await click('Approve')
     await ready()
     assert.equal(server.requests.length, 4)
-    assert.match(JSON.stringify(server.requests[0].messages), /test coverage and propose concrete/)
+    assert.match(JSON.stringify(server.requests[0].messages), /test coverage reviews/)
     const children = server.requests.slice(1, 3).map((r) => JSON.stringify(r.messages))
     assert.equal(children.filter((c) => c.includes('whitespace')).length, 1)
     assert.equal(children.filter((c) => c.includes('readability')).length, 1)

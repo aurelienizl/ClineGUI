@@ -14,6 +14,7 @@ type TurnTools = ReturnType<typeof turnConfig> &
     notes: Notes
     notify: (value: Notes) => void
     jobs: Jobs
+    mask: (text: string) => string
     mcpTools: AgentTool[]
     toolExecutors: Partial<ToolExecutors>
   }
@@ -27,13 +28,14 @@ export function turnTools({
   notes,
   notify,
   jobs,
+  mask,
   mcpTools,
   toolExecutors,
   ...delegation
 }: TurnTools) {
   const act = config.mode === 'act'
   const hooks = {
-    ...outputHooks(store),
+    ...outputHooks(store, mask),
     ...expansionHook(
       store,
       mcpTools.map((t) => t.name),

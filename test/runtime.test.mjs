@@ -82,7 +82,9 @@ test('Plan and Act use the configured models and tool approvals', () => {
   assert.equal(plan.toolPolicies.editor.enabled, false)
   assert.equal(plan.toolPolicies.fetch_web_content.autoApprove, false)
   const act = turnConfig({ ...input, mode: 'act', approval: 'ask' })
-  assert.match(act.config.systemPrompt, /ask_question.*read-only checks/)
+  assert.match(act.config.systemPrompt, /ask_question.*revoke and rotate/)
+  assert.match(act.config.systemPrompt, /read-only checks/)
+  assert.doesNotMatch(plan.config.systemPrompt, /run_commands|job_start|job_cancel/)
   const text = turnConfig({ ...input, profile: { ...input.profile, advanced: { textOnly: true } } })
   assert.match(text.config.systemPrompt, /Plan only.*Tools are unavailable/)
   assert.doesNotMatch(text.config.systemPrompt, /ask_question/)
@@ -163,4 +165,33 @@ test('sleep validates durations and aborts even the longest wait', { timeout: 20
   await assert.rejects(sleepTool.execute({ seconds: 1 }, context), { name: 'AbortError' })
   assert.equal(updates.length, 1)
   assert.match(updates[0], /Sleeping for 3600 seconds/)
+})
+
+test('credentials are withheld from model history and tool output while auth stays intact', async () => {
+  const { modelGuard, privatePath } = await import('../src/runtime/confidential.ts')
+  for (const path of ['.env.local', 'C:\\work\\.ssh\\config', 'signing.key', 'folder/.npmrc'])
+    assert.ok(privatePath(path))
+  for (const path of ['.env.example', 'src/key.ts']) assert.ok(!privatePath(path))
+  const turn = {
+    key: 'fixture-api-key',
+    headers: { authorization: 'Bearer fixture-header' },
+    servers: [
+      { transport: { type: 'stdio', env: { SSH_PASSWORD: 'fixture-password', SSH_HOST: 'staging' } } },
+    ],
+  }
+  const { send } = modelGuard(turn, async (_, init) => init)
+  const messages = [
+    { role: 'system', content: 'staging fixture-header' },
+    { role: 'user', content: [{ type: 'text', text: 'fixture-api-key' }] },
+    {
+      role: 'assistant',
+      tool_calls: [{ function: { arguments: JSON.stringify({ input: 'fixture-password' }) } }],
+    },
+    { role: 'tool', content: '-----BEGIN OPENSSH PRIVATE KEY-----\nfixture-pem' },
+  ]
+  const output = await send('test', { body: JSON.stringify({ messages }), headers: turn.headers })
+  assert.deepEqual(output.headers, turn.headers)
+  assert.doesNotMatch(output.body, /fixture-/)
+  assert.match(output.body, /staging/)
+  assert.match(output.body, /withheld/)
 })

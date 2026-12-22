@@ -17,6 +17,6 @@ linux windows:
 	node build.mjs $@
 
 check:
-	$(if $(shell gofmt -l mcp),$(error Run gofmt -w mcp))
+	$(if $(shell gofmt -l mcp internal),$(error Run gofmt -w mcp internal))
 	go vet ./...
 endif

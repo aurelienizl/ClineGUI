@@ -6,7 +6,10 @@ ENV PATH="/usr/local/go/bin:${PATH}"
 ENV GOMODCACHE=/opt/go-mod
 COPY go.mod go.sum /tmp/extensions/
 RUN cd /tmp/extensions && go mod download
-RUN apt-get update && apt-get install -y --no-install-recommends openssh-client && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends openssh-client xz-utils && rm -rf /var/lib/apt/lists/*
+ENV TYPST_BUILD_CACHE=/opt/typst
+COPY typst.mjs /tmp/typst.mjs
+RUN node /tmp/typst.mjs
 # The dev wrapper runs with the host UID. OpenSSH requires a matching passwd entry.
 ARG HOST_UID=1000
 RUN getent passwd "$HOST_UID" >/dev/null || usermod -u "$HOST_UID" node

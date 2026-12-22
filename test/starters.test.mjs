@@ -42,7 +42,18 @@ test('Make builds isolated x64 bundles with matching executable paths', async ()
       assert.equal(bytes.readUInt32BE(0), 0x7f454c46)
       assert.equal(bytes.readUInt16LE(18), 62)
     }
-    assert.ok(config.files.includes('workflows/change-review.md'))
+    assert.deepEqual(config.files, [
+      'rules/assistant.md',
+      'skills/code-conformity/SKILL.md',
+      'skills/code-review/SKILL.md',
+      'skills/technical-documentation/SKILL.md',
+    ])
+    const suffix = windows ? '.exe' : ''
+    assert.equal(config.servers.find((s) => s.name === 'typst').target, './bin/typst-mcp' + suffix)
+    const compiler = await readFile(join(folder, 'bin', 'typst' + suffix))
+    assert.equal(compiler.readUInt16BE(), windows ? 0x4d5a : 0x7f45)
+    for (const file of ['LICENSE', 'NOTICE'])
+      assert.ok((await readFile(join(folder, 'licenses', 'typst-' + file + '.txt'))).length)
     for (const file of config.files) await readFile(join(folder, 'instructions', file))
     assert.ok(!(await readdir(folder, { recursive: true })).some((path) => path.endsWith('.go')))
   }
@@ -53,7 +64,7 @@ test('bundled defaults preserve existing Markdown and server overrides', async (
   const { servers } = await installStarters(bundle, root, [])
   const server = servers.find((s) => s.name === 'ssh')
   const skills = await readdir(join(root, 'skills'))
-  for (const name of ['disk-usage', 'host-pressure', 'network-path', 'systemd-service'])
+  for (const name of ['code-review', 'code-conformity', 'technical-documentation'])
     assert.ok(skills.includes(name))
   await assert.rejects(readFile(join(bundle, 'bin', 'main.go')), /ENOENT/)
   assert.ok(server.enabled && !server.workspace)
@@ -65,7 +76,7 @@ test('bundled defaults preserve existing Markdown and server overrides', async (
     () => resolveServer({ ...server, type: 'invalid' }, undefined, new Map()),
     /Unknown MCP transport/,
   )
-  const path = join(root, 'rules', 'engineering.md')
+  const path = join(root, 'rules', 'assistant.md')
   await writeFile(path, 'Custom instructions')
   const mine = { ...server, name: 'SSH', id: 'custom', enabled: false }
   const { servers: again } = await installStarters(bundle, root, [mine])
@@ -78,7 +89,7 @@ test('bundled defaults preserve existing Markdown and server overrides', async (
   const outside = await workspace(t)
   await symlink(outside, join(root, 'skills'), process.platform === 'win32' ? 'junction' : 'dir')
   await installStarters(bundle, root, again)
-  await assert.rejects(readFile(join(outside, 'disk-usage', 'SKILL.md')), /ENOENT/)
+  await assert.rejects(readFile(join(outside, 'code-review', 'SKILL.md')), /ENOENT/)
 })
 
 test('a different distribution can ship arbitrary instructions and standard MCP transports', async (t) => {
@@ -148,4 +159,16 @@ test('packaging rejects invalid MCP settings before shipping a broken profile', 
     await writeFile(config, JSON.stringify(server))
     await assert.rejects(stageExtensions(source, output, 'linux'), expected)
   }
+})
+
+test('upgrade preserves customized and untracked legacy files', async (t) => {
+  const root = await workspace(t)
+  const files = ['skills/disk-usage/SKILL.md', 'rules/engineering.md', 'workflows/change-review.md']
+  for (const file of files) {
+    await mkdir(dirname(join(root, file)), { recursive: true })
+    await writeFile(join(root, file), 'user content')
+  }
+  const { installed } = await installStarters(bundle, root, [], files.slice(1))
+  assert.ok(installed.includes('rules/assistant.md'))
+  for (const file of files) assert.equal(await readFile(join(root, file), 'utf8'), 'user content')
 })

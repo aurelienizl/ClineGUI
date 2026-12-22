@@ -2,7 +2,6 @@
 package main
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -13,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"clinegui/extensions/internal/mcp"
 )
 
 var timeout = flag.Duration("timeout", 30*time.Second, "maximum duration of an SSH command")
@@ -38,7 +39,7 @@ type service struct {
 func descriptor(name, description string, fields object, required ...string) object {
 	return object{"name": name, "description": description, "inputSchema": object{"type": "object", "properties": fields, "required": required, "additionalProperties": false}, "annotations": object{"readOnlyHint": false, "destructiveHint": true, "openWorldHint": true}}
 }
-func descriptors() object {
+func descriptors() []object {
 	str := object{"type": "string"}
 	integer := object{"type": "integer", "minimum": 0}
 	remote := func(name, description string, fields object, required ...string) object {
@@ -69,7 +70,7 @@ func descriptors() object {
 		descriptor("ssh_job", "Read remote job status and incremental output from byte offset, or cancel the SSH channel. Check remote state after cancellation.",
 			object{"id": str, "offset": integer, "action": object{"type": "string", "enum": []string{"read", "cancel"}}}, "id", "action"),
 	}
-	return object{"tools": tools}
+	return tools
 }
 
 type output struct {
@@ -149,82 +150,16 @@ func (s *service) run(ctx context.Context, name string, args json.RawMessage) (s
 }
 
 type object = map[string]any
-type request struct {
-	ID     json.RawMessage
-	Method string
-	Params struct {
-		ProtocolVersion string
-		RequestID       json.RawMessage
-		Name            string
-		Arguments       json.RawMessage
-	}
-}
-
-func reply(id json.RawMessage, result any) {
-	response := object{"jsonrpc": "2.0", "id": id}
-	if result == nil {
-		response["error"] = object{"code": -32601, "message": "Unknown method or tool"}
-	} else {
-		response["result"] = result
-	}
-	json.NewEncoder(os.Stdout).Encode(response)
-}
 
 func main() {
 	if askpass() {
 		return
 	}
 	flag.Parse()
-	var running sync.Map
-	var workers sync.WaitGroup
 	ctx, stop := context.WithCancel(context.Background())
 	svc := service{life: ctx}
-	input := bufio.NewScanner(os.Stdin)
-	input.Buffer(nil, 2*1024*1024)
-	for input.Scan() {
-		var req request
-		if json.Unmarshal(input.Bytes(), &req) != nil {
-			continue
-		}
-		if req.Method == "notifications/cancelled" {
-			if cancel, ok := running.Load(string(req.Params.RequestID)); ok {
-				cancel.(context.CancelFunc)()
-			}
-		}
-		if req.ID == nil {
-			continue
-		}
-		switch req.Method {
-		case "initialize":
-			reply(req.ID, object{"protocolVersion": req.Params.ProtocolVersion, "capabilities": object{"tools": object{}}, "serverInfo": object{"name": "ssh-mcp", "version": "3"}})
-		case "ping":
-			reply(req.ID, object{})
-		case "tools/list":
-			reply(req.ID, descriptors())
-		case "tools/call":
-			switch req.Params.Name {
-			case "ssh_exec", "ssh_files", "ssh_job_start", "ssh_job":
-			default:
-				reply(req.ID, nil)
-				continue
-			}
-			call, cancel := context.WithCancel(ctx)
-			running.Store(string(req.ID), cancel)
-			workers.Add(1)
-			go func() {
-				defer workers.Done()
-				defer running.Delete(string(req.ID))
-				defer cancel()
-				text, failed := svc.run(call, req.Params.Name, req.Params.Arguments)
-				reply(req.ID, object{"isError": failed, "content": []object{{"type": "text", "text": text}}})
-			}()
-		default:
-			reply(req.ID, nil)
-		}
-	}
-	// Closing stdin ends the session and closes outstanding SSH connections.
+	mcp.Serve(ctx, "ssh-mcp", "3", descriptors(), svc.run)
 	stop()
-	workers.Wait()
 	svc.workers.Wait()
 	svc.shells.close()
 }

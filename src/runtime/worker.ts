@@ -1,3 +1,6 @@
+import { credentialWarning } from '../shared/credentials'
+import { modelGuard, privatePath } from './confidential'
+import { mcpPrompt } from './prompt'
 import { SessionServers, createTurnServers, inspectServer, serverValues } from './servers'
 import { instructions, commandContext } from './instructions'
 import { turnTools } from './turn-tools'
@@ -52,6 +55,8 @@ function rejectAll() {
 const toolExecutors: Partial<ToolExecutors> = {
   async readFile(request, context) {
     if (!activeStore) throw Error('No active task.')
+    if (privatePath(request.path))
+      throw Error('Private file withheld. Use configured authentication without reading credentials.')
     return executors.readFile!({ ...request, path: resolve(activeStore.folder, request.path) }, context)
   },
   async bash(command, cwd, context) {
@@ -145,31 +150,34 @@ async function run(input: RuntimeTurn) {
   const sessionId = input.sessionId ?? randomUUID()
   const servers = createTurnServers(cache, sessionId)
   secrets = [input.key, ...Object.values(input.headers), ...input.servers.flatMap(serverValues)]
+  const { send, mask } = modelGuard(input)
   requests = observeRequests(
     (event) => {
       if (!cancelled) activity.emit(event)
     },
-    fetch,
+    send,
     input.profile.advanced.timeoutSeconds,
   )
   const { mode } = input
   try {
+    if (mask(input.prompt) !== input.prompt) throw Error(credentialWarning)
     const { config, toolPolicies } = turnConfig(input)
     config.sessionId = sessionId
     const store = storeFor(input.folder, config.sessionId)
     activeStore = store
     const notes = await store.notes(input.sessionId ? undefined : input.draftNotes)
-    config.systemPrompt += taskPrompt(notes, config.enableTools, mode === 'act')
     const notify = (value: typeof notes) =>
       activity.emit({ kind: 'notebook', session: sessionId, notes: value })
 
     const { previous, initialCompactionState, retainedUsage } = await prepareHistory(core, input)
-    config.systemPrompt += await commandContext(input.folder, input.prompt, previous)
+    const commands = await commandContext(input.folder, input.prompt, previous)
     const mcpTools = await servers.tools(input, toolPolicies, (text) => {
       if (!cancelled)
         activity.emit({ kind: 'append', message: { role: 'error', label: 'MCP server', text } })
     })
     if (cancelled) return
+    if (config.enableTools) config.systemPrompt += mcpPrompt(mcpTools)
+    config.systemPrompt += taskPrompt(notes, config.enableTools, mode === 'act') + commands
     const started = await core.start({
       config,
       toolPolicies,
@@ -186,6 +194,8 @@ async function run(input: RuntimeTurn) {
             mcpTools,
             toolExecutors,
             requestToolApproval,
+            send,
+            mask,
             controllers,
             timeoutSeconds: input.profile.advanced.timeoutSeconds,
             emit: (event) => {

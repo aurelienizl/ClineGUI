@@ -1,0 +1,72 @@
+import { containsCredential, credentialWarning as warning } from '../shared/credentials.ts'
+import type { RuntimeTurn } from '../shared/runtime'
+import { redact } from '../shared/errors.ts'
+import { safetyPrompt } from './prompt.ts'
+
+// Fast guard for explicit file reads. This is not a shell or filesystem sandbox.
+export function privatePath(path: string) {
+  return path
+    .split(/[\\/]/)
+    .some(
+      (part) =>
+        /^(?:\.env(?:\..*)?|\.ssh|\.gnupg|\.aws|\.netrc|\.npmrc|\.git-credentials|id_(?:rsa|ed25519|ecdsa|dsa)|.+\.(?:p12|pfx|key|pem))$/i.test(
+          part,
+        ) && !/^\.env\.(?:sample|example|template)$/i.test(part),
+    )
+}
+
+// Protect the OpenAI-compatible message body at the last boundary, including
+// resumed history, tool results and summaries. Leave the transport auth intact.
+export function modelGuard(turn: RuntimeTurn, send = fetch) {
+  const values = [
+    turn.key,
+    ...Object.values(turn.headers),
+    ...turn.servers.flatMap(({ transport }) =>
+      transport.type === 'stdio'
+        ? Object.entries(transport.env ?? {})
+            .filter(([name]) => /pass(word|phrase)?|secret|token|key|auth/i.test(name))
+            .map(([, value]) => value)
+        : Object.values(transport.headers ?? {}),
+    ),
+  ]
+  const credentials = values
+    .filter(Boolean)
+    .flatMap((value) => [value, value.replace(/^Bearer\s+/i, '')])
+  // Tiny values such as a tenant number or a local test key can occur
+  // throughout source text. Avoid replacing them inside unrelated words.
+  const unique = [...new Set(credentials)].filter(Boolean)
+  const long = unique.filter((v) => v.length >= 6)
+  const short = unique.filter((v) => v.length < 6)
+  const literals = unique.map((v) => JSON.stringify(v).slice(1, -1))
+  const mask = (text: string) => {
+    if (containsCredential(text) || short.includes(text.trim())) return warning
+    const safe = redact(text, long)
+    return safe === text ? text : safe + '\n' + warning
+  }
+  const guarded: typeof fetch = (input, init) => {
+    if (typeof init?.body !== 'string') return send(input, init)
+    const raw = init.body
+    if (!containsCredential(raw) && !literals.some((value) => raw.includes(value)))
+      return send(input, init)
+    const body = JSON.parse(raw)
+    if (!Array.isArray(body.messages)) return send(input, init)
+    for (const message of body.messages) {
+      if (typeof message.content === 'string') {
+        message.content = mask(message.content)
+        if (message.role === 'system' && message.content === warning)
+          message.content = safetyPrompt('chat') + '\n' + warning
+      } else if (Array.isArray(message.content))
+        for (const part of message.content)
+          if (typeof part.text === 'string') part.text = mask(part.text)
+      if (typeof message.reasoning_content === 'string')
+        message.reasoning_content = mask(message.reasoning_content)
+      for (const call of message.tool_calls ?? []) {
+        const args = call.function?.arguments
+        if (typeof args === 'string' && mask(args) !== args)
+          call.function.arguments = JSON.stringify({ warning })
+      }
+    }
+    return send(input, { ...init, body: JSON.stringify(body) })
+  }
+  return { send: guarded, mask }
+}

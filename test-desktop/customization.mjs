@@ -21,8 +21,8 @@ desktop(
     await page.getByText('ssh_exec', { exact: true }).waitFor()
     await click('Cancel')
     await click('Close customization')
-    await prompt.fill('/skill sys')
-    await page.getByRole('option', { name: /systemd-service.*Diagnose failed/ }).click()
+    await prompt.fill('/skill code-r')
+    await page.getByRole('option', { name: /code-review.*Review code/ }).click()
     await click('Send')
     await ready()
     const request = server.requests.at(-1)
@@ -38,8 +38,8 @@ desktop(
       assert.ok(names.includes(name), names.join(' '))
     const system = request.messages.find((m) => m.role === 'system').content
     assert.match(system, /Preserve unrelated work/)
-    assert.match(system, /systemctl show UNIT/)
-    for (const name of ['disk-usage', 'host-pressure', 'network-path', 'systemd-service'])
+    assert.match(system, /Evidence-based code review/)
+    for (const name of ['code-review', 'code-conformity', 'technical-documentation'])
       assert.match(JSON.stringify(request), new RegExp(name))
     const ssh = names.find((name) => name.endsWith('__ssh_exec'))
     assert.ok(ssh, names.join(' '))
@@ -213,11 +213,58 @@ desktop('user changes to starters survive restart', async ({ page, click, librar
   await page.getByRole('button', { name: 'Enable ssh', exact: true }).waitFor()
   await click('Close customization')
   const reopened = await restart(async () => {
-    await rm(join(library, 'skills', 'disk-usage', 'SKILL.md'))
-    await writeFile(join(library, 'rules', 'engineering.md'), 'Custom rule')
+    await rm(join(library, 'skills', 'code-review', 'SKILL.md'))
+    await writeFile(join(library, 'rules', 'assistant.md'), 'Custom rule')
   })
   await reopened.getByRole('button', { name: 'Customize', exact: true }).click()
   await reopened.getByRole('button', { name: 'Enable ssh', exact: true }).waitFor({ timeout: 7500 })
-  await assert.rejects(readFile(join(library, 'skills', 'disk-usage', 'SKILL.md')), /ENOENT/)
-  assert.equal(await readFile(join(library, 'rules', 'engineering.md'), 'utf8'), 'Custom rule')
+  await assert.rejects(readFile(join(library, 'skills', 'code-review', 'SKILL.md')), /ENOENT/)
+  assert.equal(await readFile(join(library, 'rules', 'assistant.md'), 'utf8'), 'Custom rule')
 })
+
+desktop(
+  'Typst document creation, compilation and isolation',
+  async ({ folder, send, server, click, ready }) => {
+    const call = async (tool, path) => {
+      server.tool('typst__typst_' + tool, { path })
+      await send('/skill technical-documentation Prepare an example procedure')
+      await click('Approve')
+      await ready()
+      return server.requests.at(-1).messages.findLast((m) => m.role === 'tool').content
+    }
+    assert.match(await call('init', 'sample.typ'), /Created sample.typ/)
+    const source = await readFile(join(folder, 'sample.typ'), 'utf8')
+    assert.match(source, /Verification and traceability/)
+    assert.match(await call('init', 'sample.typ'), /new .typ name/)
+    assert.match(await call('compile', 'sample.typ'), /Compiled sample.pdf/)
+    assert.equal((await readFile(join(folder, 'sample.pdf'))).subarray(0, 5).toString(), '%PDF-')
+    assert.match(await call('compile', 'sample.typ'), /Compiled sample-2.pdf/)
+    assert.match(await call('init', '../unsafe.typ'), /workspace-relative/)
+    await writeFile(join(folder, 'sample.typ'), '#read("hello.md")')
+    assert.match(await call('compile', 'sample.typ'), /line:column/)
+  },
+)
+
+desktop(
+  'credential guards filter model requests and block direct reads',
+  async ({ folder, send, server, ready, page }) => {
+    await send('API_KEY=example-fake-test-token')
+    await page.locator('.issue').filter({ hasText: 'Message withheld' }).waitFor()
+    assert.equal(server.requests.length, 0)
+    await writeFile(join(folder, 'fixture.txt'), 'synthetic header alpha-private')
+    server.tool('read_files', { files: [{ path: 'fixture.txt' }] })
+    await send('Check the model request guard')
+    await ready()
+    const history = JSON.stringify(server.requests.at(-1).messages)
+    assert.doesNotMatch(history, /alpha-private/)
+    assert.match(history, /Potential credential withheld/)
+    assert.equal(server.headers.at(-1)['x-tenant'], 'alpha-private')
+    await writeFile(join(folder, '.env'), 'fake-hidden-value')
+    server.tool('read_files', { files: [{ path: '.env' }] })
+    await send('Check the file read guard')
+    await ready()
+    const request = JSON.stringify(server.requests.at(-1))
+    assert.doesNotMatch(request, /fake-hidden-value/)
+    assert.match(request, /Private file withheld/)
+  },
+)

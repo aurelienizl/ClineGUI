@@ -5,7 +5,7 @@ import type { Server } from '../shared/customization'
 import { validateAdvanced } from '../shared/advanced'
 import { createWriteQueue } from '../shared/write-queue'
 import { app, safeStorage } from 'electron'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { readFile } from 'node:fs/promises'
 import { resolveCredentials, discoverModels, headerId } from './connections'
 import { redact } from '../shared/errors'
@@ -32,6 +32,8 @@ export function credentials(profile: Connection, keyDraft?: string) {
 export function listModels(input: Connection & { key?: string }) {
   return discoverModels(input.url, credentials(input, input.key))
 }
+
+const defaults = () => join(app.isPackaged ? process.resourcesPath : import.meta.dirname, 'defaults')
 
 export async function loadSettings() {
   prefs.secure = secure()
@@ -65,7 +67,7 @@ export async function loadSettings() {
     if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
   }
   const update = await installStarters(
-    join(app.isPackaged ? process.resourcesPath : import.meta.dirname, 'defaults'),
+    defaults(),
     join(app.getPath('userData'), 'cline'),
     prefs.servers,
     installedDefaults,
@@ -104,11 +106,22 @@ export function saveSettings(input: SettingsInput) {
 }
 
 export function registration(server: Server) {
-  return resolveServer(
+  const result = resolveServer(
     server,
     prefs.servers.find((s) => s.id === server.id),
     secrets,
   ).registration
+  const { transport } = result
+  // Only the installed compiler bridge receives the workspace. Windows stdio
+  // must retain the executable directory as cwd, even for paths with spaces.
+  if (
+    transport.type === 'stdio' &&
+    resolve(transport.cwd || '.', transport.command) ===
+      join(defaults(), 'bin', process.platform === 'win32' ? 'typst-mcp.exe' : 'typst-mcp')
+  ) {
+    transport.env = { ...transport.env, CLINEGUI_WORKSPACE: prefs.folder }
+  }
+  return result
 }
 
 export function changeServer(change: Commands['servers'][0]) {

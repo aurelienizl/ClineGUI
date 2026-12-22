@@ -1,0 +1,5 @@
+{
+  "type": "stdio",
+  "target": "./bin/typst-mcp",
+  "timeout": 45
+}

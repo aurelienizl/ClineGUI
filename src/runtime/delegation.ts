@@ -1,3 +1,4 @@
+import { safetyPrompt } from './prompt.ts'
 import { randomUUID } from 'node:crypto'
 import {
   createBuiltinTools,
@@ -20,6 +21,7 @@ export type Delegation = {
   controllers: Map<string, AbortController>
   emit: (event: AgentUpdate) => void
   preview: (text: string) => string
+  send: typeof fetch
   timeoutSeconds?: number
   requestToolApproval: (
     request: ToolApprovalRequest,
@@ -47,6 +49,7 @@ export function delegationTool({
   controllers,
   emit,
   preview,
+  send,
   timeoutSeconds,
   requestToolApproval,
 }: Options): AgentTool {
@@ -87,7 +90,7 @@ export function delegationTool({
               maxRetries: event.maxRetries,
             })
         },
-        fetch,
+        send,
         timeoutSeconds,
       )
       const child = createSpawnAgentTool({
@@ -146,6 +149,8 @@ export function delegationTool({
           {
             task,
             systemPrompt:
+              safetyPrompt('parent') +
+              '\n' +
               systemPrompt +
               '\nWork in ' +
               config.mode +

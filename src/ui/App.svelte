@@ -2,6 +2,7 @@
   import { onMount, tick } from 'svelte'
   import { MediaQuery } from 'svelte/reactivity'
   import { version } from '../../package.json'
+  import { containsCredential, credentialWarning } from '../shared/credentials'
   import { blankNotes } from '../shared/task'
   import { NotebookPen, Activity } from '@lucide/svelte'
   import TaskMemory from './TaskMemory.svelte'
@@ -353,6 +354,10 @@
       return
     }
     if (!prefs.folder && !(await chooseWorkspace())) return
+    if (containsCredential(input)) {
+      fail(credentialWarning, 'Message withheld')
+      return
+    }
     const target = editing && messages[editing.index]
     const edit =
       target?.role === 'user' && target.sourceIndex !== undefined
@@ -429,7 +434,11 @@
     const item = reviews.shift()
     if (!item) return
     try {
-      if (item.kind === 'question') await api('answer', { id: item.id, answer: String(value) })
+      if (item.kind === 'question')
+        await api('answer', {
+          id: item.id,
+          answer: containsCredential(String(value)) ? credentialWarning : String(value),
+        })
       else await api('approve', { id: item.id, approved: value === true })
     } catch (e) {
       fail(e)
