@@ -23,10 +23,16 @@ import (
 //go:embed template.typ
 var template []byte
 
+//go:embed template.md
+var markdownTemplate []byte
+
+//go:embed markdown.typ
+var markdownLayout []byte
+
 type object = map[string]any
 
 func tool(name, description string) object {
-	path := object{"type": "string", "description": "Workspace-relative .typ file in an existing directory"}
+	path := object{"type": "string", "description": "Workspace-relative .md (preferred) or .typ file in an existing directory"}
 	return object{
 		"name": name, "description": description,
 		"inputSchema": object{
@@ -39,16 +45,20 @@ func tool(name, description string) object {
 
 func main() {
 	tools := []object{
-		tool("typst_init", "Create a new editable industrial document from the bundled A4 template. Never replaces existing files."),
-		tool("typst_compile", "Compile one self-contained Typst source to a new sibling PDF using embedded fonts. No external files or packages. Returns the actual PDF path."),
+		tool("typst_init", "Create an editable A4 industrial template. Prefer a .md file for simple Markdown. Never replaces existing files."),
+		tool("typst_compile", "Compile a simple Markdown (.md) or self-contained Typst (.typ) document to a new sibling PDF using embedded fonts. No external files or packages. Returns the actual PDF path."),
 	}
 	mcp.Serve(context.Background(), "typst-mcp", "1", tools, run)
 }
 
 func run(ctx context.Context, name string, raw json.RawMessage) (string, bool) {
 	var args struct{ Path string }
-	if json.Unmarshal(raw, &args) != nil || !filepath.IsLocal(args.Path) || strings.ContainsAny(args.Path, ":\r\n") || filepath.Ext(args.Path) != ".typ" {
-		return "Choose a workspace-relative .typ file.", true
+	if json.Unmarshal(raw, &args) != nil || !filepath.IsLocal(args.Path) || strings.ContainsAny(args.Path, ":\r\n") {
+		return "Choose a workspace-relative .md or .typ file.", true
+	}
+	ext := filepath.Ext(args.Path)
+	if ext != ".md" && ext != ".typ" {
+		return "Choose a .md or .typ file.", true
 	}
 	root, err := os.OpenRoot(os.Getenv("CLINEGUI_WORKSPACE"))
 	if err != nil {
@@ -57,15 +67,19 @@ func run(ctx context.Context, name string, raw json.RawMessage) (string, bool) {
 	defer root.Close()
 	path := filepath.Clean(args.Path)
 	if name == "typst_init" {
-		if save(root, path, template) != nil {
-			return "Choose a new .typ name in an existing writable workspace directory.", true
+		starter := template
+		if ext == ".md" {
+			starter = markdownTemplate
+		}
+		if save(root, path, starter) != nil {
+			return "Choose a new " + ext + " name in an existing writable workspace directory.", true
 		}
 		return "Created " + path, false
 	}
 	info, err := root.Lstat(path)
 	const limit = 2 << 20
 	if err != nil || !info.Mode().IsRegular() || info.Size() > limit {
-		return "Choose a regular .typ source up to 2 MiB.", true
+		return "Choose a regular source up to 2 MiB.", true
 	}
 	file, err := root.Open(path)
 	if err != nil {
@@ -76,11 +90,11 @@ func run(ctx context.Context, name string, raw json.RawMessage) (string, bool) {
 	if err != nil || len(source) > limit {
 		return "Cannot read the source within 2 MiB.", true
 	}
-	pdf, problem := compile(ctx, source)
+	pdf, problem := compile(ctx, source, ext == ".md")
 	if problem != "" {
 		return problem, true
 	}
-	base := strings.TrimSuffix(path, ".typ")
+	base := strings.TrimSuffix(path, ext)
 	for n := 1; n <= 100; n++ {
 		target := base + ".pdf"
 		if n > 1 {
@@ -124,7 +138,7 @@ func (b *limited) Write(p []byte) (int, error) {
 
 var location = regexp.MustCompile(":[0-9]+:[0-9]+")
 
-func compile(parent context.Context, source []byte) ([]byte, string) {
+func compile(parent context.Context, source []byte, markdown bool) ([]byte, string) {
 	exe, err := os.Executable()
 	if err != nil {
 		return nil, "Cannot locate bundled Typst."
@@ -138,6 +152,12 @@ func compile(parent context.Context, source []byte) ([]byte, string) {
 		return nil, "Cannot create a private build directory."
 	}
 	defer os.RemoveAll(dir)
+	if markdown {
+		if err := os.WriteFile(filepath.Join(dir, "source.md"), source, 0600); err != nil {
+			return nil, "Cannot stage Markdown."
+		}
+		source = markdownLayout
+	}
 	ctx, cancel := context.WithTimeout(parent, 30*time.Second)
 	defer cancel()
 	// Only the chosen source enters the compiler. Keep imports, package resolution,
@@ -155,6 +175,9 @@ func compile(parent context.Context, source []byte) ([]byte, string) {
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {
 			return nil, "Compilation cancelled or timed out."
+		}
+		if markdown {
+			return nil, "Markdown build failed. Check table column counts, UTF-8 encoding and output size."
 		}
 		if loc := location.FindString(diagnostic.data.String()); loc != "" {
 			return nil, "Typst error at line:column " + loc[1:] + ". Check syntax and use only self-contained content."

@@ -69,7 +69,13 @@ test('edits can only replace matching prompts in their workspace and keep previo
 test('Plan and Act use the configured models and tool approvals', () => {
   const input = {
     folder: 'project',
-    profile: { model: 'act', planModel: 'plan', url: 'https://example.test/v1', advanced: {} },
+    profile: {
+      provider: 'openai-compatible',
+      model: 'act',
+      planModel: 'plan',
+      url: 'https://example.test/v1',
+      advanced: {},
+    },
     approval: 'read',
     mode: 'plan',
     headers: { 'x-tenant': 'test' },
@@ -190,8 +196,25 @@ test('credentials are withheld from model history and tool output while auth sta
     { role: 'tool', content: '-----BEGIN OPENSSH PRIVATE KEY-----\nfixture-pem' },
   ]
   const output = await send('test', { body: JSON.stringify({ messages }), headers: turn.headers })
+  assert.equal(output.redirect, 'error')
   assert.deepEqual(output.headers, turn.headers)
   assert.doesNotMatch(output.body, /fixture-/)
   assert.match(output.body, /staging/)
   assert.match(output.body, /withheld/)
+
+  const native = modelGuard({ ...turn, profile: { provider: 'openai-native' } }, async (_, init) => init)
+  const input = [
+    { role: 'user', content: [{ type: 'input_text', text: 'fixture-header' }] },
+    { type: 'function_call', arguments: JSON.stringify({ value: 'fixture-api-key' }) },
+    { type: 'function_call_output', output: 'fixture-password' },
+    { type: 'function_call_output', output: [{ type: 'input_text', text: 'fixture-password' }] },
+  ]
+  const response = await native.send('test', {
+    headers: turn.headers,
+    body: JSON.stringify({ instructions: 'fixture-password', input, store: true }),
+  })
+  assert.equal(JSON.parse(response.body).store, false)
+  assert.equal(response.redirect, 'error')
+  assert.deepEqual(response.headers, turn.headers)
+  assert.doesNotMatch(response.body, /fixture-/)
 })

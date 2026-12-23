@@ -58,6 +58,64 @@ export async function startModelServer(t) {
       finish: 'stop',
     }
     res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+    if (req.url === '/v1/responses') {
+      const emit = (type, fields) =>
+        res.write('event: ' + type + '\ndata: ' + JSON.stringify({ type, ...fields }) + '\n\n')
+      const call = parts[0]?.tool_calls?.[0]
+      const msg = call
+        ? {
+            type: 'function_call',
+            id: 'fc_fixture',
+            status: 'completed',
+            call_id: call.id,
+            name: call.function.name,
+            arguments: call.function.arguments,
+          }
+        : {
+            type: 'message',
+            id: 'msg_fixture',
+            role: 'assistant',
+            content: [{ type: 'output_text', text: 'Responses ready', annotations: [] }],
+          }
+      emit('response.created', {
+        response: {
+          id: 'resp_fixture',
+          model: 'test',
+          created_at: 1,
+          status: 'in_progress',
+          output: [],
+        },
+      })
+      emit('response.output_item.added', {
+        output_index: 0,
+        item: call ? { ...msg, arguments: '' } : { ...msg, content: [] },
+      })
+      if (call)
+        emit('response.function_call_arguments.delta', {
+          item_id: msg.id,
+          output_index: 0,
+          delta: msg.arguments,
+        })
+      else
+        emit('response.output_text.delta', {
+          item_id: msg.id,
+          output_index: 0,
+          content_index: 0,
+          delta: 'Responses ready',
+        })
+      emit('response.output_item.done', { output_index: 0, item: msg })
+      emit('response.completed', {
+        response: {
+          id: 'resp_fixture',
+          model: 'test',
+          created_at: 1,
+          status: 'completed',
+          output: [msg],
+          usage: { input_tokens: 50, output_tokens: 2, total_tokens: 52 },
+        },
+      })
+      return res.end()
+    }
     for (const delta of [...parts, null]) {
       if (res.destroyed) return
       if (interrupt && !delta) {

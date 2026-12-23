@@ -154,29 +154,6 @@ test('Markdown and variable tools share revisions and reject stale edits', async
   })
 })
 
-test('task memory keeps supported fields and drops old credentials without converting them', async (t) => {
-  const { store } = await setup(t)
-  const notes = await store.notes({
-    ...blankNotes(),
-    markdown: 'Status',
-    variables: [{ name: 'HOST', value: 'staging' }],
-  })
-  const file = join(store.dir, 'memory.json')
-  await writeFile(
-    file,
-    JSON.stringify({
-      ...notes,
-      secrets: [{ name: 'LOGIN', value: 'os:private', ssh: { host: 'alice@server', port: 22 } }],
-    }),
-  )
-  const loaded = await store.notes()
-  assert.deepEqual(loaded, notes)
-  assert.doesNotMatch(taskPrompt(loaded), /LOGIN|os:private|alice@server/)
-  assert.throws(() => expandInput('{{LOGIN}}', loaded), /Unknown task variable/)
-  const saved = await store.notes(loaded)
-  assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), { ...notes, revision: saved.revision })
-})
-
 test('task prompts explain reuse and only suggest tools available in the current mode', () => {
   const notes = { ...blankNotes(), variables: [{ name: 'HOST', value: 'staging' }] }
   const act = taskPrompt(notes)

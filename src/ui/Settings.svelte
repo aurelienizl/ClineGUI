@@ -1,15 +1,11 @@
-<script lang="ts" module>
-  function show(node: HTMLDialogElement) {
-    node.showModal()
-  }
-</script>
-
 <script lang="ts">
+  import { openAIBaseURL } from '../shared/profiles'
+  import Popup from './Popup.svelte'
   import AdvancedSettings from './AdvancedSettings.svelte'
   import ModelPicker from './ModelPicker.svelte'
   import { untrack } from 'svelte'
-  import { X, Plus, Trash2, KeyRound, Globe, SlidersHorizontal } from '@lucide/svelte'
-  import type { Preferences } from '../shared/api'
+  import { Plus, Trash2, KeyRound, Globe, SlidersHorizontal } from '@lucide/svelte'
+  import type { Preferences, Profile } from '../shared/api'
   import { api, getErrorReporter } from './utils'
   const reportError = getErrorReporter()
   let {
@@ -26,6 +22,7 @@
     const id = crypto.randomUUID()
     draft.profiles.push({
       id,
+      provider: 'openai-compatible',
       name: 'Connection ' + (draft.profiles.length + 1),
       url: '',
       model: '',
@@ -37,6 +34,15 @@
     draft.selected = id
   }
   if (!draft.profiles.length) add()
+  function changeAPI(p: Profile, provider: string) {
+    if (provider !== 'openai-native' && provider !== 'openai-compatible') return
+    p.provider = provider
+    // Do not carry private credentials to a different discovery endpoint.
+    p.url = provider === 'openai-native' ? openAIBaseURL : ''
+    p.headers = []
+    p.keySet = false
+    keys[p.id] = ''
+  }
   function remove() {
     delete keys[draft.selected]
     draft.profiles = draft.profiles.filter((p) => p.id !== draft.selected)
@@ -57,16 +63,10 @@
   }
 </script>
 
-<dialog use:show oncancel={(event) => (saving ? event.preventDefault() : close())}>
+<Popup title="Settings" closeLabel="Close settings" {close} pending={saving}>
   <form onsubmit={save}>
-    <header>
-      <h2>Settings</h2>
-      <button class="icon" type="button" aria-label="Close settings" disabled={saving} onclick={close}>
-        <X />
-      </button>
-    </header>
     <section>
-      <h3><Globe /> OpenAI-compatible connection</h3>
+      <h3><Globe /> Model connection</h3>
       <div class="row">
         <select aria-label="Active profile" bind:value={draft.selected}>
           {#each draft.profiles as p}<option value={p.id}>{p.name}</option>{/each}
@@ -84,7 +84,18 @@
       </div>
       {#if profile}
         {#key profile.id}
-          <label>Profile name<input required bind:value={profile.name} /></label>
+          <div class="pair">
+            <label>Profile name<input required bind:value={profile.name} /></label>
+            <label>
+              API format<select
+                value={profile.provider}
+                onchange={(event) => profile && changeAPI(profile, event.currentTarget.value)}
+              >
+                <option value="openai-compatible">Chat Completions</option>
+                <option value="openai-native">OpenAI Responses</option>
+              </select>
+            </label>
+          </div>
           <label>
             Base URL<input
               type="url"
@@ -201,4 +212,4 @@
       </button>
     </footer>
   </form>
-</dialog>
+</Popup>

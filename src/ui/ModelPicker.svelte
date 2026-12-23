@@ -1,7 +1,8 @@
 <script lang="ts">
   import { RefreshCw } from '@lucide/svelte'
+  import { isOpenAI } from '../shared/profiles'
   import { maxRetries } from '../shared/retry'
-  import type { Connection } from '../shared/api'
+  import type { Profile } from '../shared/api'
   import { api, getErrorReporter } from './utils'
   const reportError = getErrorReporter()
   let {
@@ -10,7 +11,7 @@
     actModel = $bindable(),
     planModel = $bindable(),
   }: {
-    connection: Connection
+    connection: Profile
     apiKey?: string
     actModel: string
     planModel: string
@@ -24,6 +25,12 @@
     models = []
     status = ''
     if (!/^https?:\/\//i.test(current.url)) return
+    if (
+      isOpenAI(URL.parse(current.url)) &&
+      !(apiKey ?? current.keySet) &&
+      !current.headers.some((h) => h.name.trim().toLowerCase() === 'authorization')
+    )
+      return
     const input = {
       id: current.id,
       url: current.url,

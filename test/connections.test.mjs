@@ -34,6 +34,21 @@ test('saved credentials can be retained, replaced or explicitly cleared', () => 
   )
 })
 
+test('the official OpenAI endpoint requires secure transport and authentication on every request', () => {
+  const endpoint = { ...profile, url: 'https://API.openai.com./v1', headers: [] }
+  const resolve = (p, key) => resolveCredentials(p, p.url, new Map(), key)
+  assert.throws(() => resolve(endpoint), /API key/)
+  assert.throws(() => resolve(endpoint, '  '), /API key/)
+  assert.throws(() => resolve({ ...endpoint, url: 'http://api.openai.com/v1' }, 'key'), /HTTPS/)
+  assert.equal(resolve(endpoint, ' key ').key, 'key')
+  assert.equal(
+    resolve({ ...endpoint, headers: [{ name: 'Authorization', value: 'Custom key' }] }).headers
+      .authorization,
+    'Custom key',
+  )
+  assert.equal(resolve({ ...endpoint, url: 'http://localhost:8000/v1' }).key, '')
+})
+
 test('header validation catches duplicates, incomplete pairs and invalid characters', () => {
   const header = (name, value) => ({ name, value, saved: false })
   const resolve = (...headers) => resolveCredentials({ ...profile, headers }, url, secrets)

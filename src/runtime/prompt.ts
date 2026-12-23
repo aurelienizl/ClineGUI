@@ -10,6 +10,9 @@ export function safetyPrompt(channel: 'ask_question' | 'chat' | 'parent') {
   ].join(' ')
 }
 
+export const citationPrompt =
+  'Link workspace files and generated deliverables with relative Markdown links like [Report](docs/report.pdf) or [Source](src/main.ts#L12-L20). Use forward slashes and encode spaces as %20.'
+
 export function entryPrompt(act: boolean, textOnly: boolean) {
   const role =
     'You are a useful engineering assistant. Be concise. Verify claims. Local workspace on ' +
@@ -17,10 +20,15 @@ export function entryPrompt(act: boolean, textOnly: boolean) {
     '. ' +
     (act ? 'Act only within scope.' : 'Plan only. Do not execute commands or change state.')
   if (textOnly)
-    return role + ' Tools are unavailable. Use supplied context only.\n' + safetyPrompt('chat')
+    return [
+      role + ' Tools are unavailable. Use supplied context only.',
+      safetyPrompt('chat'),
+      citationPrompt,
+    ].join('\n')
   return [
     role,
     safetyPrompt('ask_question'),
+    citationPrompt,
     'You have access to these tools. Start with read-only checks.',
     'skills loads a matching procedure once. search_codebase locates code. read_files reads targeted local ranges (@paths). fetch_web_content retrieves public references without private queries.',
     'ask_question resolves blocking decisions. spawn_agent delegates independent work with a focused systemPrompt and self-contained task. Verify each report.',
@@ -38,8 +46,8 @@ const hints: Record<string, string> = {
   ssh__ssh_files: 'SFTP with absolute paths',
   ssh__ssh_job_start: 'launch remote job',
   ssh__ssh_job: 'read or cancel remote job',
-  typst__typst_init: 'create A4 source',
-  typst__typst_compile: 'build a new PDF',
+  typst__typst_init: 'create A4 Markdown template',
+  typst__typst_compile: 'build PDF from .md or .typ',
 }
 
 export function mcpPrompt(tools: { name: string }[]) {

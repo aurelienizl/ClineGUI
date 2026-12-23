@@ -50,10 +50,10 @@ To ship a native executable, follow [ssh](mcp/ssh/server.json). Set the stdio ta
 
 The [bridge](mcp/typst/main.go) runs the adjacent [Typst 0.15.1 compiler](https://github.com/typst/typst/releases/tag/v0.15.1). At build time, `typst.mjs` downloads the x64 archive, verifies its SHA-256 digest and copies the binary, license and notices. No compiler download occurs at runtime. Linux builders need `xz-utils` and, for Windows archives, `7z`. Windows builders use the system tar. Run `node typst.mjs` to prefill both archives in `TYPST_BUILD_CACHE` or the default home cache under `.cache/clinegui`. The development image does this before offline tests.
 
-The installed app passes the selected folder to the bundled bridge as `CLINEGUI_WORKSPACE`. When running the standalone bridge set that variable yourself. Both Act tools take a path relative to that folder, for example `{"path":"report.typ"}`.
+The installed app passes the selected folder to the bundled bridge as `CLINEGUI_WORKSPACE`. When running the standalone bridge set that variable yourself. Both Act tools take a path relative to that folder, for example `{"path":"report.md"}`.
 
-- `typst_init` creates the [A4 template](mcp/typst/template.typ) in an existing directory. Edit the new source in the workspace.
-- `typst_compile` accepts a single regular source file up to 2 MiB. The compiler receives the source on stdin with an empty project root, isolated package paths and only embedded fonts. Use self-contained documents. The bridge limits compilation to 30 seconds and PDF output to 32 MiB. The result names a new sibling PDF, adding a numeric suffix on conflict. Diagnostics report positions without echoing source.
+- `typst_init` creates an [A4 Markdown template](mcp/typst/template.md) or a [native Typst template](mcp/typst/template.typ) in an existing directory. Edit the new source in the workspace.
+- `typst_compile` accepts a single regular source file up to 2 MiB. For Markdown, the [fixed layout](mcp/typst/markdown.typ) reads the document as plain text in a private temporary directory. It supports headings up to level three, bullets, plain paragraphs and pipe tables with outer pipes and a separator row. Inline markup stays literal. For `.typ`, the compiler reads the source from stdin with an empty project root. Both paths use isolated package paths and embedded fonts. Use self-contained documents. The bridge limits compilation to 30 seconds and PDF output to 32 MiB. The result names a new sibling PDF, adding a numeric suffix on conflict. Diagnostics report positions without echoing source.
 
 ## SSH
 
@@ -129,4 +129,4 @@ Rules are plain Markdown. Include a short description in the front matter of a s
 
 ## Profile defaults
 
-Profiles import newly added server names and instruction paths once. Rebuilding with the same names keeps users' edits, overrides and deletions. A new build replaces packaged binaries in place. Removing a server from the distribution leaves any existing profile registration intact.
+The app installs defaults on the first launch of each version. Rebuilding the same version preserves user edits and deletions. Changing versions resets the application profile and installs the new defaults.

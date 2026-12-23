@@ -1,6 +1,6 @@
 import { activeServers } from '../shared/servers'
 import { terminalAction, closeTerminal } from './terminal'
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { realpath } from 'node:fs/promises'
@@ -8,6 +8,7 @@ import {
   prefs,
   loadSettings,
   saveSettings,
+  saveTheme,
   saveFolder,
   credentials,
   registration,
@@ -16,7 +17,7 @@ import {
   redactSaved,
 } from './preferences'
 import { createRuntimeClient } from './runtime-client'
-import { listEntries, readDocument, saveDocument } from './workspace'
+import { listEntries, openCitation, readDocument, saveDocument } from './workspace'
 import type { Commands } from '../shared/api'
 
 const root = import.meta.dirname
@@ -31,6 +32,10 @@ type Actions = {
 const actions: Actions = {
   terminal: (input) => terminalAction(window, prefs.folder, input),
   models: listModels,
+  theme: async (theme) => {
+    await saveTheme(theme)
+    nativeTheme.themeSource = theme
+  },
   preferences: () => prefs,
   save: async (input) => {
     const saved = await saveSettings(input)
@@ -55,6 +60,7 @@ const actions: Actions = {
   },
   list: (path) => listEntries(prefs.folder, path),
   read: (path) => readDocument(prefs.folder, path),
+  citation: (href) => openCitation(prefs.folder, href, (target) => shell.openPath(target)),
   write: (input) => saveDocument(prefs.folder, input),
   history: () => (prefs.folder ? runtime.request({ name: 'history', payload: prefs.folder }) : []),
   remove: (session) => runtime.request({ name: 'remove', payload: { session, folder: prefs.folder } }),
@@ -98,59 +104,67 @@ const actions: Actions = {
   approve: (payload) => runtime.request({ name: 'approve', payload }),
 }
 app.setName('ClineGUI')
-app
-  .whenReady()
-  .then(async () => {
-    // Windows can launch from a short TEMP path (e.g. RUNNER~1). Chromium
-    // expands it, so use the same canonical URL for loading and IPC validation.
-    const pageUrl = pathToFileURL(await realpath(join(root, 'index.html'))).href
-    await loadSettings()
-    nativeTheme.themeSource = prefs.theme
-    window = new BrowserWindow({
-      width: 1320,
-      height: 860,
-      minWidth: 880,
-      minHeight: 620,
-      backgroundColor: nativeTheme.shouldUseDarkColors ? '#000' : '#fff',
-      autoHideMenuBar: true,
-      webPreferences: {
-        preload: join(root, 'preload.cjs'),
-        contextIsolation: true,
-        sandbox: true,
-        nodeIntegration: false,
-      },
-    })
-    window.removeMenu()
-    window.webContents.on('will-prevent-unload', (event) => {
-      const choice = dialog.showMessageBoxSync(window, {
-        type: 'warning',
-        buttons: ['Keep editing', 'Discard edits'],
-        message: 'Close without saving the open file?',
-        cancelId: 0,
-        defaultId: 0,
-      })
-      if (choice === 1) event.preventDefault()
-    })
-    window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-    window.webContents.on('will-navigate', (e) => e.preventDefault())
-    window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) =>
-      callback(false),
-    )
-    ipcMain.handle('desktop', (event, name: string, arg) => {
-      if (
-        event.senderFrame !== window.webContents.mainFrame ||
-        event.senderFrame.url !== pageUrl ||
-        !Object.hasOwn(actions, name)
-      )
-        throw Error('Unknown request')
-      return (actions[name as keyof Commands] as (input: unknown) => unknown)(arg)
-    })
-    await window.loadURL(pageUrl)
+async function start() {
+  await app.whenReady()
+  // Windows can launch from a short TEMP path (e.g. RUNNER~1). Chromium
+  // expands it, so use the same canonical URL for loading and IPC validation.
+  const pageUrl = pathToFileURL(await realpath(join(root, 'index.html'))).href
+  await loadSettings()
+  nativeTheme.themeSource = prefs.theme
+  window = new BrowserWindow({
+    width: 1320,
+    height: 860,
+    minWidth: 880,
+    minHeight: 620,
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#000' : '#fff',
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: join(root, 'preload.cjs'),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+    },
   })
-  .catch((e) => {
+  window.removeMenu()
+  window.webContents.on('will-prevent-unload', (event) => {
+    const choice = dialog.showMessageBoxSync(window, {
+      type: 'warning',
+      buttons: ['Keep editing', 'Discard edits'],
+      message: 'Close without saving the open file?',
+      cancelId: 0,
+      defaultId: 0,
+    })
+    if (choice === 1) event.preventDefault()
+  })
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  window.webContents.on('will-navigate', (e) => e.preventDefault())
+  window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) =>
+    callback(false),
+  )
+  ipcMain.handle('desktop', (event, name: string, arg) => {
+    if (
+      event.senderFrame !== window.webContents.mainFrame ||
+      event.senderFrame.url !== pageUrl ||
+      !Object.hasOwn(actions, name)
+    )
+      throw Error('Unknown request')
+    return (actions[name as keyof Commands] as (input: unknown) => unknown)(arg)
+  })
+  await window.loadURL(pageUrl)
+}
+
+if (!app.requestSingleInstanceLock()) app.quit()
+else {
+  app.on('second-instance', () => {
+    if (!window || window.isDestroyed()) return
+    if (window.isMinimized()) window.restore()
+    window.focus()
+  })
+  start().catch((e) => {
     dialog.showErrorBox('Unable to start ClineGUI', e.message)
     app.quit()
   })
+}
 app.on('window-all-closed', async () => {
   closeTerminal()
   await runtime.shutdown()

@@ -1,5 +1,12 @@
 import type { Preferences, Profile, Turn } from './api'
 
+export const openAIBaseURL = 'https://api.openai.com/v1'
+const openAIHost = new URL(openAIBaseURL).hostname
+
+export function isOpenAI(endpoint: URL | null) {
+  return endpoint?.hostname.replace(/\.$/, '') === openAIHost
+}
+
 export function defaultPreferences(): Preferences {
   return {
     profiles: [],

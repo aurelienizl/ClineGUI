@@ -1,4 +1,5 @@
 import { validateHeaderName, validateHeaderValue } from 'node:http'
+import { isOpenAI } from '../shared/profiles.ts'
 import { isTransient, retryAfter } from '../shared/retry.ts'
 import type { Connection } from '../shared/api'
 
@@ -42,7 +43,13 @@ export function resolveCredentials(
     }
     headers.set(name, value)
   }
-  return { key: keyDraft ?? saved(id) ?? '', headers: Object.fromEntries(headers) }
+  const key = (keyDraft ?? saved(id) ?? '').trim()
+  if (isOpenAI(endpoint)) {
+    if (endpoint.protocol !== 'https:') throw Error('Use HTTPS for the OpenAI API.')
+    if (!key && !headers.get('authorization')?.trim())
+      throw Error('Enter your OpenAI API key in Settings.')
+  }
+  return { key, headers: Object.fromEntries(headers) }
 }
 let discovery: AbortController | undefined
 export async function discoverModels(

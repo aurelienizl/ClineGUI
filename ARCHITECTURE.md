@@ -1,6 +1,6 @@
 # ClineGUI architecture
 
-ClineGUI runs a local ClineCore session against a developer-configured OpenAI-compatible Chat Completions server. The desktop app supports one workspace, one active turn, one editor and one terminal. See [README.md](README.md) for usage and [validation](docs/validation.md) for release qualification.
+ClineGUI runs a local ClineCore session against OpenAI Responses or an OpenAI-compatible Chat Completions server. The desktop app supports one workspace, one active turn, one editor and one terminal. See [README.md](README.md) for usage and [validation](docs/validation.md) for release qualification.
 
 ## Process boundaries
 
@@ -29,7 +29,7 @@ The main window loads local assets with context isolation and sandboxing enabled
 
 1. `App.svelte` submits the prompt, mode and optional session ID. Main resolves the chosen profile, credentials, folder and approvals for that turn.
 2. The runtime client starts the utility process on demand with its own `CLINE_DIR` under Electron user data. The worker creates one local ClineCore instance and reuses it across turns. Model discovery runs separately in main.
-3. The worker reads prior messages when resuming, starts the session, records its ID and sends the prompt. Plan omits write and command tools. Cline handles tool approvals according to the developer's selection.
+3. The worker prepares history, resolves commands and discovers MCP tools before staging any nonempty task memory for a new conversation. It clears staged data if session startup fails or is cancelled. Once the session starts, the worker records its ID and sends the prompt. Plan omits write and command tools. Cline handles tool approvals according to the developer's selection.
 4. The worker forwards events for the active session. SDK 0.2.2 emits a `content_start` per text or reasoning delta. The adapter sends the first fragment immediately and batches adjacent fragments for up to 16 ms. It flushes before a tool, usage event, approval or completion.
 5. The worker assigns a unique ID to each approval. The renderer answers one at a time. Stop rejects pending approvals and aborts the active session. The worker flushes events, clears pending approvals and stops the session at turn end.
 6. On window close, main closes the PTY and requests worker shutdown. The worker calls `dispose()`. Main allows up to two seconds before terminating it. An unexpected exit rejects outstanding calls. The next request can start a fresh worker.
@@ -38,7 +38,7 @@ The main window loads local assets with context isolation and sandboxing enabled
 
 `runtime/prompt.ts` builds a mode-specific orientation and includes discovered MCP names with short hints for bundled tools. Cline sends detailed schemas. The app adds current task context, loaded commands and the SDK's rules. Children receive the same safety guidance and route warnings through the parent. Text-only mode asks questions in chat.
 
-`runtime/confidential.ts` filters recognized credential values and private key material in OpenAI-compatible message bodies for both gateways. Transport authentication stays intact. The direct file executor checks common credential paths. These checks complement user approvals and do not isolate shell or MCP processes or sanitize all local history.
+`runtime/confidential.ts` filters recognized credential values and private key material in Chat Completions messages and Responses inputs. The native provider sends `store: false`. Settings, discovery and turn setup require HTTPS and credentials for the OpenAI host. Discovery and model requests reject redirects to avoid forwarding prompts and custom headers. The direct file executor checks common credential paths. These checks complement user approvals and do not isolate shell or MCP processes or sanitize all local history.
 
 ## Delegated work
 
@@ -61,8 +61,8 @@ Each live delegation has its own abort controller linked to the turn signal. The
 
 - [extensions/Makefile](extensions/Makefile) selects Linux or Windows x64. `extensions/build.mjs` reads each server registration, compiles bundled Go servers directly into the output directory, copies instructions and writes `config.json` under `extensions/dist/<platform>/`. The [extension build](extensions/README.md) runs independently of the desktop code.
 - `packaging/desktop.mjs` runs the matching Make target and copies that bundle to `dist/defaults/`. Electron Builder installs it in `resources/defaults/` outside the application archive. Workspace files cannot register commands.
-- At launch `desktop/starters.ts` compares the manifest against `installedDefaults` in the profile. Previously seen names and paths stay recorded after deletion. On first import of the assistant rule, a migration retires only recorded legacy files whose normalized SHA-256 still matches a bundled version. New instructions use exclusive writes. Server registrations use the same validation as the settings editor.
-- `extensions/internal/mcp` serves stdio JSON-RPC, cancellation and shutdown for both bundled servers. The Typst bridge uses the selected workspace from the main process, an embedded template and an adjacent checksum-pinned compiler. It uses rooted file operations and exclusive creation for source and PDF output.
+- Before reading settings, `desktop/preferences.ts` compares `profile-version` with `app.getVersion()` under the single-instance lock. A missing or mismatched marker resets the fixed paths `settings.json` and `cline/`, clears Electron session storage and cache and installs the current defaults. The atomic marker is written last. This runs as the launching user on both platforms, so the Debian installer never traverses home directories as root. There is no version migration or merge.
+- `extensions/internal/mcp` serves stdio JSON-RPC, cancellation and shutdown for both bundled servers. The Typst bridge uses the selected workspace from the main process, embedded Markdown and Typst templates and an adjacent checksum-pinned compiler. It uses rooted file operations and exclusive creation for source and PDF output. For Markdown, a fixed layout reads the source as text in an isolated temporary directory.
 - The stdio plugin in `extensions/mcp/ssh/` launches the OS OpenSSH client directly with an argument vector. OpenSSH owns authentication, host verification and SSH config. The plugin handles bounded command output, named shell pipes, job IDs and SFTP over a subsystem pipe. Password mode binds a single account and destination to one registration. The plugin doubles as its own askpass helper. Stopping a local client can leave remote work running.
 - The renderer loads `Customize.svelte` on demand. `shared/customization.ts` defines the server and instruction messages. `shared/servers.ts` selects global entries and overrides by the canonical workspace path. Main resolves MCP secrets in `desktop/servers.ts`. Settings updates run on a single write queue and replace only the credential slots owned by that edit. Server values are bound to their destination and kept out of the preferences returned to the renderer.
 - For all servers the worker uses the SDK's in-memory MCP manager for a connection test or a task. `runtime/servers.ts` discovers tools concurrently across servers and exposes them through `localRuntime.extraTools`. Plan filters on the server's read-only hint. MCP tools require approval unless the user selects YOLO. Failed connections add an inline error. The worker disposes HTTP and unused connections at turn end. Used stdio servers persist across turns in the same conversation with the same registration. An hour of inactivity, settings changes to that server, task deletion or shutdown clears the cached process.
@@ -90,10 +90,11 @@ Each live delegation has its own abort controller linked to the turn signal. The
 
 ## UI ownership
 
-- `App.svelte` coordinates selected workspace, task, draft, editor, terminal and dialogs. `TaskHistory.svelte` owns filtering and focus. `FileBrowser.svelte` owns directory navigation. Older async results cannot replace a newer listing.
+- `App.svelte` coordinates selected workspace, task, draft, editor, terminal and a single popup state. `Popup.svelte` provides the modal lifecycle, title, optional toolbar and dismissal for all six dialogs. A hidden editor or terminal stays mounted to preserve its session. Only the agent inspector shares the chat row. `Notifications.svelte` handles local events and `ChatIssue.svelte` shows request failures and recovery inline. `TaskHistory.svelte` owns filtering and focus. `FileBrowser.svelte` owns directory navigation. Older async results cannot replace a newer listing.
 - `Composer.svelte` owns prompt input and mode controls. `Thread.svelte` appends streaming text without replacing the selected text node, then sanitizes rendered Markdown. Scrolling up or selecting text pauses following. `ToolApproval.svelte` keeps decisions visible while the input scrolls.
+- `ui/markdown.ts` sanitizes completed replies and subagent reports in a detached fragment. It replaces workspace links with `FileLink.svelte` buttons and strips other destinations. On activation, the main process reparses the destination, resolves the real path inside the current workspace and checks the target before using the system opener for directories, PDFs and supported images. Text destinations reuse the editor and its unsaved-change prompt.
 - `Settings.svelte` edits a draft. `ModelPicker.svelte` debounces discovery and discards stale responses. Picking a model changes only the targeted field.
-- `Editor.svelte` and `Terminal.svelte` load on demand. `languages.ts` loads with the editor. CodeMirror compartments switch syntax, word wrapping and theme without discarding history. Global CSS lives in `src/ui/styles/` and loads in the order specified in `main.ts`.
+- `Editor.svelte` and `Terminal.svelte` load on demand. Reopening the editor refreshes clean buffers when their source has changed and preserves unsaved drafts. `languages.ts` loads with the editor. CodeMirror compartments switch syntax, word wrapping and theme without discarding history. Global CSS lives in `src/ui/styles/` and loads in the order specified in `main.ts`.
 
 ## Data and concurrency
 
@@ -101,7 +102,7 @@ Each live delegation has its own abort controller linked to the turn signal. The
 - **History.** ClineCore owns persistent sessions. The UI lists up to 500 recent SDK sessions before workspace filtering. Treat the working tree, chat history and terminal output as sensitive.
 - **Editor.** Resolve real paths under the chosen folder and accept regular UTF-8 files up to 3 MiB. Serialize local saves. Compare the live CodeMirror document with the saved snapshot to detect edits during a write.
 - **Saving.** `shared/atomic-write.ts` stages settings, editor saves and replacements of managed Markdown files beside their destination. After flushing, editor and Markdown saves check for external edits and preserve Unix permission bits. A successful rename replaces the directory entry. This requires directory write access and can break hard links. Another writer can still race the final check and rename. New instruction files use exclusive creation.
-- **Terminal.** Hiding the panel keeps the PTY alive. Ending the shell, switching workspaces or quitting tears it down. The shell and SDK tools inherit the developer's OS permissions.
+- **Terminal.** Dismissing the terminal dialog keeps the PTY alive. Ending the shell, switching workspaces or quitting tears it down. The shell and SDK tools inherit the developer's OS permissions.
 
 ## Changing the code
 

@@ -232,6 +232,13 @@ desktop(
       await ready()
       return server.requests.at(-1).messages.findLast((m) => m.role === 'tool').content
     }
+    assert.match(await call('init', 'report.md'), /Created report.md/)
+    assert.match(await call('compile', 'report.md'), /Compiled report.pdf/)
+    await writeFile(
+      join(folder, 'report.md'),
+      '# Trial\n\n#read("hello.md")\n\n- Engineering & QA: 2 < 3, 100%',
+    )
+    assert.match(await call('compile', 'report.md'), /Compiled report-2.pdf/)
     assert.match(await call('init', 'sample.typ'), /Created sample.typ/)
     const source = await readFile(join(folder, 'sample.typ'), 'utf8')
     assert.match(source, /Verification and traceability/)
@@ -249,7 +256,7 @@ desktop(
   'credential guards filter model requests and block direct reads',
   async ({ folder, send, server, ready, page }) => {
     await send('API_KEY=example-fake-test-token')
-    await page.locator('.issue').filter({ hasText: 'Message withheld' }).waitFor()
+    await page.locator('.toast').filter({ hasText: 'Message withheld' }).waitFor()
     assert.equal(server.requests.length, 0)
     await writeFile(join(folder, 'fixture.txt'), 'synthetic header alpha-private')
     server.tool('read_files', { files: [{ path: 'fixture.txt' }] })
@@ -266,5 +273,20 @@ desktop(
     const request = JSON.stringify(server.requests.at(-1))
     assert.doesNotMatch(request, /fake-hidden-value/)
     assert.match(request, /Private file withheld/)
+  },
+)
+
+desktop(
+  'version change resets the profile before loading settings and preserves workspace files',
+  async ({ restart, library, folder }) => {
+    await writeFile(join(library, 'personal.md'), 'old profile')
+    const reopened = await restart(async () => {
+      await writeFile(join(library, '..', 'profile-version'), '1.6.0')
+      await writeFile(join(library, '..', 'settings.json'), 'invalid old format')
+    })
+    await reopened.getByRole('button', { name: 'Set up model' }).waitFor()
+    await assert.rejects(readFile(join(library, 'personal.md')), /ENOENT/)
+    assert.equal(await readFile(join(folder, 'hello.md'), 'utf8'), '# Hello')
+    assert.match(await readFile(join(library, 'rules', 'assistant.md'), 'utf8'), /Safe engineering/)
   },
 )

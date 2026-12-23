@@ -41,7 +41,7 @@ export function turnConfig(input: RuntimeTurn) {
   const { thinking, reasoningEffort, thinkingBudgetTokens, contextWindow, compaction } = options
   const reasoning = thinking !== 'off' && !!(thinking || reasoningEffort || thinkingBudgetTokens)
   const connection = {
-    providerId: 'openai-compatible',
+    providerId: profile.provider,
     baseUrl: profile.url,
     apiKey: input.key || 'local',
     headers: input.headers,

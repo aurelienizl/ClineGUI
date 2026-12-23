@@ -17,9 +17,21 @@ dialog header {
   justify-content: space-between;
 }
 dialog header h2 {
+  flex: none;
   font: 600 13px var(--mono);
   text-transform: uppercase;
   letter-spacing: 0.04em;
+}
+dialog:is(.editor, .terminal)[open] {
+  display: flex;
+  flex-direction: column;
+  width: min(1200px, 94vw);
+  height: 88vh;
+  overflow: hidden;
+}
+dialog.editor header .truncate {
+  color: var(--sub);
+  margin-left: 8px;
 }
 dialog section {
   padding: 0 22px 20px;
@@ -32,7 +44,7 @@ h3 {
 dialog h3 svg {
   color: var(--sub);
 }
-dialog label {
+dialog:not(.editor) label {
   display: grid;
   gap: 5px;
   color: var(--sub);
@@ -40,7 +52,7 @@ dialog label {
   margin: 10px 0 0;
   min-width: 0;
 }
-dialog input,
+dialog:not(.editor) input,
 select {
   padding: 8px 10px;
   border-radius: var(--radius);
@@ -50,7 +62,7 @@ select {
   width: 100%;
   font-size: 13px;
 }
-dialog input:focus,
+dialog:not(.editor) input:focus,
 select:focus {
   border-color: var(--focus);
 }
@@ -74,10 +86,16 @@ dialog .checkbox {
   width: auto;
   accent-color: var(--accent);
 }
+dialog.memory {
+  width: min(870px, 94vw);
+}
+dialog.output {
+  width: min(920px, 94vw);
+}
 dialog form {
   display: flex;
   flex-direction: column;
-  max-height: 88vh;
+  max-height: calc(88vh - 52px);
 }
 dialog form section {
   overflow-y: auto;
@@ -128,7 +146,7 @@ dialog .advanced input,
 dialog .advanced select {
   background: var(--surface);
 }
-dialog input:not([type='checkbox']):focus-visible,
+dialog:not(.editor) input:not([type='checkbox']):focus-visible,
 dialog select:focus-visible {
   outline: none;
 }

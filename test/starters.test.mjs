@@ -59,9 +59,9 @@ test('Make builds isolated x64 bundles with matching executable paths', async ()
   }
 })
 
-test('bundled defaults preserve existing Markdown and server overrides', async (t) => {
+test('bundled defaults install with validated transports and reject links', async (t) => {
   const root = await workspace(t)
-  const { servers } = await installStarters(bundle, root, [])
+  const servers = await installStarters(bundle, root)
   const server = servers.find((s) => s.name === 'ssh')
   const skills = await readdir(join(root, 'skills'))
   for (const name of ['code-review', 'code-conformity', 'technical-documentation'])
@@ -78,17 +78,13 @@ test('bundled defaults preserve existing Markdown and server overrides', async (
   )
   const path = join(root, 'rules', 'assistant.md')
   await writeFile(path, 'Custom instructions')
-  const mine = { ...server, name: 'SSH', id: 'custom', enabled: false }
-  const { servers: again } = await installStarters(bundle, root, [mine])
-  assert.deepEqual(
-    again.filter((s) => s.name.toLowerCase() === 'ssh'),
-    [mine],
-  )
+  await assert.rejects(installStarters(bundle, root), /EEXIST/)
   assert.equal(await readFile(path, 'utf8'), 'Custom instructions')
   await rm(join(root, 'skills'), { recursive: true })
   const outside = await workspace(t)
   await symlink(outside, join(root, 'skills'), process.platform === 'win32' ? 'junction' : 'dir')
-  await installStarters(bundle, root, again)
+  await rm(path)
+  await assert.rejects(installStarters(bundle, root), /linked instructions/)
   await assert.rejects(readFile(join(outside, 'code-review', 'SKILL.md')), /ENOENT/)
 })
 
@@ -114,31 +110,14 @@ test('a different distribution can ship arbitrary instructions and standard MCP 
   }
   await addServer('metrics', { type: 'stdio', target: 'metrics', args: ['--local'], enabled: false })
   await stageExtensions(source, output, 'linux')
-  const first = await installStarters(output, root, [])
-  assert.equal(first.servers[0].enabled, false)
-  assert.deepEqual(first.servers[0].args, ['--local'])
+  const first = await installStarters(output, root)
+  assert.equal(first[0].enabled, false)
+  assert.deepEqual(first[0].args, ['--local'])
   for (const file of files) assert.equal(await readFile(join(root, file), 'utf8'), file)
 
-  await rm(join(root, 'workflows', 'check.md'))
-  const renamed = { ...first.servers[0], name: 'custom' }
-  assert.equal(await installStarters(output, root, [renamed], first.installed), undefined)
-  await writeFile(join(root, 'rules', 'style.md'), 'Customized')
-  await mkdir(join(source, 'skills', 'logs'))
-  await writeFile(join(source, 'skills', 'logs', 'SKILL.md'), 'Check logs')
-  await addServer('issues', { type: 'streamableHttp', target: 'https://example.test/mcp' })
-  await stageExtensions(source, output, 'linux')
-  const { servers, installed } = await installStarters(output, root, [], first.installed)
-  assert.deepEqual(
-    servers.map((s) => s.name),
-    ['issues'],
-  )
-  assert.equal(await readFile(join(root, 'rules', 'style.md'), 'utf8'), 'Customized')
-  await assert.rejects(readFile(join(root, 'workflows', 'check.md')), /ENOENT/)
-  assert.equal(await readFile(join(root, 'skills', 'logs', 'SKILL.md'), 'utf8'), 'Check logs')
-  assert.equal(await installStarters(output, root, servers, installed), undefined)
   await stageExtensions(await workspace(t), output, 'linux')
   assert.deepEqual(await readdir(output), ['config.json'])
-  assert.equal(await installStarters(output, root, []), undefined)
+  assert.deepEqual(await installStarters(output, root), [])
 })
 
 test('packaging rejects invalid MCP settings before shipping a broken profile', async (t) => {
@@ -159,16 +138,4 @@ test('packaging rejects invalid MCP settings before shipping a broken profile', 
     await writeFile(config, JSON.stringify(server))
     await assert.rejects(stageExtensions(source, output, 'linux'), expected)
   }
-})
-
-test('upgrade preserves customized and untracked legacy files', async (t) => {
-  const root = await workspace(t)
-  const files = ['skills/disk-usage/SKILL.md', 'rules/engineering.md', 'workflows/change-review.md']
-  for (const file of files) {
-    await mkdir(dirname(join(root, file)), { recursive: true })
-    await writeFile(join(root, file), 'user content')
-  }
-  const { installed } = await installStarters(bundle, root, [], files.slice(1))
-  assert.ok(installed.includes('rules/assistant.md'))
-  for (const file of files) assert.equal(await readFile(join(root, file), 'utf8'), 'user content')
 })

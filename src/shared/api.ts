@@ -3,6 +3,7 @@ import type { Advanced } from './advanced'
 export type Header = { name: string; saved: boolean; value?: string }
 export type Connection = { id: string; url: string; headers: Header[] }
 export type Profile = Connection & {
+  provider: 'openai-native' | 'openai-compatible'
   name: string
   model: string
   planModel: string
@@ -86,12 +87,14 @@ export type Commands = import('./task').TaskCommands & {
   models: [Connection & { key?: string }, string[] | { error: string; delay?: number }]
   preferences: [void, Preferences]
   save: [SettingsInput, Preferences]
+  theme: [Preferences['theme'], void]
   servers: [Server | { remove: string }, Preferences]
   inspect: [Server, McpTool[]]
   instructions: [InstructionAction, Library]
   choose: [void, string]
   list: [string, Entry[]]
   read: [string, string]
+  citation: [string, import('./citation').Citation | null]
   write: [{ path: string; before: string; after: string }, void]
   history: [void, Task[]]
   remove: [string, void]

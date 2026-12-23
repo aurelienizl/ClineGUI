@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { setCitationHandler } from './markdown'
+  import type { LineRange } from '../shared/citation'
   import { onMount, tick } from 'svelte'
   import { MediaQuery } from 'svelte/reactivity'
   import { version } from '../../package.json'
@@ -11,10 +13,13 @@
   import { recordUsage } from '../shared/usage'
   import Welcome from './Welcome.svelte'
   import Composer from './Composer.svelte'
-  import ResizablePane from './ResizablePane.svelte'
+  import Notifications from './Notifications.svelte'
   import FileBrowser from './FileBrowser.svelte'
   import {
     Terminal as Shell,
+    FileCode2,
+    Sun,
+    Moon,
     ArrowUpRight,
     ChevronDown,
     ChevronRight,
@@ -37,14 +42,35 @@
   import { requestFailure } from '../shared/errors'
   import { defaultPreferences } from '../shared/profiles'
 
-  let inspection = $state.raw<AgentRun | 'notebook'>()
+  let inspection = $state.raw<AgentRun>()
   let notes = $state(blankNotes())
   let runningJobs = $state<Record<string, number>>({})
-  let notebook = $state<string>(),
-    outputs = $state<string>()
-  function pin(text: string) {
-    outputs = undefined
-    notebook = text
+  type Popup =
+    | { kind: 'memory' | 'settings' | 'customize' | 'terminal' }
+    | { kind: 'editor'; range?: LineRange }
+    | { kind: 'output'; id?: string }
+  let popup = $state<Popup>()
+  let notices: ReturnType<typeof Notifications>
+  function closePopup() {
+    popup = undefined
+  }
+  function openSettings() {
+    popup = { kind: 'settings' }
+  }
+  function openMemory() {
+    popup = { kind: 'memory' }
+  }
+  function openOutput(id?: string) {
+    popup = { kind: 'output', id }
+  }
+  async function toggleTheme() {
+    const theme = light ? 'dark' : 'light'
+    try {
+      await api('theme', theme)
+      prefs.theme = theme
+    } catch (e) {
+      fail(e, 'Appearance')
+    }
   }
   let prefs = $state(defaultPreferences())
   let profile = $derived(prefs.profiles.find((p) => p.id === prefs.selected))
@@ -66,9 +92,7 @@
   let thread = $state<ReturnType<typeof Thread>>()
   let composer: ReturnType<typeof Composer>
   let historyPanel = $state<ReturnType<typeof TaskHistory>>()
-  let customization = $state<Promise<typeof import('./Customize.svelte')>>()
-  let settings = $state(false),
-    busy = $state(false),
+  let busy = $state(false),
     rail = $state(true),
     files = $state(false),
     dirty = $state(false),
@@ -81,25 +105,19 @@
   let title = $derived(
     selectedTask?.title || messages.find((row) => row.role === 'user')?.text || 'New task',
   )
-  let editor = $state<Promise<typeof import('./Editor.svelte')>>()
-  let terminal = $state<Promise<typeof import('./Terminal.svelte')>>()
-  let terminalVisible = $state(false)
-  const minChat = 370
-  const minEditor = 310
-  const minWorkspaceHeight = 400 // Includes the header, chat controls and status bar.
-  let width = $state(window.innerWidth)
-  let height = $state(window.innerHeight)
-  let bodyWidth = $state(window.innerWidth)
-  async function toggleTerminal() {
+  let shellActive = $state(false)
+  async function openTerminal() {
     if (!prefs.folder && !(await chooseWorkspace())) return
-    terminal ??= import('./Terminal.svelte')
-    terminalVisible = !terminalVisible
+    shellActive = true
+    popup = { kind: 'terminal' }
+  }
+  function endShell() {
+    shellActive = false
+    if (popup?.kind === 'terminal') closePopup()
   }
   function fail(error: unknown, label = 'Error') {
     const text = reason(error)
-    const previous = messages.at(-1)
-    if (previous?.role !== 'error' || previous.text !== text || previous.label !== label)
-      messages.push({ role: 'error', label, text })
+    if (!popup) notices?.show(label, text, true)
     return text
   }
   setErrorReporter(fail)
@@ -139,6 +157,8 @@
     if (e.kind === 'notebook' && e.session === session && e.notes.revision >= notes.revision)
       notes = e.notes
     if (e.kind === 'jobs') {
+      if (!e.count && runningJobs[e.session] && session === e.session)
+        notices.show('Background jobs finished', 'Open Jobs and output to review results.')
       if (e.count) runningJobs[e.session] = e.count
       else delete runningJobs[e.session]
     }
@@ -198,7 +218,6 @@
       if (phase !== 'started') compactionRow = -1
     }
     if (e.kind === 'delta') {
-      // An editor or terminal error may have been appended during this answer.
       const last = messages[streamIndex]
       if (last?.role === 'assistant' || last?.role === 'reasoning') last.text += e.text
     }
@@ -221,19 +240,13 @@
     editing = undefined
     inspection = undefined
     notes = blankNotes()
-    notebook = outputs = undefined
+    closePopup()
     session = undefined
     messages = []
     text = ''
     usage = { totals: {} }
     query = ''
     composer.focus()
-  }
-  function closeFile() {
-    if (dirty && !confirm('Discard unsaved changes?')) return false
-    path = ''
-    dirty = false
-    return true
   }
   async function chooseWorkspace() {
     if (busy || loading || (dirty && !confirm('Discard unsaved changes if you switch folders?')))
@@ -245,8 +258,7 @@
       path = ''
       dirty = false
       const draft = editing?.draft ?? text
-      terminal = undefined
-      terminalVisible = false
+      shellActive = false
       prefs.folder = next
       tasks = []
       const draftNotes = session ? blankNotes() : notes
@@ -268,12 +280,23 @@
     files = true
     rail = true
   }
-  function openFile(file: string) {
-    if (loading || path === file || !closeFile()) return
-    inspection = undefined
-    editor ??= import('./Editor.svelte')
+  function openFile(file: string, lines?: LineRange) {
+    if (loading || popup) return
+    if (path !== file && dirty && !confirm('Discard unsaved changes?')) return
+    if (path !== file) dirty = false
     path = file
+    popup = { kind: 'editor', range: lines }
   }
+  setCitationHandler(async (href) => {
+    if (loading) return
+    const folder = prefs.folder
+    try {
+      const file = await api('citation', href)
+      if (file && prefs.folder === folder) openFile(file.path, file.range)
+    } catch (e) {
+      fail(e, 'File link')
+    }
+  })
   async function resume(task: Task) {
     if (busy || loading) return
     loading = true
@@ -309,6 +332,7 @@
   }
   function attach(value: string) {
     if (!value) return
+    closePopup()
     text += (text ? '\n' : '') + value + '\n'
     tick().then(() => composer.focusEnd())
   }
@@ -345,7 +369,7 @@
   async function send(retryPrompt?: string) {
     if (busy || loading) return
     if (!profile) {
-      settings = true
+      openSettings()
       return
     }
     const input = retryPrompt ?? text.trim()
@@ -445,10 +469,10 @@
     }
   }
   function openCustomize() {
-    customization = import('./Customize.svelte')
+    popup = { kind: 'customize' }
   }
   function shortcut(e: KeyboardEvent) {
-    if (settings || customization || notebook !== undefined || outputs !== undefined) return
+    if (popup) return
     if (e.ctrlKey || e.metaKey) {
       if (e.key === 'n') {
         e.preventDefault()
@@ -466,7 +490,7 @@
       }
       if (e.key === ',' && !busy) {
         e.preventDefault()
-        settings = true
+        openSettings()
       }
     }
     if (e.key === 'Escape' && inspection) {
@@ -479,8 +503,6 @@
 </script>
 
 <svelte:window
-  bind:innerWidth={width}
-  bind:innerHeight={height}
   onkeydown={shortcut}
   onbeforeunload={(e) => {
     if (dirty) {
@@ -489,79 +511,67 @@
     }
   }}
 />
-<div class="app" class:split={path} data-theme={light ? 'light' : 'dark'}>
+<div class="app" data-theme={light ? 'light' : 'dark'}>
   {#if rail}
-    <ResizablePane
-      name="sidebar"
-      edge="right"
-      min={200}
-      max={Math.min(Math.floor(width * 0.45), width - minChat - (path ? minEditor : 0))}
-      initial={width <= 1050 ? 210 : 248}
-    >
-      <aside>
-        <div class="brand">
-          <span class="mark" aria-hidden="true">&gt;_</span>ClineGUI<small>v{version}</small>
-        </div>
-        <button class="new" disabled={busy || loading} onclick={newTask}>
-          <Plus /> New task <kbd>Ctrl N</kbd>
+    <aside>
+      <div class="brand">
+        <span class="mark" aria-hidden="true">&gt;_</span>
+        <div>ClineGUI<small>v{version}</small></div>
+      </div>
+      <button class="new" disabled={busy || loading} onclick={newTask}>
+        <Plus /> New task <kbd>Ctrl N</kbd>
+      </button>
+      <button
+        class="nav"
+        disabled={busy || loading}
+        onclick={chooseWorkspace}
+        title={prefs.folder || 'Open folder'}
+      >
+        <FolderOpen /><span class="truncate">
+          {prefs.folder ? nameOf(prefs.folder) : 'Open folder'}
+        </span><ChevronDown />
+      </button>
+      <div class="tabs">
+        <button aria-pressed={!files} class:active={!files} onclick={() => (files = false)}>
+          <History />History
+        </button><button aria-pressed={files} class:active={files} onclick={() => browse()}>
+          <Files />Files
         </button>
+      </div>
+      {#if files}
+        {#key prefs.folder}<FileBrowser
+            bind:this={browser}
+            workspace={prefs.folder}
+            {path}
+            open={openFile}
+          />{/key}
+      {:else}
+        <TaskHistory
+          bind:this={historyPanel}
+          bind:query
+          {tasks}
+          {session}
+          disabled={busy || loading}
+          {resume}
+          {remove}
+        />
+      {/if}
+      <nav class="bottom" aria-label="Preferences">
         <button
           class="nav"
           disabled={busy || loading}
-          onclick={chooseWorkspace}
-          title={prefs.folder || 'Open folder'}
+          onclick={openCustomize}
+          aria-keyshortcuts="Control+."
         >
-          <FolderOpen /><span class="truncate">
-            {prefs.folder ? nameOf(prefs.folder) : 'Open folder'}
-          </span><ChevronDown />
+          <Blocks />Customize<kbd aria-hidden="true">Ctrl .</kbd>
         </button>
-        <div class="tabs">
-          <button aria-pressed={!files} class:active={!files} onclick={() => (files = false)}>
-            <History />History
-          </button><button aria-pressed={files} class:active={files} onclick={() => browse()}>
-            <Files />Files
-          </button>
-        </div>
-        {#if files}
-          {#key prefs.folder}<FileBrowser
-              bind:this={browser}
-              workspace={prefs.folder}
-              {path}
-              open={openFile}
-            />{/key}
-        {:else}
-          <TaskHistory
-            bind:this={historyPanel}
-            bind:query
-            {tasks}
-            {session}
-            disabled={busy || loading}
-            {resume}
-            {remove}
-          />
-        {/if}
-        <nav class="bottom" aria-label="Preferences">
-          <button
-            class="nav"
-            disabled={busy || loading}
-            onclick={openCustomize}
-            aria-keyshortcuts="Control+."
-          >
-            <Blocks />Customize<kbd aria-hidden="true">Ctrl .</kbd>
-          </button>
-          <button
-            class="nav"
-            onclick={() => (settings = true)}
-            disabled={busy}
-            aria-keyshortcuts="Control+,"
-          >
-            <Settings2 />Settings<kbd aria-hidden="true">Ctrl ,</kbd>
-          </button>
-        </nav>
-      </aside>
-    </ResizablePane>
+        <button class="nav" onclick={openSettings} disabled={busy} aria-keyshortcuts="Control+,">
+          <Settings2 />Settings<kbd aria-hidden="true">Ctrl ,</kbd>
+        </button>
+      </nav>
+    </aside>
   {/if}
-  <main class:withTerminal={terminalVisible}>
+  <main>
     <header>
       <button class="icon" title="Toggle sidebar" onclick={() => (rail = !rail)}><PanelLeft /></button>
       <span class="divider"></span>
@@ -575,7 +585,7 @@
         title="Task memory"
         class:chosen={!!notes.instructions || !!notes.markdown || !!notes.variables.length}
         disabled={loading || (busy && !session)}
-        onclick={() => pin('')}
+        onclick={openMemory}
       >
         <NotebookPen />
       </button>
@@ -585,33 +595,53 @@
         aria-label="Jobs and output"
         class:chosen={count > 0}
         disabled={!session || loading}
-        onclick={() => (outputs = '')}
+        onclick={() => openOutput()}
       >
         <Activity />{#if count > 0}<span aria-live="polite">{count} running</span>{/if}
       </button>
+      {#if path}
+        <button
+          class="resume-editor"
+          title={path + (dirty ? ' · Unsaved changes' : '')}
+          aria-label="Resume editor"
+          aria-haspopup="dialog"
+          disabled={loading}
+          onclick={() => openFile(path)}
+        >
+          <FileCode2 /><span class="truncate">{nameOf(path)}</span>
+          {#if dirty}<i class="ready" aria-label="Unsaved changes"></i>{/if}
+        </button>
+      {/if}
       <button
         class="icon"
-        class:active={terminalVisible}
-        title="Toggle terminal"
-        aria-pressed={terminalVisible}
+        class:chosen={shellActive}
+        title="Open terminal"
+        aria-haspopup="dialog"
         disabled={loading}
-        onclick={toggleTerminal}
+        onclick={openTerminal}
       >
         <Shell />
+      </button>
+      <button
+        class="icon"
+        title={light ? 'Switch to dark mode' : 'Switch to light mode'}
+        onclick={toggleTheme}
+      >
+        {#if light}<Moon />{:else}<Sun />{/if}
       </button>
       <button class="icon" title="New task" disabled={busy || loading} onclick={newTask}>
         <Plus />
       </button>
     </header>
-    <div class="body" bind:clientWidth={bodyWidth}>
+    <div class="body">
       <div class="chat" class:empty={!messages.length}>
         {#if messages.length}
           {#key messages[0]}<Thread
               bind:this={thread}
-              selected={inspection === 'notebook' ? undefined : inspection}
+              selected={inspection}
               inspect={(run) => (inspection = inspection === run ? undefined : run)}
-              {pin}
-              openOutput={(id) => (outputs = id)}
+              {openMemory}
+              {openOutput}
               {editMessage}
               {retryLast}
               {retryIndex}
@@ -642,79 +672,27 @@
             empty={!messages.length}
             {send}
             {stop}
-            openSettings={() => (settings = true)}
+            {openSettings}
           />
         </div>
       </div>
       {#if inspection}
-        {#snippet inspector(run: AgentRun | 'notebook')}
-          {#key run}<TaskInspector
-              run={run === 'notebook' ? undefined : run}
-              {pin}
-              {notes}
-              close={() => (inspection = undefined)}
-              openOutput={(id) => (outputs = id)}
-            />{/key}
-        {/snippet}
-        {#if bodyWidth >= minChat + 320}
-          <ResizablePane
-            name="agent inspector"
-            edge="left"
-            min={320}
-            max={bodyWidth - minChat}
-            initial={Math.min(430, bodyWidth * 0.39)}
-          >
-            {@render inspector(inspection)}
-          </ResizablePane>
-        {:else}
-          <div class="agent-drawer">{@render inspector(inspection)}</div>
-        {/if}
-      {/if}
-      {#if path && editor}
-        {#await editor then component}
-          <ResizablePane
-            name="editor"
-            hidden={!!inspection}
-            edge="left"
-            min={minEditor}
-            max={bodyWidth - minChat}
-            initial={bodyWidth * 0.52}
-          >
-            {#key path}<component.default {light} {path} {attach} bind:dirty close={closeFile} />{/key}
-          </ResizablePane>
-        {/await}
+        {#key inspection}<TaskInspector
+            run={inspection}
+            close={() => (inspection = undefined)}
+            {openOutput}
+          />{/key}
       {/if}
     </div>
-    {#if terminal}
-      <ResizablePane
-        name="terminal"
-        edge="top"
-        min={120}
-        max={height - minWorkspaceHeight}
-        initial={Math.max(155, Math.min(height * 0.28, 360))}
-        hidden={!terminalVisible}
-      >
-        {#await terminal then component}
-          <component.default
-            {light}
-            {attach}
-            close={() => {
-              terminalVisible = false
-              terminal = undefined
-            }}
-          />
-        {/await}
-      </ResizablePane>
-    {/if}
     <div class="status">
-      <button disabled={busy} onclick={() => (settings = true)}>
+      <button disabled={busy} onclick={openSettings}>
         <i class:ready={profile}></i><span class="truncate">
           {profile?.name || 'No model configured'}
         </span>{#if !profile}<ArrowUpRight />{/if}
       </button>
       <div class="grow"></div>
       <ContextUsage {usage} options={profile?.advanced} /><span class="divider"></span>
-      <button disabled={busy} onclick={() => (settings = true)}>
+      <button disabled={busy} onclick={openSettings}>
         <ShieldCheck />{prefs.approval === 'ask'
           ? 'Ask every time'
           : prefs.approval === 'read'
@@ -723,39 +701,65 @@
       </button>
     </div>
   </main>
-  {#if notebook !== undefined}
+  <Notifications bind:this={notices} />
+  {#if path}
+    {#await import('./Editor.svelte') then component}
+      {#key path}
+        <component.default
+          visible={popup?.kind === 'editor'}
+          {light}
+          {path}
+          range={popup?.kind === 'editor' ? popup.range : undefined}
+          {attach}
+          bind:dirty
+          close={closePopup}
+        />
+      {/key}
+    {/await}
+  {/if}
+  {#if shellActive}
+    {#await import('./Terminal.svelte') then component}
+      <component.default
+        visible={popup?.kind === 'terminal'}
+        {light}
+        {attach}
+        {endShell}
+        close={closePopup}
+      />
+    {/await}
+  {/if}
+  {#if popup?.kind === 'memory'}
     <TaskMemory
       {session}
       {notes}
-      pin={notebook}
-      dock={() => (inspection = 'notebook')}
-      saved={(value) => (notes = value)}
-      close={() => (notebook = undefined)}
+      saved={(value) => {
+        notes = value
+        notices.show('Task memory saved')
+      }}
+      close={closePopup}
     />
-  {/if}
-  {#if outputs !== undefined && session}
-    <TaskOutput {session} selected={outputs} {pin} close={() => (outputs = undefined)} />
-  {/if}
-  {#if customization}
-    {#await customization then component}
+  {:else if popup?.kind === 'output' && session}
+    <TaskOutput {session} selected={popup.id} close={closePopup} />
+  {:else if popup?.kind === 'customize'}
+    {#await import('./Customize.svelte') then component}
       <component.default
         {prefs}
         saved={(p) => (prefs = p)}
-        close={() => (customization = undefined)}
+        close={closePopup}
         insert={(command) => {
-          customization = undefined
+          closePopup()
           text = command + ' ' + text.replace(/^\/(?:skill|workflow)?\s*$/, '')
           tick().then(() => composer.focusEnd())
         }}
       />
     {/await}
-  {/if}
-  {#if settings}<Settings
+  {:else if popup?.kind === 'settings'}<Settings
       {prefs}
-      close={() => (settings = false)}
+      close={closePopup}
       saved={(p) => {
         prefs = p
-        settings = false
+        closePopup()
+        notices.show('Settings saved')
         composer.focus()
       }}
     />{/if}

@@ -1,25 +1,14 @@
 <script lang="ts">
+  import Popup from './Popup.svelte'
   import { onMount, untrack } from 'svelte'
-  import {
-    Activity,
-    X,
-    ChevronLeft,
-    ChevronRight,
-    SkipForward,
-    Trash2,
-    Square,
-    Copy,
-    NotebookPen,
-  } from '@lucide/svelte'
+  import { Activity, ChevronLeft, ChevronRight, SkipForward, Trash2, Square, Copy } from '@lucide/svelte'
   import { pageSize, type Output, type Page } from '../shared/task'
   import { api, getErrorReporter } from './utils'
   let {
     session,
     selected = '',
     close,
-    pin,
-  }: { session: string; selected?: string; close: () => void; pin: (text: string) => void } = $props()
-  let dialog: HTMLDialogElement
+  }: { session: string; selected?: string; close: () => void } = $props()
   let records = $state<Output[]>([]),
     id = $state(untrack(() => selected)),
     page = $state<Page>(),
@@ -85,7 +74,6 @@
     }
   }
   onMount(() => {
-    dialog.showModal()
     void refresh()
     const timer = setInterval(() => {
       if (!error) void refresh()
@@ -111,11 +99,7 @@
   <p role="status" class="empty">This saved output is no longer available.</p>
 {/snippet}
 
-<dialog bind:this={dialog} oncancel={close} aria-label="Jobs and output">
-  <header>
-    <h2 class="row"><Activity />Jobs and output</h2>
-    <button class="icon" aria-label="Close jobs" onclick={close}><X /></button>
-  </header>
+<Popup title="Jobs and output" closeLabel="Close jobs" {close} variant="output">
   {#if error}<div class="error">{error}</div>{/if}
   {#if !records.length && unavailable}
     {@render missing()}
@@ -203,13 +187,6 @@
                 <SkipForward />
               </button>
               <div class="grow"></div>
-              <button
-                class="icon"
-                title="Pin page to notebook"
-                onclick={() => pin(current!.label + '\n' + page!.text)}
-              >
-                <NotebookPen />
-              </button>
               <button class="icon" title="Copy page" onclick={copy}>
                 {#if copied}Copied{:else}<Copy />{/if}
               </button>
@@ -221,12 +198,9 @@
       {/if}
     </div>
   {/if}
-</dialog>
+</Popup>
 
 <style>
-  dialog {
-    width: min(920px, 94vw);
-  }
   .empty {
     display: flex;
     flex-direction: column;

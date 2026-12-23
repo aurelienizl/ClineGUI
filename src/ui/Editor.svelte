@@ -1,23 +1,28 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import Popup from './Popup.svelte'
+  import { onDestroy, tick, untrack } from 'svelte'
+  import type { LineRange } from '../shared/citation'
   import { EditorView, basicSetup } from 'codemirror'
   import { Compartment, type Text } from '@codemirror/state'
   import { openSearchPanel, gotoLine } from '@codemirror/search'
   import { detectLanguage, languageExtension, languages } from './languages'
-  import { untrack } from 'svelte'
   import { oneDark } from '@codemirror/theme-one-dark'
-  import { Search, WrapText, Save, X, RefreshCw, MessageSquarePlus, FileCode2 } from '@lucide/svelte'
+  import { Search, WrapText, Save, RefreshCw, MessageSquarePlus } from '@lucide/svelte'
   import { api, getErrorReporter, nameOf } from './utils'
   const reportError = getErrorReporter()
   let {
     path,
+    visible,
+    range,
     light,
     close,
     attach,
     dirty = $bindable(false),
   }: {
+    visible: boolean
     light: boolean
     path: string
+    range?: LineRange
     close: () => void
     attach: (text: string) => void
     dirty: boolean
@@ -47,6 +52,32 @@
     pending = $state(false),
     error = $state(''),
     loaded = $state(false)
+  let lineError = $state('')
+  $effect(() => {
+    if (visible) void activate()
+  })
+  async function activate() {
+    await tick()
+    if (!visible) return
+    lineError = ''
+    // The model or another program may have changed the file while the dialog was hidden.
+    if (!dirty) await load()
+    if (!visible || !view || !mount?.isConnected) return
+    view.requestMeasure()
+    view.focus()
+    if (!range) return
+    const doc = view.state.doc
+    if (range.end > doc.lines) {
+      lineError = 'The linked lines no longer exist in this file.'
+      return
+    }
+    const from = doc.line(range.start).from
+    const to = range.end === range.start ? from : doc.line(range.end).to
+    view.dispatch({
+      selection: { anchor: from, head: to },
+      effects: EditorView.scrollIntoView(from, { y: 'center' }),
+    })
+  }
   async function save() {
     if (!view || !dirty || pending) return
     pending = true
@@ -77,6 +108,8 @@
     try {
       const text = await api('read', path)
       if (!mount?.isConnected || snapshot !== view?.state.doc) return
+      error = ''
+      if (view && !dirty && text === original) return
       original = text
       view?.destroy()
       position = 'Ln 1, Col 1'
@@ -100,7 +133,6 @@
       })
       savedDoc = view.state.doc
       dirty = false
-      error = ''
       loaded = true
     } catch (e) {
       error = reportError(e, 'Editor')
@@ -108,23 +140,20 @@
       pending = false
     }
   }
-  onMount(() => {
-    void load()
-    return () => view?.destroy()
-  })
+  onDestroy(() => view?.destroy())
 </script>
 
 <svelte:window
   onkeydown={(e) => {
-    if (e.ctrlKey && e.key === 's' && !document.querySelector('dialog[open]')) {
+    if (visible && e.ctrlKey && e.key === 's') {
       e.preventDefault()
       void save()
     }
   }}
 />
-<div class="editor">
-  <header>
-    <FileCode2 /><span class="truncate" title={path}>{nameOf(path)}{dirty ? ' •' : ''}</span>
+<Popup title="File editor" variant="editor" closeLabel="Close editor" {close} {visible} {pending}>
+  {#snippet actions()}
+    <span class="truncate" title={path}>{nameOf(path)}{dirty ? ' •' : ''}</span>
     <div class="grow"></div>
     <button
       class="icon"
@@ -150,9 +179,8 @@
     <button class="icon" title="Save (Ctrl+S)" disabled={!dirty || pending} onclick={save}>
       <Save />
     </button>
-    <button class="icon" title="Close editor" onclick={close}><X /></button>
-  </header>
-  {#if error}<div class="error">{error}</div>{/if}
+  {/snippet}
+  {#if error || lineError}<div class="error" role="alert">{error || lineError}</div>{/if}
   <div class="code" bind:this={mount}></div>
   <div class="row editor-info">
     <select
@@ -169,4 +197,4 @@
     </button>
     UTF-8
   </div>
-</div>
+</Popup>

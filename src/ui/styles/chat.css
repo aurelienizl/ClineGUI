@@ -198,17 +198,6 @@ button.outline:hover:not(:disabled) {
 .empty:has(.commands) .intro {
   visibility: hidden;
 }
-.withTerminal .intro {
-  display: none;
-}
-.withTerminal .empty {
-  padding: 0;
-}
-.withTerminal .quick-start,
-.withTerminal .starters {
-  display: none;
-}
-
 .thread {
   overflow: hidden scroll;
   overscroll-behavior: contain;
@@ -259,7 +248,7 @@ article > .row b {
   text-transform: uppercase;
   letter-spacing: 0.07em;
 }
-article button {
+article > .row button {
   opacity: 0.5;
 }
 .markdown {
@@ -273,10 +262,6 @@ article button {
   color: var(--strong);
   font-size: 17px;
   letter-spacing: -0.3px;
-}
-.markdown a {
-  color: var(--blue);
-  text-underline-offset: 3px;
 }
 .markdown blockquote {
   margin-inline: 0;
@@ -371,9 +356,6 @@ details[open] summary svg:first-child {
   border: 1px solid var(--edge);
   border-left: 2px solid var(--accent);
 }
-.withTerminal .review {
-  max-height: 24vh;
-}
 .review pre,
 .changes {
   margin: 8px 0;
@@ -397,55 +379,6 @@ details[open] summary svg:first-child {
   color: var(--error);
 }
 
-.issue {
-  --tone: var(--error);
-  background: color-mix(in srgb, var(--tone) 6%, var(--bg));
-  border: 1px solid color-mix(in srgb, var(--tone) 36%, var(--line));
-  border-left: 2px solid var(--tone);
-  margin: 10px 0;
-}
-.issue details {
-  background: transparent;
-  margin: 0;
-  border: 0;
-  padding: 11px 12px;
-}
-.issue summary {
-  font-weight: 600;
-  color: var(--tone);
-}
-.issue summary span {
-  color: var(--ink);
-  font-weight: 400;
-  margin-left: 4px;
-}
-.issue pre {
-  margin-bottom: 0;
-}
-.issue p {
-  margin: 0 12px 12px 60px;
-  color: var(--sub);
-  font-size: 12px;
-}
-.issue[data-state='retrying'] {
-  --tone: var(--amber);
-}
-.issue[data-state='recovered'] {
-  --tone: var(--accent);
-}
-.issue[data-state='stopped'] {
-  --tone: var(--sub);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .retry-icon {
-    animation: spin 1s linear infinite;
-  }
-}
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
 summary time {
   margin-left: auto;
   color: var(--sub);
@@ -491,17 +424,11 @@ summary time {
   border-color: var(--accent);
 }
 .edit-banner,
-.retry-action {
-  font-size: 12px;
-  color: var(--sub);
-  padding: 0 12px 10px;
-}
 .edit-banner b {
   display: block;
   color: var(--ink);
 }
-.edit-banner svg,
-.retry-action button {
+.edit-banner svg {
   color: var(--accent);
 }
 .box.editing .primary {

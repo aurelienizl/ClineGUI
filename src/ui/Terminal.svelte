@@ -2,12 +2,24 @@
   import { Terminal } from '@xterm/xterm'
   import { FitAddon } from '@xterm/addon-fit'
   import '@xterm/xterm/css/xterm.css'
-  import { onMount } from 'svelte'
-  import { X, Terminal as Shell, MessageSquarePlus } from '@lucide/svelte'
+  import Popup from './Popup.svelte'
+  import { onMount, tick } from 'svelte'
+  import { Square, MessageSquarePlus } from '@lucide/svelte'
   import { api, getErrorReporter } from './utils'
   const reportError = getErrorReporter()
-  let { light, close, attach }: { light: boolean; close: () => void; attach: (text: string) => void } =
-    $props()
+  let {
+    light,
+    visible,
+    close,
+    endShell,
+    attach,
+  }: {
+    light: boolean
+    visible: boolean
+    close: () => void
+    endShell: () => void
+    attach: (text: string) => void
+  } = $props()
   let mount: HTMLDivElement
   let term: Terminal
   let selected = $state(false)
@@ -41,6 +53,12 @@
     const theme = palette()
     if (term) term.options.theme = theme
   })
+  $effect(() => {
+    if (visible)
+      void tick().then(() => {
+        if (visible && mount?.isConnected) term.focus()
+      })
+  })
   onMount(() => {
     term = new Terminal({
       fontSize: 13,
@@ -53,9 +71,15 @@
     const fit = new FitAddon()
     term.loadAddon(fit)
     term.open(mount)
+    // Keep Escape available to full-screen terminal programs.
+    term.attachCustomKeyEventHandler(
+      (event) => event.key !== 'Escape' || term.buffer.active.type === 'alternate',
+    )
     term.onSelectionChange(() => (selected = term.hasSelection()))
     fit.fit()
-    const unsubscribe = window.desktop.output((chunk) => (chunk === null ? close() : term.write(chunk)))
+    const unsubscribe = window.desktop.output((chunk) =>
+      chunk === null ? endShell() : term.write(chunk),
+    )
     const report = (e: unknown) => term.writeln(reportError(e, 'Terminal'))
     api('terminal', { action: 'open', cols: term.cols, rows: term.rows }).catch(report)
     term.onData((data) => api('terminal', { action: 'write', data }).catch(report))
@@ -64,7 +88,6 @@
       if (mount.clientHeight) fit.fit()
     })
     observer.observe(mount)
-    term.focus()
     return () => {
       unsubscribe()
       observer.disconnect()
@@ -74,19 +97,17 @@
   })
 </script>
 
-<div class="terminal-panel">
-  <header>
-    <Shell />Terminal
+<Popup title="Terminal" variant="terminal" closeLabel="Close terminal" {close} {visible}>
+  {#snippet actions()}
     <div class="grow"></div>
     <button
-      class="attach-output"
       title={selected ? 'Add selected output to chat' : 'Add all retained terminal output to chat'}
       onmousedown={(e) => e.preventDefault()}
       onclick={attachOutput}
     >
       <MessageSquarePlus />{selected ? 'Add selection' : 'Add output to chat'}
     </button>
-    <button class="icon" title="End shell" onclick={close}><X /></button>
-  </header>
+    <button title="End shell" onclick={endShell}><Square />End shell</button>
+  {/snippet}
   <div class="console" bind:this={mount}></div>
-</div>
+</Popup>

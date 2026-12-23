@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
-  import { Cable, BookOpen, Workflow, GraduationCap, X } from '@lucide/svelte'
+  import Popup from './Popup.svelte'
+  import { Cable, BookOpen, Workflow, GraduationCap } from '@lucide/svelte'
   import type { Preferences } from '../shared/api'
   import Instructions from './Instructions.svelte'
   import Servers from './Servers.svelte'
@@ -25,8 +25,6 @@
   let page = $state<(typeof pages)[number]['id']>('mcp')
   let dirty = $state(false),
     pending = $state(false)
-  let dialog: HTMLDialogElement
-  onMount(() => dialog.showModal())
   function leave() {
     return !pending && (!dirty || confirm('Discard unsaved changes?'))
   }
@@ -35,21 +33,13 @@
   }
 </script>
 
-<dialog
-  class="customize"
-  aria-label="Customize Cline"
-  bind:this={dialog}
-  oncancel={(e) => {
-    e.preventDefault()
-    dismiss()
-  }}
+<Popup
+  title="Customize Cline"
+  closeLabel="Close customization"
+  close={dismiss}
+  {pending}
+  variant="customize"
 >
-  <header>
-    <h2>Customize Cline</h2>
-    <button class="icon" aria-label="Close customization" disabled={pending} onclick={dismiss}>
-      <X />
-    </button>
-  </header>
   <nav>
     {#each pages as tab}
       <button
@@ -70,4 +60,4 @@
     {#if page === 'mcp'}<Servers {prefs} {saved} bind:pending bind:dirty />
     {:else}<Instructions kind={page} folder={prefs.folder} {insert} bind:pending bind:dirty />{/if}
   {/key}
-</dialog>
+</Popup>

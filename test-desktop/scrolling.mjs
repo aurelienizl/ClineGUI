@@ -65,16 +65,17 @@ desktop(
     await ready()
     assert.deepEqual(await viewport(), before)
 
-    // At minimum window size, an approval with the terminal open should
-    // still follow the latest response and leave both actions accessible.
+    // The terminal must not affect the chat viewport or approval controls.
     await click('Jump to latest')
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(880, 620))
-    await page.getByTitle('Toggle terminal').click()
-    await page.locator('.xterm-helper-textarea').waitFor()
     await atBottom()
     const compact = (await viewport()).slice(0, 2)
     requestLongCommand()
     await send('Review again')
+    await page.locator('.review').waitFor()
+    await click('Open terminal')
+    await page.locator('.xterm-helper-textarea').waitFor()
+    await click('Close terminal')
     await page.locator('.review').waitFor()
     await atBottom()
     assert.deepEqual((await viewport()).slice(0, 2), compact)

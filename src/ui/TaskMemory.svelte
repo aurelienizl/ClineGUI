@@ -1,15 +1,7 @@
 <script lang="ts">
-  import { onMount, tick, untrack } from 'svelte'
-  import {
-    NotebookPen,
-    X,
-    ListTree,
-    Braces,
-    FileText,
-    History,
-    Undo2,
-    PanelRightOpen,
-  } from '@lucide/svelte'
+  import Popup from './Popup.svelte'
+  import { untrack } from 'svelte'
+  import { ListTree, Braces, FileText, History, Undo2 } from '@lucide/svelte'
   import { headings } from '../shared/notebook'
   import {
     instructionLimit,
@@ -23,22 +15,17 @@
   let {
     session,
     notes,
-    pin = '',
     close,
-    dock,
     saved,
   }: {
     session?: string
     notes: Notes
-    pin?: string
-    dock: () => void
     close: () => void
     saved: (value: Notes) => void
   } = $props()
   let original = untrack(() => $state.snapshot(notes))
   let draft = $state(structuredClone(original))
-  let dialog: HTMLDialogElement,
-    editor = $state<HTMLTextAreaElement>()
+  let editor = $state<HTMLTextAreaElement>()
   let view = $state<'notebook' | 'variables' | 'history'>('notebook')
   let revisions = $state<NotebookVersion[]>([])
   let selected = $state(0)
@@ -77,18 +64,6 @@
       draft = structuredClone(original)
     }
   })
-  onMount(() => {
-    dialog.showModal()
-    if (pin) append(pin)
-  })
-  async function append(text: string) {
-    draft.markdown = [draft.markdown, text].filter(Boolean).join('\n\n')
-    await tick()
-    if (!editor) return
-    editor.focus()
-    editor.setSelectionRange(draft.markdown.length, draft.markdown.length)
-    editor.scrollTop = editor.scrollHeight
-  }
   function jump(index: number, length: number) {
     if (!editor) return
     editor.focus()
@@ -105,14 +80,13 @@
   function cancel() {
     if (!pending && (unchanged() || confirm('Discard changes to task memory?'))) close()
   }
-  async function save(show = false) {
+  async function save() {
     if (pending || conflict) return
     pending = true
     try {
       const value = validateNotes($state.snapshot(draft))
       const next = session ? await api('notes', { session, save: value }) : value
       if (next.revision >= notes.revision) saved(next)
-      if (show) dock()
       close()
     } catch (e) {
       error = reason(e)
@@ -122,14 +96,7 @@
   }
 </script>
 
-<dialog
-  bind:this={dialog}
-  oncancel={(event) => {
-    event.preventDefault()
-    cancel()
-  }}
-  aria-label="Task memory"
->
+<Popup title="Task memory" closeLabel="Close task memory" {pending} close={cancel} variant="memory">
   <form
     autocomplete="off"
     onsubmit={(e) => {
@@ -137,23 +104,6 @@
       void save()
     }}
   >
-    <header>
-      <h2 class="row"><NotebookPen /> Task memory</h2>
-      <div class="grow"></div>
-      <button
-        type="button"
-        disabled={pending || conflict}
-        onclick={() => {
-          if (unchanged()) {
-            dock()
-            close()
-          } else void save(true)
-        }}
-      >
-        <PanelRightOpen />{unchanged() ? 'Show beside chat' : 'Save and show beside chat'}
-      </button>
-      <button class="icon" aria-label="Close task memory" type="button" onclick={cancel}><X /></button>
-    </header>
     <nav class="row" aria-label="Task memory views">
       <button type="button" aria-pressed={view === 'notebook'} onclick={() => (view = 'notebook')}>
         <FileText />Notebook
@@ -256,12 +206,9 @@
       </button>
     </footer>
   </form>
-</dialog>
+</Popup>
 
 <style>
-  dialog {
-    width: min(870px, 94vw);
-  }
   nav {
     border-bottom: 1px solid var(--edge);
     padding: 0 22px;

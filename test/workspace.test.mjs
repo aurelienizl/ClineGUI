@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { mkdir, mkdtemp, open, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, open, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { listEntries, readDocument, saveDocument } from '../src/desktop/workspace.ts'
+import { listEntries, openCitation, readDocument, saveDocument } from '../src/desktop/workspace.ts'
 
 async function workspace(t) {
   const folder = await mkdtemp(join(tmpdir(), 'clinegui-files-'))
@@ -76,4 +76,66 @@ test('a failed flush preserves the original and a later save keeps executable pe
   await save()
   assert.equal(await readDocument(folder, path), 'new')
   assert.equal((await stat(target)).mode, mode)
+})
+
+test('file citations use workspace paths and only launch supported documents and directories', async (t) => {
+  const folder = await workspace(t)
+  const opened = []
+  const open = (href) =>
+    openCitation(folder, href, async (path) => {
+      opened.push(path)
+      return ''
+    })
+  for (const bad of [
+    '../outside',
+    'a/%2e%2e/test',
+    '/root',
+    '%2fetc',
+    'https://example.org',
+    'file:///home',
+    'C:\\repo\\file',
+    '\\\\server\\path',
+    '%5c%5chost',
+    'test%00',
+    'test%ff',
+    'a#L0',
+    'a#L2-L1',
+    'a#L999999999999999999999',
+    'a?query',
+    'a%3Astream',
+    'javascript:alert(1)',
+  ])
+    await assert.rejects(open(bad), /workspace-relative/)
+  const reports = join(folder, 'reports')
+  await mkdir(reports)
+  const name = 'café #1.md'
+  await writeFile(join(reports, name), 'text')
+  assert.deepEqual(await open('./reports/caf%C3%A9%20%231.md#L3-L5'), {
+    path: join('reports', name),
+    range: { start: 3, end: 5 },
+  })
+  await assert.rejects(open('gone.md'), /File not found/)
+  const script = join(folder, 'run.sh')
+  await writeFile(script, 'echo test', { mode: 0o755 })
+  assert.equal((await open('run.sh')).path, 'run.sh')
+  await symlink(script, join(folder, 'fake.pdf'))
+  await assert.rejects(open('fake.pdf'), /external viewer/)
+  await symlink(await workspace(t), join(folder, 'outside'))
+  await assert.rejects(open('outside/'), /containing folder/)
+  await writeFile(join(folder, 'executable.pdf'), 'test', { mode: 0o755 })
+  await assert.rejects(open('executable.pdf'), /external viewer/)
+  assert.deepEqual(opened, [])
+  const pdf = join(reports, 'example.PDF')
+  const image = join(reports, 'image.png')
+  await writeFile(pdf, 'test')
+  await writeFile(image, 'test')
+  await assert.rejects(open('reports/example.PDF#L1'), /text file/)
+  await assert.rejects(
+    openCitation(folder, 'reports/', async () => 'no handler'),
+    /system viewer/,
+  )
+  await open('reports/')
+  await open('reports/example.PDF')
+  await open('reports/image.png')
+  assert.deepEqual(opened, [reports, pdf, image])
 })

@@ -1,6 +1,6 @@
 # ClineGUI release validation
 
-This checklist covers one developer working in a local repository with an OpenAI-compatible endpoint. Use a disposable workspace and record results for each target environment. See the [user guide](../README.md), [development guide](../CONTRIBUTING.md) and [release notes](releases/1.6.0.md).
+This checklist covers one developer working in a local repository with OpenAI Responses or Chat Completions. Use a disposable workspace and record results for each target environment. See the [user guide](../README.md), [development guide](../CONTRIBUTING.md) and [release notes](releases/2.0.0.md).
 
 ## Daily workflow
 
@@ -23,9 +23,11 @@ This checklist covers one developer working in a local repository with an OpenAI
 
 - Ask the model to append Markdown with a blank section and update one named section with a heading in its text. Check the next section and fenced examples stay intact.
 - Simulate a delegated request returning HTTP 503 with a nested provider message. Confirm the assignment shows retries, preserves the reason after reopening, and masks credentials.
-- Set instructions, add Markdown headings and pin a response. Dock the notebook, approve a model edit, undo it through History and confirm variables stay unchanged. Check Plan can read the change. Verify the instructions and notebook survive compaction and restart. A new task starts empty.
+- Open the Task memory dialog. Set instructions, add Markdown headings and save. Close the dialog, approve a model edit, undo it through History and confirm variables stay unchanged. Check Plan can read the change. Verify the instructions and notebook survive compaction and restart. A new task starts empty.
 - Set `HOST` and use `{{HOST}}` in a job. Verify the resolved command appears before approval. Change the variable and verify the next call sees the new value. Ensure an unknown variable stops the call.
-- Open a 1.3.0 test conversation with saved task credentials. Confirm only ordinary variables appear in the UI and model context. Save an edit and verify `memory.json` omits the old credentials. Check SSH with a key or agent.
+- With a disposable profile only, verify settings, history and global edits survive a same-version restart. Change or remove the version marker and restart. Check that the profile resets, the bundled defaults return and workspace files remain intact.
+- With a local test endpoint, redirect discovery and chat to a second listener. Verify it receives no request. Check that the OpenAI host requires HTTPS and credentials.
+- Exercise both API formats with a streamed tool request. Check that switching formats clears draft credentials. Dismiss the editor with an unsaved change and the terminal with a running command. Toggle the theme and reopen each dialog. Verify the draft, shell and chat viewport survive. Dismiss a notification and retry a failed turn.
 - Page through UTF-8 output with a multibyte character across an 8 KiB boundary. Check Next, Previous and Latest. Delete one of two results, then reopen its chat link. Verify the viewer reports that the result is unavailable and lets you select the other result.
 - Start a local background job, run a second turn, read an output range and stop the job. Reopen to check saved output. Delete the conversation and check the profile for cleanup.
 - Run a long command in a disposable SSH session. Check incremental reads and verify the remote state after cancellation. Try a stale file revision and confirm the server rejects the replacement.
@@ -34,7 +36,7 @@ This checklist covers one developer working in a local repository with an OpenAI
 
 - Single workspace, active turn, text editor and interactive terminal. The editor supports one UTF-8 file up to 3 MiB. One workspace per window.
 - Code search, file reads, commands and test output provide codebase context. No persistent language server diagnostics, browser automation, rich attachments or peer-to-peer agent teams.
-- Connection profiles use OpenAI-compatible Chat Completions. No proprietary accounts, hosted sessions, billing, provider catalog or interactive MCP OAuth flow.
+- Connection profiles use OpenAI Responses or Chat Completions. No proprietary accounts, hosted sessions, billing, provider catalog or interactive MCP OAuth flow.
 - Tool behavior, reasoning, usage and context capacity depend on the endpoint and selected model. Review the [configuration guide](../README.md#connect-and-work).
 
 ## Automated coverage
@@ -49,6 +51,6 @@ This checklist covers one developer working in a local repository with an OpenAI
 
 1. Run the [automated checks](../CONTRIBUTING.md#development) on a clean dependency installation. Inspect the production audit, build advisories and third-party notices. Run the opt-in live tests against a representative model.
 2. Install both packages on clean pilot machines. Verify ordinary-user Windows 11 installation without elevation and Ubuntu installation through APT. Check sandboxed launch, credential storage, updates, removal and paths containing spaces or accented characters. Hosted Windows Server and container tests cover only part of this matrix.
-3. Exercise the tasks above on a disposable copy of a representative repository. Include a large workspace, a long conversation, a connection interruption and a restart. Confirm saved profiles, edits and deletions survive a restart and the addition of a new extension.
+3. Exercise the tasks above on a disposable copy of a representative repository. Include a large workspace, a long conversation, a connection interruption and a restart. Confirm saved profiles, edits and deletions survive a same-version restart.
 4. Measure startup, idle memory, typing latency during streaming and scrolling on company hardware. Record OS, CPU, RAM, workspace size and model. No performance guarantee has been established.
 5. The GitHub installers are unsigned. Follow the company signing process where required and verify the checksums of the files you distribute. Keep the prior installer and a backup of pilot data for rollback.

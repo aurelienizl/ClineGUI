@@ -4,16 +4,15 @@ import { resolveServer, slot } from './servers'
 import type { Server } from '../shared/customization'
 import { validateAdvanced } from '../shared/advanced'
 import { createWriteQueue } from '../shared/write-queue'
-import { app, safeStorage } from 'electron'
+import { app, safeStorage, session } from 'electron'
 import { join, resolve } from 'node:path'
-import { readFile } from 'node:fs/promises'
+import { readFile, rm } from 'node:fs/promises'
 import { resolveCredentials, discoverModels, headerId } from './connections'
 import { redact } from '../shared/errors'
 import { defaultPreferences } from '../shared/profiles'
 import type { Commands, Connection, Preferences, SettingsInput } from '../shared/api'
 
 const enqueue = createWriteQueue()
-let installedDefaults: string[] = []
 let encrypted: Record<string, string> = {}
 const secrets = new Map<string, string>()
 const secure = () =>
@@ -37,45 +36,53 @@ const defaults = () => join(app.isPackaged ? process.resourcesPath : import.meta
 
 export async function loadSettings() {
   prefs.secure = secure()
-  try {
-    const { values, keys, installedDefaults: installed } = JSON.parse(await readFile(file(), 'utf8'))
-    installedDefaults = installed
-    encrypted = keys
-    for (const name of Object.keys(prefs)) {
-      if (name !== 'secure' && Object.hasOwn(values, name))
-        Object.assign(prefs, { [name]: values[name] })
-    }
-    function unlock(slot: string) {
-      if (prefs.secure && keys[slot]) {
-        try {
-          secrets.set(slot, safeStorage.decryptString(Buffer.from(keys[slot], 'base64')))
-        } catch {
-          // A rotated keyring requires re-entry.
-        }
+  const root = app.getPath('userData')
+  const marker = join(root, 'profile-version')
+  const version = app.getVersion()
+  const current = await readFile(marker, 'utf8').catch((e) => {
+    if (e.code !== 'ENOENT') throw e
+  })
+  // Reset on first launch per account. Never derive deletion targets from
+  // old settings, workspace paths, or a privileged installer environment.
+  if (current !== version) {
+    await rm(file(), { force: true })
+    await rm(join(root, 'cline'), { recursive: true, force: true })
+    await session.defaultSession.clearStorageData()
+    await session.defaultSession.clearCache()
+    await persist({ servers: await installStarters(defaults(), join(root, 'cline')) })
+    // An interrupted setup is retried on the next launch.
+    await writeAtomic(marker, version)
+    return
+  }
+  const { values, keys } = JSON.parse(await readFile(file(), 'utf8'))
+  encrypted = keys
+  for (const name of Object.keys(prefs)) {
+    if (name !== 'secure' && Object.hasOwn(values, name)) Object.assign(prefs, { [name]: values[name] })
+  }
+  function unlock(slot: string) {
+    if (prefs.secure && keys[slot]) {
+      try {
+        secrets.set(slot, safeStorage.decryptString(Buffer.from(keys[slot], 'base64')))
+      } catch {
+        // A rotated keyring requires re-entry.
       }
-      return secrets.has(slot)
     }
-    for (const server of prefs.servers) {
-      for (const row of server.values) row.saved = unlock(slot(server.id, row.name))
-      if (server.values.some((row) => !row.saved)) server.enabled = false
-    }
-    for (const profile of prefs.profiles) {
-      profile.keySet = unlock(profile.id)
-      for (const row of profile.headers) row.saved = unlock(headerId(profile.id, row.name))
-    }
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
+    return secrets.has(slot)
   }
-  const update = await installStarters(
-    defaults(),
-    join(app.getPath('userData'), 'cline'),
-    prefs.servers,
-    installedDefaults,
-  )
-  if (update) {
-    installedDefaults = update.installed
-    await persist({ servers: update.servers })
+  for (const server of prefs.servers) {
+    for (const row of server.values) row.saved = unlock(slot(server.id, row.name))
+    if (server.values.some((row) => !row.saved)) server.enabled = false
   }
+  for (const profile of prefs.profiles) {
+    profile.keySet = unlock(profile.id)
+    for (const row of profile.headers) row.saved = unlock(headerId(profile.id, row.name))
+  }
+}
+export function saveTheme(theme: Preferences['theme']) {
+  if (!['system', 'dark', 'light'].includes(theme)) throw Error('Invalid theme.')
+  return enqueue(async () => {
+    await persist({ theme })
+  })
 }
 export function saveFolder(folder: string) {
   return enqueue(async () => {
@@ -95,7 +102,7 @@ async function persist(
   if (prefs.secure)
     for (const [key, value] of next) keys[key] = safeStorage.encryptString(value).toString('base64')
   const values = { ...prefs, ...patch }
-  await writeAtomic(file(), JSON.stringify({ values, keys, installedDefaults }))
+  await writeAtomic(file(), JSON.stringify({ values, keys }))
   encrypted = keys
   for (const key of removed) secrets.delete(key)
   next.forEach((value, key) => secrets.set(key, value))
@@ -164,7 +171,9 @@ async function applySettings(input: SettingsInput) {
   )
     throw Error('Select a valid connection profile.')
   const profiles = input.profiles.map((profile) => {
-    const { id, name, url, model, planModel } = profile
+    const { id, name, url, model, planModel, provider } = profile
+    if (provider !== 'openai-native' && provider !== 'openai-compatible')
+      throw Error('Select an API format.')
     if (!/^[a-z0-9-]+$/i.test(id) || !name.trim() || !model.trim())
       throw Error('Enter a profile name and model.')
     const { key, headers } = credentials(
@@ -176,6 +185,7 @@ async function applySettings(input: SettingsInput) {
     return {
       id,
       name: name.trim(),
+      provider,
       url,
       model: model.trim(),
       advanced: validateAdvanced(profile.advanced),

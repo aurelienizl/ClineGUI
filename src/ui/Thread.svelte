@@ -1,22 +1,18 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { render } from './markdown'
+  import { markdownRenderer } from './markdown'
   import {
     NotebookPen,
     Activity,
     ArrowDown,
     Pencil,
-    RotateCw,
     ChevronRight,
     Copy,
     Check,
     Terminal,
-    CircleAlert,
-    LoaderCircle,
-    CircleCheck,
-    CircleStop,
   } from '@lucide/svelte'
   import { getErrorReporter } from './utils'
+  import ChatIssue from './ChatIssue.svelte'
   import AgentGroup from './AgentGroup.svelte'
   import { groupAt, type AgentRun } from '../shared/agents'
   import Question from './Question.svelte'
@@ -25,7 +21,7 @@
   let {
     inspect,
     selected,
-    pin,
+    openMemory,
     openOutput,
     editMessage,
     retryLast,
@@ -41,7 +37,7 @@
   }: {
     inspect: (run: AgentRun) => void
     selected?: AgentRun
-    pin: (text: string) => void
+    openMemory: () => void
     openOutput: (id: string) => void
     editMessage: (index: number) => void
     retryLast: () => void
@@ -55,6 +51,7 @@
     review?: Interaction
     respond: (value: boolean | string) => void
   } = $props()
+  const markdown = markdownRenderer()
   const report = getErrorReporter()
   let thread: HTMLDivElement,
     follow = $state(true),
@@ -148,7 +145,7 @@
         {@const runs = groupAt(messages, i)}
         {#if runs.length}<AgentGroup {runs} {inspect} {selected} />{/if}
       {:else if row.notebookChange}
-        <button class="memory-update" onclick={() => pin('')}>
+        <button class="memory-update" onclick={openMemory}>
           <NotebookPen />Notebook updated <span>{row.text}</span><ChevronRight />
         </button>
       {:else if row.role === 'user'}
@@ -173,35 +170,34 @@
         <article>
           <div class="row">
             <span class="mark" aria-hidden="true">&gt;_</span><b>Cline</b><button
+              title="Copy response"
               class="icon"
-              title="Pin response to notebook"
-              onclick={() => pin(row.text)}
+              onclick={() => copy(row.text, i)}
             >
-              <NotebookPen />
-            </button><button title="Copy response" class="icon" onclick={() => copy(row.text, i)}>
               {#if copied === i}<Check />{:else}<Copy />{/if}
             </button>
           </div>
           {#if i === streamIndex || pendingMarkdown === i}
             <div class="markdown stream" use:stream={row.text}></div>
           {:else}
-            <div class="markdown">{@html render(row.text)}</div>
+            <div class="markdown" use:markdown={row.text}></div>
           {/if}
         </article>
+      {:else if row.role === 'error'}
+        <ChatIssue
+          issue={row}
+          retry={row.retry && i === retryIndex && !busy && !loading && editing === undefined
+            ? retryLast
+            : undefined}
+        />
       {:else}
-        {@const issue = row.role === 'error' ? row : undefined}
         {@const savedId = row.text.match(/\[Output ([a-f0-9]{32})\]/)?.[1]}
-        <div class:issue={!!issue} data-state={issue?.state} aria-live={issue ? 'polite' : undefined}>
+        <div>
           <details>
             <summary>
               <ChevronRight />
-              {#if issue?.state === 'retrying'}<LoaderCircle class="retry-icon" />
-              {:else if issue?.state === 'recovered'}<CircleCheck />
-              {:else if issue?.state === 'stopped'}<CircleStop />
-              {:else if issue}<CircleAlert />
-              {:else}<Terminal />{/if}
-              {row.label ?? 'Reasoning'}<span class="truncate">
-                {issue ? row.text.slice(0, 160).split('\n', 1)[0] : row.text.slice(0, 160)}
+              <Terminal />{row.label ?? 'Reasoning'}<span class="truncate">
+                {row.text.slice(0, 160)}
               </span>
               {#if row.role === 'tool' && row.durationMs !== undefined}
                 <time>
@@ -212,11 +208,6 @@
               {/if}
             </summary>
             <pre>{row.text}</pre>
-            {#if row.role === 'result' || row.role === 'error' || row.role === 'tool'}
-              <button onclick={() => pin((row.label ?? '') + '\n' + row.text)}>
-                <NotebookPen />Pin to notebook
-              </button>
-            {/if}
           </details>
           {#if savedId}<button onclick={() => openOutput(savedId)}>
               <Activity />View saved output
@@ -227,16 +218,6 @@
                 <i class="ready"></i>Live output
               </small>
               <pre use:followOutput={row.progress}></pre>
-            </div>
-          {/if}
-          {#if issue?.retry && i === retryIndex && !busy && editing === undefined}
-            <div class="retry-action row">
-              <span class="grow">
-                {issue.retry === 'continue'
-                  ? 'Resume from the last saved step.'
-                  : 'Send the original prompt again.'}
-              </span>
-              <button class="outline" disabled={loading} onclick={retryLast}><RotateCw />Retry</button>
             </div>
           {/if}
         </div>

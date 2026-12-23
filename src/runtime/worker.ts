@@ -159,16 +159,11 @@ async function run(input: RuntimeTurn) {
     input.profile.advanced.timeoutSeconds,
   )
   const { mode } = input
+  let staged: TaskStore | undefined
   try {
     if (mask(input.prompt) !== input.prompt) throw Error(credentialWarning)
     const { config, toolPolicies } = turnConfig(input)
     config.sessionId = sessionId
-    const store = storeFor(input.folder, config.sessionId)
-    activeStore = store
-    const notes = await store.notes(input.sessionId ? undefined : input.draftNotes)
-    const notify = (value: typeof notes) =>
-      activity.emit({ kind: 'notebook', session: sessionId, notes: value })
-
     const { previous, initialCompactionState, retainedUsage } = await prepareHistory(core, input)
     const commands = await commandContext(input.folder, input.prompt, previous)
     const mcpTools = await servers.tools(input, toolPolicies, (text) => {
@@ -176,6 +171,13 @@ async function run(input: RuntimeTurn) {
         activity.emit({ kind: 'append', message: { role: 'error', label: 'MCP server', text } })
     })
     if (cancelled) return
+    const store = storeFor(input.folder, sessionId)
+    activeStore = store
+    const draft = input.sessionId ? undefined : input.draftNotes
+    if (draft && (draft.instructions || draft.markdown || draft.variables.length)) staged = store
+    const notes = await store.notes(staged ? draft : undefined)
+    const notify = (value: typeof notes) =>
+      activity.emit({ kind: 'notebook', session: sessionId, notes: value })
     if (config.enableTools) config.systemPrompt += mcpPrompt(mcpTools)
     config.systemPrompt += taskPrompt(notes, config.enableTools, mode === 'act') + commands
     const started = await core.start({
@@ -210,6 +212,7 @@ async function run(input: RuntimeTurn) {
     })
     activeSession = started.sessionId
     if (cancelled) return
+    staged = undefined
     activity.emit({ kind: 'session', id: activeSession, sourceIndex: previous.length, retainedUsage })
     if (!input.sessionId) notify(notes)
     const result = await core.send({ sessionId: activeSession, prompt: input.prompt, mode })
@@ -228,6 +231,8 @@ async function run(input: RuntimeTurn) {
     for (const controller of controllers.values()) controller.abort()
     controllers.clear()
     activeStore = undefined
+    // A cancelled or failed start has no visible task from which to delete a new draft.
+    await staged?.clear().catch(() => {})
     requests = undefined
     secrets = []
     activity.finish()

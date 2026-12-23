@@ -32,7 +32,7 @@ test('standalone MCP server validates inputs and executes bounded SSH commands',
   const fixture = join(bin, windows ? 'fixture.exe' : 'fixture')
   await mkdir(join(bin, '.ssh'))
   await stageExtensions('extensions', bundle, windows ? 'windows' : 'linux')
-  const { servers } = await installStarters(bundle, join(bin, 'profile'), [])
+  const servers = await installStarters(bundle, join(bin, 'profile'))
   const ssh = servers.find((server) => server.name === 'ssh')
   const { registration } = resolveServer(ssh, undefined, new Map())
   execFileSync('go', ['build', '-o', fixture, './mcp/ssh/testdata/server.go'], { cwd: 'extensions' })

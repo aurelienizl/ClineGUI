@@ -39,7 +39,7 @@ desktop(
     )
     await page.locator('.agent[data-state="Needs approval"]').click()
     await page.getByRole('button', { name: 'Stop agent' }).waitFor()
-    server.stream(['Greeting looks clear.'], 0)
+    server.stream(['Greeting looks clear. [Read the greeting](hello.md#L1)'], 0)
     await click('Approve')
     await ready()
     const response = server.requests.at(-1).messages.findLast((m) => m.role === 'tool')
@@ -58,6 +58,13 @@ desktop(
     await page.locator('.agent').first().click()
     assert.match(await page.locator('.inspector').innerText(), /Greeting looks clear/)
     assert.equal(await page.locator('.task .nav').count(), 1)
+    await page.locator('.inspector').getByRole('button', { name: 'Read the greeting' }).click()
+    await page.locator('.cm-content').getByText('# Hello').waitFor()
+    await click('Close editor')
+    await page
+      .locator('.inspector')
+      .getByText(/Greeting looks clear/)
+      .waitFor()
   },
 )
 

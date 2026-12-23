@@ -69,6 +69,7 @@ export function desktop(name, run, { fresh = false } = {}) {
             profiles: [
               {
                 id: 'local',
+                provider: 'openai-compatible',
                 name: 'Local',
                 url,
                 model: 'test',

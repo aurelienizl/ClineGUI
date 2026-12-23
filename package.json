@@ -1,6 +1,6 @@
 {
   "name": "cline-gui",
-  "version": "1.6.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -54,7 +54,7 @@
     "typescript": "6.0.3",
     "vite": "8.4.2"
   },
-  "description": "Desktop workbench for OpenAI-compatible models with Cline",
+  "description": "Desktop workbench for OpenAI Responses and Chat Completions with Cline",
   "homepage": "https://docs.cline.bot/sdk/overview",
   "author": "ClineGUI contributors",
   "main": "dist/main.mjs",

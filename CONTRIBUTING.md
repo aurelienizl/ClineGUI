@@ -12,16 +12,16 @@ Run these commands from the repository root. The Linux wrapper uses Docker with 
 ./dev verify
 ```
 
-| Command                | Scope                                                                                                             |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `./dev verify`         | Formatting, Svelte and TypeScript diagnostics, unit and integration tests, production build and Electron workflow |
-| `./dev npm run format` | Format project sources, tests, configuration and Markdown                                                         |
-| `./dev npm run check`  | Type checks and Svelte diagnostics, including unused code and indexed reads                                       |
-| `./dev npm test`       | Exercise workspace I/O, connections, SDK events, turn configuration, the SDK and the actual renderer build        |
-| `./dev desktop-test`   | Rebuild and run Electron under Playwright. Set `CAPTURE=1` to save screenshots in `release/`.                     |
-| `./dev npm run build`  | Rebuild the renderer, main process, preload and utility process into `dist/`                                      |
+| Command                | Scope                                                                                                                     |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `./dev verify`         | Formatting, Go vet, Svelte and TypeScript diagnostics, unit and integration tests, production build and Electron workflow |
+| `./dev npm run format` | Format project sources, tests, configuration and Markdown                                                                 |
+| `./dev npm run check`  | Type checks and Svelte diagnostics, including unused code and indexed reads                                               |
+| `./dev npm test`       | Test workspace I/O, connections, SDK behavior, turn configuration, extension packaging and SSH                            |
+| `./dev desktop-test`   | Rebuild and run Electron under Playwright. Set `CAPTURE=1` to save screenshots in `release/`.                             |
+| `./dev npm run build`  | Rebuild the renderer, main process, preload and utility process into `dist/`                                              |
 
-Each desktop scenario has its own Electron profile, temporary repository and model server. For a focused run on the current build, use `./dev desktop-test conversation` or `./dev desktop-test retries`. Other suites are `controls`, `workspace`, `customization`, `task` and `scrolling`. Run `./dev npm run build` first after changing the application.
+Each desktop scenario has its own Electron profile, temporary repository and model server. For a focused run on the current build, use `./dev desktop-test conversation` or `./dev desktop-test retries`. Other suites are `controls`, `workspace`, `customization`, `task`, `delegation` and `scrolling`. Run `./dev npm run build` first after changing the application.
 
 The Docker verification and desktop runs disable external networking inside the test container. They use a loopback model server, a disposable Git repository and a stubbed folder picker. The Playwright launcher disables Chromium sandboxing on Linux. Test ordinary sandboxed startup separately.
 
@@ -37,7 +37,7 @@ Add MCP servers, skills, rules and workflows under [extensions/](extensions/READ
 
 ## Packaging
 
-The package version in `package.json` supplies the sidebar label and installer names. Keep the lockfile in sync. The build writes to the ignored `release/` directory.
+The package version in `package.json` supplies the version label and installer names. Keep the lockfile in sync. A different version resets per-user app data on first launch. Always use disposable profiles for upgrade testing. The build writes to the ignored `release/` directory.
 
 **Ubuntu x64** — After `./dev verify`, run the following to build the Debian package and exercise the installed application.
 
@@ -57,7 +57,7 @@ npm run win
 ./packaging/test-windows.ps1
 ```
 
-The Windows test checks the installer manifest, local installation path, app version, a workflow, the installed stdio MCP server, editing and retrying a prompt, and the PowerShell terminal. The Windows suite covers fewer scenarios than the Linux suite.
+The Windows test checks the installer manifest, local installation path, app version, profile reset, workflows, both bundled MCP servers, delegated tasks, jobs, file links, prompt edits, retries and PowerShell. The Windows suite covers fewer scenarios than the Linux suite.
 
 On both platforms, `packaging/check.cjs` validates the version, compares built files with their copies inside `app.asar`, checks for unexpected files and verifies the native terminal module.
 
@@ -65,7 +65,7 @@ On both platforms, `packaging/check.cjs` validates the version, compares built f
 
 1. Update the version in both package files, the user guide and the matching `docs/releases/<version>.md` notes. Run `./dev verify` and `./dev npm audit --omit=dev`. See [validation](docs/validation.md) for manual coverage.
 2. Merge into `main` and wait for both jobs in [CI](.github/workflows/ci.yml) to pass on that exact commit. Branch pushes, pull requests and manual dispatches trigger CI. The Windows and Ubuntu artifacts expire after seven days.
-3. Tag that commit with the package version prefixed by `v` and push the tag. The [release workflow](.github/workflows/release.yml) checks the tag and release notes, locates the successful main push build and verifies its artifacts. It publishes the tested EXE, DEB and combined `SHA256SUMS` to GitHub Releases, downloads them and verifies the published hashes. This step requires a token with Actions read and contents write access, supplied by GitHub Actions.
+3. Tag that commit with the package version prefixed by `v` and push the tag. The [release workflow](.github/workflows/release.yml) checks the tag and release notes, locates the successful main push build and verifies its artifacts. Use a plain version such as `v2.0.0` for a stable release. Alpha, beta and rc tags produce prereleases. It publishes the tested EXE, DEB and combined `SHA256SUMS` to GitHub Releases, downloads them and verifies the published hashes. This step requires a token with Actions read and contents write access, supplied by GitHub Actions.
 4. Confirm the release workflow passed and check the release page. Packages are unsigned. Signing changes the hashes, so generate fresh checksums for any internally signed copies.
 
 For local builds, archive the installers by version if needed. Old unpacked builds and downloaded builder tools in `.build-cache/` can be regenerated. Keep the Electron data directory separate from build output.

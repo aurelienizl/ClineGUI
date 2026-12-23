@@ -228,3 +228,35 @@ desktop(
     if (process.env.CAPTURE) await page.screenshot({ path: 'release/compaction.png' })
   },
 )
+
+desktop(
+  'OpenAI Responses uses the native SDK endpoint and clears credentials when switching',
+  async ({ page, click, send, ready, server }) => {
+    await click('Settings')
+    await page.getByLabel('API format').selectOption('openai-native')
+    const url = page.getByPlaceholder('https://server.example/v1')
+    assert.equal(await url.inputValue(), 'https://api.openai.com/v1')
+    assert.equal(await page.getByLabel('Header name').count(), 0)
+    const key = page.getByPlaceholder('Optional')
+    assert.equal(await key.inputValue(), '')
+    await url.fill(server.url)
+    await key.fill('dummy')
+    await click('Save settings')
+    server.tool('read_files', { files: [{ path: 'hello.md' }] })
+    await send('Test native API')
+    await ready()
+    const request = server.requests.at(-1)
+    assert.equal(server.requests.length, 2)
+    assert.ok(
+      request.input.some(
+        (item) =>
+          item.type === 'function_call_output' && JSON.stringify(item.output).includes('# Hello'),
+      ),
+    )
+    assert.equal(request.store, false)
+    assert.ok(Array.isArray(request.input))
+    assert.ok(request.tools.some((t) => t.name === 'read_files'))
+    assert.equal(server.headers.at(-1).authorization, 'Bearer dummy')
+    await page.locator('article').filter({ hasText: 'Responses ready' }).waitFor()
+  },
+)

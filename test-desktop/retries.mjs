@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { desktop } from './fixture.mjs'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -40,7 +40,10 @@ desktop(
     await failed.getByRole('button', { name: 'Retry' }).waitFor()
     assert.match(await failed.textContent(), /503/)
     assert.doesNotMatch(await failed.textContent(), /dummy|alpha-private/)
-    await failed.locator('summary').click()
+    await failed
+      .getByText(/HTTP 503/)
+      .first()
+      .waitFor()
     if (process.env.CAPTURE) await page.screenshot({ path: 'release/request-error.png' })
     await click('New task')
     await page.locator('.task .nav').filter({ hasText: 'Recover after rate limiting' }).click()
@@ -135,10 +138,20 @@ desktop('interrupted streams and dropped requests', async ({ page, click, server
 desktop(
   'retry before session start sends original request once and keeps new draft',
   async ({ page, server, prompt, ready, send, click, library }) => {
+    await click('Task memory')
+    await page.locator('dialog summary').first().click()
+    await page.getByLabel('Task instructions').fill('Keep the draft through retry')
+    await click('Save changes')
     const original = '/workflow missing-flow explain the test'
     await send(original)
     await page.getByRole('button', { name: 'Retry' }).waitFor()
     assert.equal(server.requests.length, 0)
+    const tasks = join(library, 'task-data')
+    const staged = await readdir(tasks).catch((e) => {
+      if (e.code !== 'ENOENT') throw e
+      return []
+    })
+    assert.deepEqual(staged, [])
     await prompt.fill('a different draft')
     await mkdir(join(library, 'workflows'), { recursive: true })
     await writeFile(join(library, 'workflows', 'missing-flow.md'), 'A fresh workflow.')
@@ -149,6 +162,8 @@ desktop(
     assert.equal(await page.locator('.user').count(), 1)
     assert.equal(await page.getByRole('button', { name: 'Retry' }).count(), 0)
     assert.match(JSON.stringify(server.requests[0].messages), /A fresh workflow/)
+    assert.match(JSON.stringify(server.requests[0].messages), /Keep the draft through retry/)
+    assert.equal((await readdir(tasks)).length, 1)
   },
 )
 

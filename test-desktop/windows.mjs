@@ -21,9 +21,12 @@ test(
     })
     await mkdir(join(folder, '.cline', 'workflows'), { recursive: true })
     await writeFile(join(folder, '.cline', 'workflows', 'check.md'), 'Check the installed runtime.')
+    const profile = join(root, 'profile')
+    await mkdir(profile)
+    await writeFile(join(profile, 'settings.json'), 'unversioned profile')
     app = await _electron.launch({
       executablePath: process.env.GUI_BINARY,
-      args: ['--user-data-dir=' + join(root, 'profile')],
+      args: ['--user-data-dir=' + profile],
     })
     const page = await app.firstWindow()
     page.setDefaultTimeout(20000)
@@ -35,6 +38,7 @@ test(
       .locator('.brand')
       .getByText('v' + pkg.version, { exact: true })
       .waitFor()
+    assert.equal(await readFile(join(profile, 'profile-version'), 'utf8'), pkg.version)
     await click('Set up model')
     await page.getByPlaceholder('https://server.example/v1').fill(server.url)
     await page.getByPlaceholder('Model ID').fill('test')
@@ -106,14 +110,20 @@ test(
     await page.getByRole('button', { name: 'Send', exact: true }).waitFor()
     assert.match(JSON.stringify(server.requests.at(-2).messages), /Windows task marker 381/)
     for (const action of ['init', 'compile']) {
-      server.tool('typst__typst_' + action, { path: 'équipe.typ' })
+      server.tool('typst__typst_' + action, { path: 'équipe.md' })
       await page.getByLabel('Prompt', { exact: true }).fill('Document ' + action)
       await click('Send')
       await click('Approve')
       await page.getByRole('button', { name: 'Send', exact: true }).waitFor()
     }
     assert.equal((await readFile(join(folder, 'équipe.pdf'))).subarray(0, 5).toString(), '%PDF-')
-    await page.getByTitle('Toggle terminal').click()
+    server.stream(['[Edit the source](équipe.md#L3)'], 0)
+    await page.getByLabel('Prompt', { exact: true }).fill('Link the report')
+    await click('Send')
+    await click('Edit the source')
+    await page.getByText('Ln 3, Col 1', { exact: true }).waitFor()
+    await click('Close editor')
+    await click('Open terminal')
     await page.locator('.xterm-helper-textarea').waitFor()
     await page.keyboard.type('Set-Content -Path proof.txt -Value terminal-ready')
     await page.keyboard.press('Enter')

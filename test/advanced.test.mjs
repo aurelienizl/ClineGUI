@@ -8,7 +8,13 @@ import { observeRequests } from '../src/runtime/requests.ts'
 
 function config(advanced) {
   return turnConfig({
-    profile: { model: 'main', planModel: 'plan', url: 'http://example.test/v1', advanced },
+    profile: {
+      provider: 'openai-compatible',
+      model: 'main',
+      planModel: 'plan',
+      url: 'http://example.test/v1',
+      advanced,
+    },
     key: 'dummy',
     headers: { 'x-test': 'value' },
     mode: 'plan',

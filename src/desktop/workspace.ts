@@ -1,6 +1,7 @@
+import { imageFile, parseCitation, pdfFile, type Citation } from '../shared/citation.ts'
 import { writeAtomic } from '../shared/atomic-write.ts'
 import { readFile, readdir, realpath, stat } from 'node:fs/promises'
-import { isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { createWriteQueue } from '../shared/write-queue.ts'
 import type { Commands, Entry } from '../shared/api'
 
@@ -13,6 +14,39 @@ async function resolveEntry(folder: string, path: string) {
   if (isAbsolute(fromRoot) || fromRoot === '..' || fromRoot.startsWith('..' + sep))
     throw Error('Open the containing folder as a workspace to edit this file.')
   return target
+}
+
+// Only this path can hand a model-provided destination to the system viewer.
+export async function openCitation(
+  folder: string,
+  href: string,
+  openPath: (target: string) => Promise<string>,
+): Promise<Citation | null> {
+  const citation = parseCitation(href)
+  if (!citation) throw Error('Use a workspace-relative file link.')
+  const { path, range } = citation
+  const target = await resolveEntry(folder, path).catch((error) => {
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR')
+      throw Error('File not found in workspace: ' + path)
+    throw error
+  })
+  const info = await stat(target)
+  if (!info.isDirectory()) {
+    if (!info.isFile() || path.endsWith('/')) throw Error('Expected a regular file or folder.')
+    if (!imageFile.test(path) && !pdfFile.test(path)) {
+      checkSize(info.size)
+      return { path: relative(folder, target), range }
+    }
+    if (
+      extname(target).toLowerCase() !== extname(path).toLowerCase() ||
+      (process.platform !== 'win32' && info.mode & 0o111)
+    )
+      throw Error('Cannot open this file in an external viewer.')
+  }
+  if (range) throw Error('Line links require a text file.')
+  const problem = await openPath(target)
+  if (problem) throw Error('Could not open ' + path + ' with the system viewer.')
+  return null
 }
 
 export async function listEntries(folder: string, path: string): Promise<Entry[]> {

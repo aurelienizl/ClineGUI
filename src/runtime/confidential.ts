@@ -15,7 +15,7 @@ export function privatePath(path: string) {
     )
 }
 
-// Protect the OpenAI-compatible message body at the last boundary, including
+// Protect both OpenAI request formats at the last boundary, including
 // resumed history, tool results and summaries. Leave the transport auth intact.
 export function modelGuard(turn: RuntimeTurn, send = fetch) {
   const values = [
@@ -44,13 +44,24 @@ export function modelGuard(turn: RuntimeTurn, send = fetch) {
     return safe === text ? text : safe + '\n' + warning
   }
   const guarded: typeof fetch = (input, init) => {
+    // Match discovery. A redirect could forward the prompt and custom headers elsewhere.
+    init = { ...init, redirect: 'error' }
     if (typeof init?.body !== 'string') return send(input, init)
     const raw = init.body
-    if (!containsCredential(raw) && !literals.some((value) => raw.includes(value)))
+    const native = turn.profile?.provider === 'openai-native'
+    if (!native && !containsCredential(raw) && !literals.some((value) => raw.includes(value)))
       return send(input, init)
     const body = JSON.parse(raw)
-    if (!Array.isArray(body.messages)) return send(input, init)
-    for (const message of body.messages) {
+    if (native) body.store = false
+    if (typeof body.instructions === 'string') body.instructions = mask(body.instructions)
+    if (typeof body.input === 'string') body.input = mask(body.input)
+    const items = Array.isArray(body.input) ? body.input : (body.messages ?? [])
+    for (const message of items) {
+      if (typeof message.output === 'string') message.output = mask(message.output)
+      if (Array.isArray(message.output))
+        for (const part of message.output) if (typeof part.text === 'string') part.text = mask(part.text)
+      if (typeof message.arguments === 'string' && mask(message.arguments) !== message.arguments)
+        message.arguments = JSON.stringify({ warning })
       if (typeof message.content === 'string') {
         message.content = mask(message.content)
         if (message.role === 'system' && message.content === warning)

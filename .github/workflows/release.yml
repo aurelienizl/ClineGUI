@@ -24,7 +24,7 @@ jobs:
         run: |
           set -euo pipefail
           version=$(jq -er .version package.json)
-          [[ "$GITHUB_REF_NAME" == "v$version" && "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$GITHUB_REF_NAME" == "v$version" && "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$ ]]
           notes="docs/releases/$version.md"
           test -s "$notes"
           run=$(gh run list --workflow ci.yml --branch main --event push --commit "$(git rev-parse HEAD)" \
@@ -41,7 +41,9 @@ jobs:
           done
           mv "windows/$exe" "ubuntu/$deb" .
           sha256sum "$exe" "$deb" > SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "ClineGUI $GITHUB_REF_NAME" \
+          flags=()
+          if [[ "$version" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" "${flags[@]}" --verify-tag --title "ClineGUI $GITHUB_REF_NAME" \
             --notes-file "$notes" "$exe" "$deb" SHA256SUMS
           gh release download "$GITHUB_REF_NAME" --dir published
           cmp SHA256SUMS published/SHA256SUMS
