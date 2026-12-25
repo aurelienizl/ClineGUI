@@ -1,4 +1,5 @@
 import type { AgentTool, ToolExecutors } from '@cline/sdk'
+import { codingStyleTool } from './coding-style'
 import { expansionHook } from './expansion'
 import { type Jobs, outputHooks, taskTools } from './jobs'
 import { memoryHooks, notebookTools } from './notebook'
@@ -41,7 +42,7 @@ export function turnTools({
       mcpTools.map((t) => t.name),
     ),
   }
-  const shared = [sleepTool, ...taskTools(store, jobs, act), ...mcpTools]
+  const shared = [codingStyleTool(store.folder), sleepTool, ...taskTools(store, jobs, act), ...mcpTools]
   const extraTools: AgentTool[] = [...shared, ...notebookTools(store, notes, act, notify)]
   extraTools.push(
     delegationTool({ ...delegation, config, toolPolicies, store, shared, toolExecutors, hooks }),

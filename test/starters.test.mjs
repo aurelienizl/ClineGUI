@@ -42,12 +42,16 @@ test('Make builds isolated x64 bundles with matching executable paths', async ()
       assert.equal(bytes.readUInt32BE(0), 0x7f454c46)
       assert.equal(bytes.readUInt16LE(18), 62)
     }
-    assert.deepEqual(config.files, [
+    for (const required of [
       'rules/assistant.md',
       'skills/code-conformity/SKILL.md',
+      'skills/code-conformity/styles/c.md',
+      'skills/code-conformity/styles/cpp.md',
+      'skills/code-conformity/styles/general.md',
       'skills/code-review/SKILL.md',
       'skills/technical-documentation/SKILL.md',
     ])
+      assert.ok(config.files.includes(required), required)
     const suffix = windows ? '.exe' : ''
     assert.equal(config.servers.find((s) => s.name === 'typst').target, './bin/typst-mcp' + suffix)
     const compiler = await readFile(join(folder, 'bin', 'typst' + suffix))

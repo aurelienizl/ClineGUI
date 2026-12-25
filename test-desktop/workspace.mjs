@@ -330,3 +330,61 @@ desktop(
     await page.locator('.cm-content').getByText('# Hello').waitFor()
   },
 )
+
+desktop(
+  'proxy PAC routes discovery and both streaming APIs with the configured headers',
+  async ({ page, click, server, send, ready }) => {
+    await click('Set up model')
+    await page.getByPlaceholder('https://server.example/v1').fill('http://model.invalid/v1')
+    await click('Add header')
+    await page.getByPlaceholder('Header name').fill('X-Tenant')
+    await page.getByPlaceholder('Header value').fill('alpha-private')
+    await page.getByText('2 models available').waitFor()
+    await page.getByTitle('Use test for Act').click()
+    await click('Save settings')
+    await click('Open folder')
+    await page.locator('main .crumb:enabled').waitFor()
+    await send('Test proxied chat')
+    await page.getByText('Hello developer', { exact: true }).waitFor()
+    assert.ok(server.proxied.includes('http://model.invalid/v1/models'))
+    assert.equal(server.models.at(-1).authorization, undefined)
+    assert.equal(server.proxied.at(-1), 'http://model.invalid/v1/chat/completions')
+    assert.equal(server.headers.at(-1)['x-tenant'], 'alpha-private')
+    assert.equal(server.headers.at(-1).authorization, undefined)
+
+    await ready()
+    await click('Settings')
+    await page.getByLabel('API format').selectOption('openai-native')
+    await page.getByPlaceholder('https://server.example/v1').fill('http://model.invalid/v1')
+    await page.getByPlaceholder('Optional').fill('dummy')
+    await click('Add header')
+    await page.getByPlaceholder('Header name').fill('X-Tenant')
+    await page.getByPlaceholder('Header value').fill('alpha-private')
+    await page.getByText('2 models available').waitFor()
+    assert.equal(server.models.at(-1).authorization, 'Bearer dummy')
+    await click('Save settings')
+    await click('New task')
+    await send('Test proxied Responses')
+    await page.getByText('Responses ready', { exact: true }).waitFor()
+    assert.equal(server.proxied.at(-1), 'http://model.invalid/v1/responses')
+    assert.equal(server.headers.at(-1)['x-tenant'], 'alpha-private')
+    assert.equal(server.headers.at(-1).authorization, 'Bearer dummy')
+
+    // A denied HTTPS tunnel should identify the proxy, not blame the model key.
+    const discover = (url) =>
+      page.evaluate(
+        (url) =>
+          window.desktop.call('models', {
+            url,
+            id: 'check',
+            headers: [{ name: 'X-Tenant', value: 'alpha-private' }],
+          }),
+        url,
+      )
+    await assert.rejects(discover('https://model.invalid/v1'), /through the proxy/)
+    assert.equal(server.proxied.at(-1), 'model.invalid:443')
+    await assert.rejects(discover('http://model.invalid/redirect'), /redirected/)
+    assert.ok(!server.proxied.includes('http://model.invalid/forwarded'))
+  },
+  { fresh: true, proxy: true },
+)

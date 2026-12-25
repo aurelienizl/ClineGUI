@@ -13,6 +13,7 @@ desktop('Plan mode tools and headers', async ({ page, server, send }) => {
   for (const name of [
     'read_files',
     'search_codebase',
+    'coding_style',
     'sleep',
     'notebook_read',
     'variables_read',

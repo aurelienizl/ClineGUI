@@ -8,6 +8,7 @@ const tools = {
   spawn_agent: 'delegate',
   read_files: 'read',
   search_codebase: 'read',
+  coding_style: 'read',
   sleep: 'read',
   job_start: 'write',
   job_cancel: 'write',

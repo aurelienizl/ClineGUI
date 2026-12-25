@@ -110,3 +110,24 @@ test('gateway diagnostics ignore oversized data, malformed JSON and normal model
     assert.equal(monitor.describe('test'), 'test')
   }
 })
+
+test('model connection diagnostics classify proxy, DNS and trust failures without quoting the request', async () => {
+  for (const [code, expected] of [
+    ['ERR_PROXY_CONNECTION_FAILED', /proxy/],
+    ['ERR_TUNNEL_CONNECTION_FAILED', /proxy/],
+    ['ERR_CERT_AUTHORITY_INVALID', /trusted certificates/],
+    ['ERR_NAME_NOT_RESOLVED', /resolve/],
+    ['ERR_PROXY_AUTH_REQUESTED', /sign-in/],
+  ]) {
+    const monitor = observeRequests(
+      () => {},
+      async () => {
+        throw Error('net::' + code + ' private-url')
+      },
+    )
+    await assert.rejects(monitor.fetch('url'))
+    const text = monitor.describe('Provider returned error')
+    assert.match(text, expected)
+    assert.doesNotMatch(text, /private-url/)
+  }
+})

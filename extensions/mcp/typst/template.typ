@@ -73,11 +73,34 @@ For each step specify the responsible role, action, acceptance criterion and rec
   [02], [Operations reviews the handover.], [All mandatory checks have recorded outcomes.], [Review pending],
 )
 
+#let stage(label) = block(width: 100%, fill: pale, inset: 7pt, radius: 2pt, align(center, label))
+#figure(
+  grid(columns: (1fr, 22pt, 1fr, 22pt, 1fr), align: center + horizon,
+    stage[Inspect], [→], stage[Review], [→], stage[Decide]),
+  caption: [Handover sequence],
+)
+
 = Verification and traceability
 #register((20%, 1fr, 24%, 18%), ([Requirement], [Verification method], [Evidence], [Result]),
   [REQ-01], [Compare baseline identifiers at step 01.], [Pending], [Open],
   [REQ-02], [Review acceptance records at step 02.], [Pending], [Open],
 )
+
+#let bar(label, count) = grid(columns: (24%, 1fr, 8%), gutter: 8pt, align: left + horizon,
+  label, block(width: count * 10%, height: 8pt, fill: teal), str(count))
+#figure(
+  stack(dir: ttb, spacing: 5pt, bar([Accepted], 8), bar([Pending], 2)),
+  caption: [Example checks out of ten. Replace with verified counts.],
+)
+
+= Handover form
+#let field(label) = block(above: 13pt, width: 100%)[
+  #strong(label) #h(5pt) #box(width: 1fr, line(length: 100%, stroke: 0.6pt + navy))
+]
+#field[Equipment ID]
+#grid(columns: (12pt, 1fr), gutter: 5pt,
+  square(size: 10pt, stroke: 0.8pt + teal), [All required checks have recorded outcomes.])
+#field[Decision and date]
 
 = Deviations and recovery
 Record the discrepancy, affected requirement and decision owner. Suspend handover.

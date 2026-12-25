@@ -1,3 +1,4 @@
+import { modelFetch } from '../shared/model-fetch'
 import { credentialWarning } from '../shared/credentials'
 import { modelGuard, privatePath } from './confidential'
 import { mcpPrompt } from './prompt'
@@ -115,7 +116,7 @@ const core = await ClineCore.create({
   backendMode: 'local',
   clientName: 'ClineGUI',
   automation: false,
-  fetch: (input, init) => (requests?.fetch ?? fetch)(input, init),
+  fetch: (input, init) => (requests?.fetch ?? modelFetch)(input, init),
   logger: {
     debug() {},
     log(_message, meta) {
@@ -150,7 +151,7 @@ async function run(input: RuntimeTurn) {
   const sessionId = input.sessionId ?? randomUUID()
   const servers = createTurnServers(cache, sessionId)
   secrets = [input.key, ...Object.values(input.headers), ...input.servers.flatMap(serverValues)]
-  const { send, mask } = modelGuard(input)
+  const { send, mask } = modelGuard(input, modelFetch)
   requests = observeRequests(
     (event) => {
       if (!cancelled) activity.emit(event)

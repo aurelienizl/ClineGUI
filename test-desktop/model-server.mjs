@@ -8,17 +8,35 @@ export async function startModelServer(t) {
   const requests = []
   const headers = []
   const models = []
+  const proxied = []
   let modelFailures = 0
   let failure
   const replies = []
   const server = createServer(async (req, res) => {
+    if (req.url === '/proxy.pac') {
+      res.setHeader('content-type', 'application/x-ns-proxy-autoconfig')
+      res.end(
+        'function FindProxyForURL(url, host) { return host === "model.invalid" ? "PROXY 127.0.0.1:' +
+          server.address().port +
+          '" : "DIRECT" }',
+      )
+      return
+    }
+    if (req.url.startsWith('http://model.invalid/')) {
+      proxied.push(req.url)
+      req.url = new URL(req.url).pathname
+    }
+    if (req.url === '/redirect/models') {
+      res.writeHead(307, { location: '/forwarded' })
+      return res.end()
+    }
     if (req.url === '/mcp') return mcp(req, res)
     if (req.method === 'GET') {
       models.push(req.headers)
       if (
         req.url !== '/v1/models' ||
         req.headers['x-tenant'] !== 'alpha-private' ||
-        req.headers.authorization !== 'Bearer dummy'
+        (req.headers.host !== 'model.invalid' && req.headers.authorization !== 'Bearer dummy')
       ) {
         res.writeHead(401)
         res.end()
@@ -144,6 +162,10 @@ export async function startModelServer(t) {
     }
     res.end('data: [DONE]\n\n')
   })
+  server.on('connect', (req, socket) => {
+    proxied.push(req.url)
+    socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n')
+  })
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   t.after(() => server.close())
@@ -152,6 +174,7 @@ export async function startModelServer(t) {
     requests,
     headers,
     models,
+    proxied,
     failDiscovery(count) {
       modelFailures = count
     },
@@ -162,6 +185,8 @@ export async function startModelServer(t) {
       message = 'The service is temporarily unavailable.',
       metadata,
     ) {
+      // Chromium can retry a stale keep-alive socket internally. Drop a fresh request here.
+      if (!status) server.closeIdleConnections()
       failure = { status, remaining, delay, message, metadata }
     },
     tool(name, ...inputs) {

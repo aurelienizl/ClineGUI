@@ -45,8 +45,8 @@ func tool(name, description string) object {
 
 func main() {
 	tools := []object{
-		tool("typst_init", "Create an editable A4 industrial template. Prefer a .md file for simple Markdown. Never replaces existing files."),
-		tool("typst_compile", "Compile a simple Markdown (.md) or self-contained Typst (.typ) document to a new sibling PDF using embedded fonts. No external files or packages. Returns the actual PDF path."),
+		tool("typst_init", "Start every new document or PDF here. Use report.md. Returns the editable A4 example including diagrams, charts and printable forms. Edit the same file before compiling. Never overwrites."),
+		tool("typst_compile", "Finish a document by passing the edited source path, e.g. report.md, never the PDF path. Creates a new sibling PDF offline. Use the returned filename. No external assets or packages."),
 	}
 	mcp.Serve(context.Background(), "typst-mcp", "1", tools, run)
 }
@@ -58,7 +58,7 @@ func run(ctx context.Context, name string, raw json.RawMessage) (string, bool) {
 	}
 	ext := filepath.Ext(args.Path)
 	if ext != ".md" && ext != ".typ" {
-		return "Choose a .md or .typ file.", true
+		return "Pass the editable source path, for example report.md. The compiler chooses the PDF name.", true
 	}
 	root, err := os.OpenRoot(os.Getenv("CLINEGUI_WORKSPACE"))
 	if err != nil {
@@ -74,7 +74,7 @@ func run(ctx context.Context, name string, raw json.RawMessage) (string, bool) {
 		if save(root, path, starter) != nil {
 			return "Choose a new " + ext + " name in an existing writable workspace directory.", true
 		}
-		return "Created " + path, false
+		return "Created " + filepath.ToSlash(path) + "\nNext, use editor to adapt this source. Replace sample data and remove unused examples. Then call typst_compile with the same path.\n\n" + string(starter), false
 	}
 	info, err := root.Lstat(path)
 	const limit = 2 << 20
@@ -107,7 +107,11 @@ func run(ctx context.Context, name string, raw json.RawMessage) (string, bool) {
 		if err != nil {
 			break
 		}
-		return "Compiled " + target, false
+		result := "Compiled " + filepath.ToSlash(target) + "\nLink this PDF and its source " + filepath.ToSlash(path) + "."
+		if bytes.Equal(source, markdownTemplate) || bytes.Equal(source, template) {
+			result += " This is the unchanged example. For a real document edit the source before compiling again."
+		}
+		return result, false
 	}
 	return "Cannot create a new PDF beside the source.", true
 }
@@ -137,6 +141,16 @@ func (b *limited) Write(p []byte) (int, error) {
 }
 
 var location = regexp.MustCompile(":[0-9]+:[0-9]+")
+
+// Only return fixed hints and the input line number. Compiler diagnostics can
+// include source text and private build paths.
+var markdownError = regexp.MustCompile(`panicked with: MD-([0-9]+)-(flow|bars|field|table)\b`)
+var hints = map[string]string{
+	"flow":  "Use 2 to 5 steps, e.g. @flow Review | Inspect | Decide",
+	"bars":  "Use 1 to 8 labels with nonnegative numbers, e.g. @bars Checks | Open=2 | Closed=8",
+	"field": "Give the blank line a label, e.g. @field Equipment ID",
+	"table": "Use outer pipes and the same number of columns in each row, including the separator.",
+}
 
 func compile(parent context.Context, source []byte, markdown bool) ([]byte, string) {
 	exe, err := os.Executable()
@@ -177,7 +191,10 @@ func compile(parent context.Context, source []byte, markdown bool) ([]byte, stri
 			return nil, "Compilation cancelled or timed out."
 		}
 		if markdown {
-			return nil, "Markdown build failed. Check table column counts, UTF-8 encoding and output size."
+			if match := markdownError.FindStringSubmatch(diagnostic.data.String()); match != nil {
+				return nil, "Markdown line " + match[1] + ". " + hints[match[2]]
+			}
+			return nil, "Markdown build failed. Check UTF-8 encoding, table structure and output size."
 		}
 		if loc := location.FindString(diagnostic.data.String()); loc != "" {
 			return nil, "Typst error at line:column " + loc[1:] + ". Check syntax and use only self-contained content."

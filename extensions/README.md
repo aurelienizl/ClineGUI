@@ -52,8 +52,31 @@ The [bridge](mcp/typst/main.go) runs the adjacent [Typst 0.15.1 compiler](https:
 
 The installed app passes the selected folder to the bundled bridge as `CLINEGUI_WORKSPACE`. When running the standalone bridge set that variable yourself. Both Act tools take a path relative to that folder, for example `{"path":"report.md"}`.
 
-- `typst_init` creates an [A4 Markdown template](mcp/typst/template.md) or a [native Typst template](mcp/typst/template.typ) in an existing directory. Edit the new source in the workspace.
-- `typst_compile` accepts a single regular source file up to 2 MiB. For Markdown, the [fixed layout](mcp/typst/markdown.typ) reads the document as plain text in a private temporary directory. It supports headings up to level three, bullets, plain paragraphs and pipe tables with outer pipes and a separator row. Inline markup stays literal. For `.typ`, the compiler reads the source from stdin with an empty project root. Both paths use isolated package paths and embedded fonts. Use self-contained documents. The bridge limits compilation to 30 seconds and PDF output to 32 MiB. The result names a new sibling PDF, adding a numeric suffix on conflict. Diagnostics report positions without echoing source.
+1. Call `typst_init` once for a new document. It creates the [A4 Markdown example](mcp/typst/template.md) and returns its content. For a revision, read the existing source instead.
+2. Edit the same file. Replace sample data, remove unused sections and leave unverified decisions open. Use headings through level three, plain paragraphs, numbered steps, bullets and pipe tables. Include a header, separator and outer pipes. One physical line represents one table row.
+3. Call `typst_compile` on the source. Fix any reported line and compile again. Use the actual PDF path in the result. Builds never overwrite an existing file.
+
+Put each example on its own Markdown line. The [layout](mcp/typst/markdown.typ) draws figures directly, without images, packages or scripts.
+
+| Element        | Markdown                                     | Behavior                                                                          |
+| -------------- | -------------------------------------------- | --------------------------------------------------------------------------------- |
+| Process figure | `@flow Release \| Check \| Approve \| Issue` | Caption followed by two to five steps                                             |
+| Bar chart      | `@bars Checks \| Open=2 \| Closed=8`         | Caption followed by one to eight nonnegative numbers. The largest sets the scale. |
+| Writing line   | `@field Equipment ID`                        | Labeled blank for handwriting                                                     |
+| Checkbox       | `- [ ] Pending` or `- [x] Done`              | Printable box with an optional mark                                               |
+| Page break     | `@page`                                      | Start the form or appendix on a fresh page                                        |
+
+The PDF forms are for printing. Inline markup stays literal. For custom layouts initialize the [native template](mcp/typst/template.typ) using a `.typ` name. Markdown is inert data. Native Typst runs from stdin with an empty project root. Both paths use embedded fonts and isolated package paths. The limits are 2 MiB per regular source, 30 seconds per compilation and 32 MiB per PDF. Errors include fixed repair hints without echoing document contents.
+
+## Coding styles
+
+The read-only SDK tool `coding_style` lists language IDs with `{}`. A call with `{"language":"cpp"}` reads `general.md` and `cpp.md`. Both Plan and Act support it, including delegated reviews. The tool reads the directory on each call, labels global and workspace guides separately and reports gaps. Raise any conflict with the standards owner.
+
+- **Distribution** — Replace the [starter guides](skills/code-conformity/styles/) or add files in `extensions/skills/code-conformity/styles/` before building. Use one Markdown file per language and stable rule IDs. The included rules are editable examples.
+- **Installed profile** — Edit `cline/skills/code-conformity/styles/` under the [local profile](../README.md#local-data). Back up changes before upgrading.
+- **Project** — Add `.cline/skills/code-conformity/styles/<language>.md` inside the workspace. Changes take effect at the next lookup without a restart.
+
+Use lowercase letters, digits, hyphens and underscores, starting with a letter or digit. Use `cpp.md` for C++ and `general.md` for language-independent rules. Each file can contain up to 256 KiB. Linked files and directories are excluded. Guides may be sent to the configured model. Include only approved material.
 
 ## SSH
 

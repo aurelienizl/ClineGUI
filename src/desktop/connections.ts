@@ -1,4 +1,5 @@
 import { validateHeaderName, validateHeaderValue } from 'node:http'
+import { connectionIssue } from '../shared/errors.ts'
 import { isOpenAI } from '../shared/profiles.ts'
 import { isTransient, retryAfter } from '../shared/retry.ts'
 import type { Connection } from '../shared/api'
@@ -55,6 +56,7 @@ let discovery: AbortController | undefined
 export async function discoverModels(
   url: string,
   { key, headers }: ReturnType<typeof resolveCredentials>,
+  request = fetch,
 ) {
   discovery?.abort()
   const controller = (discovery = new AbortController())
@@ -64,17 +66,21 @@ export async function discoverModels(
     key && !headers.authorization ? { ...headers, authorization: 'Bearer ' + key } : headers
   let response: Response
   try {
-    response = await fetch(endpoint, {
+    response = await request(endpoint, {
       headers: requestHeaders,
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
       redirect: 'error',
     })
   } catch (error) {
     if (controller.signal.aborted) throw error
+    const issue = connectionIssue(error)
+    if (issue) throw Error(issue)
     return { error: 'Could not connect to the model server' }
   }
   if (!response.ok) {
     await response.body?.cancel()
+    if (response.status === 407)
+      throw Error('Proxy authentication required (HTTP 407). Check your system sign-in.')
     const error = 'HTTP ' + response.status
     if (isTransient(response.status)) return { error, delay: retryAfter(response.headers) }
     throw Error(error)

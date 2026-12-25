@@ -232,8 +232,19 @@ desktop(
       await ready()
       return server.requests.at(-1).messages.findLast((m) => m.role === 'tool').content
     }
-    assert.match(await call('init', 'report.md'), /Created report.md/)
-    assert.match(await call('compile', 'report.md'), /Compiled report.pdf/)
+    const starter = await call('init', 'report.md')
+    assert.match(starter, /Created report.md/)
+    for (const token of ['@flow', '@bars', '@field', '- [ ]', '@page'])
+      assert.ok(starter.includes(token), token)
+    const system = server.requests.at(-1).messages.find((m) => m.role === 'system').content
+    assert.match(system, /For every document or PDF use the Typst MCP/)
+    assert.match(system, /typst__typst_init.*report.md/s)
+    assert.match(system, /typst__typst_compile/)
+    assert.match(await call('compile', 'report.md'), /Compiled report.pdf.*unchanged example/s)
+    await writeFile(join(folder, 'report.md'), '# Review\n\n@bars Status | Open=private-fixture')
+    const diagnostic = await call('compile', 'report.md')
+    assert.match(diagnostic, /Markdown line 3.*@bars/)
+    assert.doesNotMatch(diagnostic, /private-fixture/)
     await writeFile(
       join(folder, 'report.md'),
       '# Trial\n\n#read("hello.md")\n\n- Engineering & QA: 2 < 3, 100%',
@@ -290,3 +301,16 @@ desktop(
     assert.match(await readFile(join(library, 'rules', 'assistant.md'), 'utf8'), /Safe engineering/)
   },
 )
+
+desktop('the conformity skill looks up scoped guides in Plan', async ({ page, server, send, ready }) => {
+  await page.locator('.switch button').first().click()
+  server.tool('coding_style', { language: 'cpp' })
+  await send('/skill code-conformity Review sample.cpp')
+  await ready()
+  const messages = server.requests.at(-1).messages
+  assert.match(messages.find((m) => m.role === 'system').content, /Look up the guides first/)
+  const result = messages.findLast((m) => m.role === 'tool').content
+  assert.match(result, /general\.md/)
+  assert.match(result, /cpp\.md/)
+  assert.doesNotMatch(result, /\bc\.md/)
+})

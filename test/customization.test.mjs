@@ -281,3 +281,35 @@ test('command prefixes distinguish commands, paths and parameters', async () => 
   assert.deepEqual(suggestions(entries, '/etc/project'), [])
   assert.equal(commandPrefix('/workflow publish with arguments').name, 'publish')
 })
+
+test('coding styles list dynamically and read only matching regular guides from each scope', async (t) => {
+  const { codingStyleTool } = await import('../src/runtime/coding-style.ts')
+  const root = await mkdtemp(join(tmpdir(), 'coding-styles-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const library = join(root, 'library')
+  const folder = join(root, 'project')
+  const styles = join('skills', 'code-conformity', 'styles')
+  const local = join(folder, '.cline', styles)
+  await mkdir(join(library, styles), { recursive: true })
+  await mkdir(local, { recursive: true })
+  await writeFile(join(library, styles, 'general.md'), 'General')
+  await writeFile(join(library, styles, 'cpp.md'), 'Global C++')
+  await writeFile(join(local, 'cpp.md'), 'Project C++')
+  await writeFile(join(root, 'outside.md'), 'Private')
+  await symlink(join(root, 'outside.md'), join(local, 'outside.md'))
+  const tool = codingStyleTool(folder, library)
+  const lookup = async (language) => (await tool.execute({ language })).output
+  assert.deepEqual(await lookup(), { available: ['cpp', 'general'], guides: [], missing: [] })
+  const cpp = await lookup('C++')
+  assert.deepEqual(cpp.guides.map((g) => g.text).sort(), ['General', 'Global C++', 'Project C++'])
+  assert.ok((await lookup('rust')).missing.length)
+  await writeFile(join(local, 'rust.md'), 'Rust conventions')
+  assert.deepEqual(
+    (await lookup('rust')).guides.map((g) => g.file),
+    ['general.md', 'rust.md'],
+  )
+  assert.doesNotMatch(JSON.stringify(await lookup('../../outside')), /Private/)
+  await rm(local, { recursive: true })
+  await symlink(root, local, 'dir')
+  assert.doesNotMatch(JSON.stringify(await lookup('outside')), /Private/)
+})

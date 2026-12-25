@@ -46,7 +46,14 @@ export function modelGuard(turn: RuntimeTurn, send = fetch) {
   const guarded: typeof fetch = (input, init) => {
     // Match discovery. A redirect could forward the prompt and custom headers elsewhere.
     init = { ...init, redirect: 'error' }
-    if (typeof init?.body !== 'string') return send(input, init)
+    // The SDK requires a key even for gateways authenticated by a custom header.
+    // Keep its placeholder local so chat and GET /models use the same credentials.
+    if (!turn.key && !turn.headers.authorization) {
+      const headers = new Headers(init.headers ?? (input instanceof Request ? input.headers : undefined))
+      headers.delete('authorization')
+      init.headers = headers
+    }
+    if (typeof init.body !== 'string') return send(input, init)
     const raw = init.body
     const native = turn.profile?.provider === 'openai-native'
     if (!native && !containsCredential(raw) && !literals.some((value) => raw.includes(value)))

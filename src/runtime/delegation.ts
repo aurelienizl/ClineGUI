@@ -1,4 +1,4 @@
-import { citationPrompt, safetyPrompt } from './prompt.ts'
+import { citationPrompt, documentPrompt, safetyPrompt } from './prompt.ts'
 import { randomUUID } from 'node:crypto'
 import {
   createBuiltinTools,
@@ -149,6 +149,8 @@ export function delegationTool({
           {
             task,
             systemPrompt:
+              documentPrompt(act) +
+              '\n' +
               safetyPrompt('parent') +
               '\n' +
               citationPrompt +

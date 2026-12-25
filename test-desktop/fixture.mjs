@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { mkdtemp, writeFile, rm } from 'node:fs/promises'
 
 // Each scenario owns its model, repository, Electron process and profile.
-export function desktop(name, run, { fresh = false } = {}) {
+export function desktop(name, run, { fresh = false, proxy = false } = {}) {
   test(name, { timeout: 75000 }, async (t) => {
     const folder = await mkdtemp(join(tmpdir(), 'clinegui-'))
     const profile = join(folder, '.git', 'profile')
@@ -32,7 +32,11 @@ export function desktop(name, run, { fresh = false } = {}) {
     async function launch() {
       app = await _electron.launch({
         executablePath: process.env.GUI_BINARY || 'node_modules/electron/dist/electron',
-        args: [...(process.env.GUI_BINARY ? [] : ['.']), '--user-data-dir=' + profile],
+        args: [
+          ...(process.env.GUI_BINARY ? [] : ['.']),
+          '--user-data-dir=' + profile,
+          ...(proxy ? ['--proxy-pac-url=' + new URL('/proxy.pac', server.url).href] : []),
+        ],
         timeout: 15000,
       })
       const page = await app.firstWindow()

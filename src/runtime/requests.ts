@@ -1,4 +1,5 @@
 import { STATUS_CODES } from 'node:http'
+import { connectionIssue } from '../shared/errors.ts'
 import { isTransient, maxRetries } from '../shared/retry.ts'
 import type { EventData } from '../shared/api'
 
@@ -38,20 +39,37 @@ function observeBody(response: Response, notify: (reason: string) => void) {
     const reason = providerReason(stream ? line.replace(/^data:\s*/, '') : line)
     if (reason) notify(reason)
   }
-  const body = response.body.pipeThrough(
-    new TransformStream<Uint8Array, Uint8Array>({
-      transform(chunk, controller) {
-        const text = pending + decoder.decode(chunk, { stream: true })
-        const lines = stream ? text.split('\n') : [text]
-        pending = lines.pop()!.slice(0, limit + 1)
-        for (const line of lines) inspect(line)
-        controller.enqueue(chunk)
-      },
-      flush() {
+  const reader = response.body.getReader()
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      let result
+      try {
+        result = await reader.read()
+      } catch (error) {
+        // Chromium reports interrupted transfers differently from Node. The SDK
+        // recognizes "terminated" and retries only before any answer was emitted.
+        if (
+          error instanceof Error &&
+          /^net::ERR_(INCOMPLETE_CHUNKED_ENCODING|CONTENT_LENGTH_MISMATCH|CONNECTION_|NETWORK_)/.test(
+            error.message,
+          )
+        )
+          throw new TypeError('terminated', { cause: error })
+        throw error
+      }
+      if (result.done) {
         inspect(pending + decoder.decode())
-      },
-    }),
-  )
+        controller.close()
+        return
+      }
+      const text = pending + decoder.decode(result.value, { stream: true })
+      const lines = stream ? text.split('\n') : [text]
+      pending = lines.pop()!.slice(0, limit + 1)
+      for (const line of lines) inspect(line)
+      controller.enqueue(result.value)
+    },
+    cancel: (reason) => reader.cancel(reason),
+  })
   return new Response(body, response)
 }
 
@@ -83,8 +101,10 @@ export function observeRequests(
       )
     } catch (error) {
       if (deadline?.aborted && !signal?.aborted) failed('Model request timed out', true)
-      else if (!signal?.aborted && !(error instanceof Error && error.name === 'AbortError'))
-        failed('Could not connect to the model server', true)
+      else if (!signal?.aborted && !(error instanceof Error && error.name === 'AbortError')) {
+        const issue = connectionIssue(error)
+        failed(issue ?? 'Could not connect to the model server', !issue)
+      }
       throw error
     }
     const { status } = response

@@ -2,29 +2,29 @@
 
 ClineGUI is a desktop coding and systems engineering assistant for Windows 11 and Ubuntu. Connect the local Cline SDK to OpenAI Responses or an OpenAI-compatible Chat Completions endpoint. Work in a repository, edit documents, run commands and review tool output from one window.
 
-[Published releases](https://github.com/aurelienizl/ClineGUI/releases) · [Release notes](docs/releases/2.0.0.md) · [Development](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md)
+[Published releases](https://github.com/aurelienizl/ClineGUI/releases) · [Release notes](docs/releases/2.1.0.md) · [Development](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md)
 
 ## Install
 
 > **Back up before changing versions.** Close ClineGUI and copy your [local profile](#local-data) to a private location. On first launch with a different or missing version marker, ClineGUI clears your saved connections and credentials, global customizations, server registrations, conversations, task memory, jobs and saved output. This includes upgrades from v1 and v2 previews. Restarting the same version preserves your data. Workspace files and SSH settings outside the profile stay in place.
 
-Download your installer and `SHA256SUMS` from [v2.0.0](https://github.com/aurelienizl/ClineGUI/releases/tag/v2.0.0). Both packages are unsigned. Compare the hash of your download with the matching entry before installing.
+Download your installer and `SHA256SUMS` from [v2.1.0](https://github.com/aurelienizl/ClineGUI/releases/tag/v2.1.0). Both packages are unsigned. Compare the hash of your download with the matching entry before installing.
 
 ### Windows 11 x64
 
-Check the file in PowerShell with `Get-FileHash .\ClineGUI-2.0.0-win-x64.exe -Algorithm SHA256`. Run the installer as your normal user. It installs without elevation. Open ClineGUI from Start.
+Check the file in PowerShell with `Get-FileHash .\ClineGUI-2.1.0-win-x64.exe -Algorithm SHA256`. Run the installer as your normal user. It installs without elevation. Open ClineGUI from Start.
 
 Put Git, ripgrep and project tools on PATH. SSH work requires the [OpenSSH Client optional feature](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_install_firstuse).
 
 ### Ubuntu Desktop 24.04+ x64
 
-Check the file with `sha256sum cline-gui_2.0.0_amd64.deb`. From the download directory run `sudo apt install ./cline-gui_2.0.0_amd64.deb`. APT installs Git, ripgrep and the OpenSSH client. Launch `cline-gui` as your normal user.
+Check the file with `sha256sum cline-gui_2.1.0_amd64.deb`. From the download directory run `sudo apt install ./cline-gui_2.1.0_amd64.deb`. APT installs Git, ripgrep and the OpenSSH client. Launch `cline-gui` as your normal user.
 
 ## Connect and work
 
 1. Open **Settings** with `Ctrl+,`. Choose **Chat Completions** for a compatible server or **OpenAI Responses** for the Responses API. Switching formats clears the key and headers in the draft.
 2. Enter the final API base URL, such as `https://models.example.com/v1`. Both formats support custom endpoints and headers. Discovery and chat reject redirects. Keep secrets out of the URL.
-3. Enter credentials. The OpenAI host requires HTTPS and an API key or an explicit `Authorization` header. The header takes precedence. A keyless server receives a placeholder key through the SDK.
+3. Enter credentials. The OpenAI host requires HTTPS and an API key or an explicit `Authorization` header. The header takes precedence. If the gateway uses only a custom key header, leave **API key** empty. ClineGUI omits the bearer token.
 4. ClineGUI queries `GET <base URL>/models` with the same credentials as chat. Select an **Act model** or enter an ID manually. An empty **Plan model** uses the Act model.
 5. Choose **Save settings**, then **Open folder**. Try `/skill code-review Review the parser and its tests.` in **Plan**. Switch to **Act** for commands, edits and PDF generation. Check the target and proposed action before approval.
 
@@ -33,6 +33,14 @@ Use a streaming endpoint. For models without tools, select **Advanced model sett
 Use the sun or moon in the top bar to switch themes. Under **Settings → Appearance**, choose **Dark** (default), **Light** or **System**. The chat, editor and terminal switch together without interrupting the shell or discarding edits.
 
 [File links](#file-links-in-chat) · [Task memory](#task-memory) · [Background jobs](#background-jobs-and-saved-output) · [Customize](#customize) · [Troubleshooting](#troubleshooting)
+
+### Company networks
+
+Model discovery and chat use the system proxy, including automatic proxy configuration (PAC). Use the model server's final HTTPS base URL in Settings. Keep the proxy address in your operating system's network settings. ClineGUI does not read VS Code's private settings.
+
+- For a header such as `X-API-Key`, use **Settings → Custom headers → Add header**. Enter the exact name and value your gateway requires. Fill in **API key** only if it also requires bearer authentication.
+- After connecting to your company network or VPN, refresh the model list and send a short test prompt. An endpoint may support chat without listing models. In that case enter the model ID manually.
+- A proxy error or HTTP 407 points to routing or proxy sign-in. A certificate error means you should check the host and ask IT to verify the trusted certificate chain. Keep certificate verification enabled. HTTP 401 or 403 from the gateway usually calls for checking the header, key and model access.
 
 ### Modes and approvals
 
@@ -107,16 +115,16 @@ Open **Customize** with `Ctrl+.` between turns. **Global** entries apply across 
 | MCP · `typst`                     | Create a template and compile a local PDF in Act.                       | “Compile handover.md.”                                                                |
 | Rule · `assistant`                | Concise, evidence-based answers and confidential handling.              | Adapt it to your team's conventions.                                                  |
 | Skill · `code-review`             | Review correctness, regression tests and documented defensive controls. | `/skill code-review Review src/parser.ts`                                             |
-| Skill · `code-conformity`         | Check project rules, C or C++ references and language-specific syntax.  | `/skill code-conformity Check src/ against our style guide`                           |
+| Skill · `code-conformity`         | Check shared and language-specific coding styles against source files.  | `/skill code-conformity Check src/ against our style guide`                           |
 | Skill · `technical-documentation` | Draft a controlled procedure, specification or verification report.     | `/skill technical-documentation Draft a handover procedure from the approved runbook` |
 
 The [bundled defaults](extensions/README.md) are installed once per version. You can edit, disable or delete them. Changes survive restarts of that version.
 
 ### Standards and technical documents
 
-For C and C++, identify the authorized Markdown standards folder in your request. The conformity skill references `coding_style-c.md` and `coding_style-cxx.md` by section and PDF page. These personal-use documents are excluded from the build. Only use them where permitted, including on the selected model endpoint. Without an authorized source, the skill reports the missing coverage and uses project conventions and generic checks.
+For a style review, try `/skill code-conformity Check src/ and cite each rule.` The read-only `coding_style` tool lists the guides and loads general guidance alongside the selected language. General, C and C++ starter guides are included. Put additional Markdown files such as `python.md` under `.cline/skills/code-conformity/styles/` in a workspace. See [adding team guides](extensions/README.md#coding-styles) for global distribution.
 
-In Act, the [documentation skill](extensions/skills/technical-documentation/SKILL.md) starts with an editable [Markdown template](extensions/mcp/typst/template.md). Use headings up to level three, simple bullets, numbered lines, paragraphs and pipe tables. Other markup appears as text. The bundled Typst compiler supplies the A4 layout, page numbers and fonts offline. Replace sample values and review evidence before release. Compiling `handover.md` creates `handover.pdf`, then `handover-2.pdf` on a second build. For custom layouts use a self-contained [Typst source](extensions/mcp/typst/template.typ).
+For a PDF, switch to **Act** and try `/skill technical-documentation Create a handover procedure with a process figure and a printable form.` The assistant uses the bundled Typst MCP to create an editable [Markdown example](extensions/mcp/typst/template.md), edit the source and compile it offline. The template includes a flow diagram, bar chart, evidence table, checkboxes and writing lines. [View the syntax](extensions/README.md#typst). Each successful build creates a new file, such as `handover.pdf` then `handover-2.pdf`. Check the returned file and replace illustrative data before distribution.
 
 ### Protecting credentials
 

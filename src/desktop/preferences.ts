@@ -9,6 +9,7 @@ import { join, resolve } from 'node:path'
 import { readFile, rm } from 'node:fs/promises'
 import { resolveCredentials, discoverModels, headerId } from './connections'
 import { redact } from '../shared/errors'
+import { modelFetch } from '../shared/model-fetch'
 import { defaultPreferences } from '../shared/profiles'
 import type { Commands, Connection, Preferences, SettingsInput } from '../shared/api'
 
@@ -29,7 +30,7 @@ export function credentials(profile: Connection, keyDraft?: string) {
 }
 
 export function listModels(input: Connection & { key?: string }) {
-  return discoverModels(input.url, credentials(input, input.key))
+  return discoverModels(input.url, credentials(input, input.key), modelFetch)
 }
 
 const defaults = () => join(app.isPackaged ? process.resourcesPath : import.meta.dirname, 'defaults')

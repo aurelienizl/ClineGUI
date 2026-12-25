@@ -1,13 +1,27 @@
 ---
 name: technical-documentation
-description: Create or revise an industrial procedure, technical specification or verification report as editable Markdown and a PDF with document control and traceability.
+description: Always use the bundled Typst MCP to create or revise a document or PDF. Includes industrial reports, procedures, specifications, diagrams and printable forms.
 ---
 
-# Controlled technical document
+# Create a document with the Typst MCP
 
-1. Establish audience, language, purpose, system boundary, applicable revision and acceptance criteria. Consult the notebook and targeted approved sources. Resolve consequential gaps via `ask_question`. Use role names and synthetic examples. Never include credentials, personal identifiers or raw logs. Keep unknown data marked pending.
-2. In Plan return the outline, sources and missing decisions. In Act call `typst__typst_init` with `{"path":"handover.md"}` in an existing workspace folder. Read the file with `read_files`. For revisions, open the existing source and preserve its history. If the tools are unavailable, explain how to enable the bundled typst server in Customize. Never install a compiler or fetch packages.
-3. Edit the Markdown with `editor`. Use a single `#` title, `##` sections, `###` subsections, plain paragraphs, lists and simple pipe tables with matching column counts. Use one line per row and keep the outer pipes. Avoid inline markup, HTML, external assets and code directives. The compiler supplies the A4 layout, fonts and page numbers. Replace sample data, document ID, revision, classification, date, approval roles and history. Only use native `.typ` syntax for existing Typst documents or on explicit request.
-4. Describe scope, exclusions, approved baseline, prerequisites, safety hold points and responsibilities. For procedures give numbered steps, expected outcomes, stop conditions and approved recovery references. For specifications use measurable requirements and interfaces. For reports give method, observed results and limitations. Map each requirement to a check, acceptance threshold, evidence reference and status. Cite controlled documents by ID, revision and section. Never invent approvals, test results or regulatory compliance.
-5. Compile with `typst__typst_compile` using the same source path. For a failed build, check the table columns or the reported Typst source position, fix the source and retry. Each successful build returns a new PDF path. Check headings, pagination, table fit, unresolved example text, units and cross-references. Use available local PDF inspection tools or flag any layout checks requiring human review.
-6. Link the actual PDF and editable source using workspace-relative Markdown links, for example `[Open PDF](handover.pdf)` and `[Edit source](handover.md)`. Include revision, checks and open approvals. Record durable decisions and artifact paths in the notebook. Keep the document in draft until a verified release decision exists.
+Always use the Typst MCP for document and PDF generation. In Plan give an outline and ask to switch to Act. If the tools are missing, ask the user to enable typst in Customize → MCP servers. Do not install software, write conversion scripts, or run a compiler from the shell.
+
+## Follow one source from start to finish
+
+1. Confirm purpose, audience, language and evidence. Check the notebook and requested sources. Ask only for blocking decisions. Keep unknown results and approvals pending. Exclude credentials, identities and raw logs.
+2. **Create once.** Call `typst__typst_init` with `{"path":"report.md"}`. Choose a new workspace-relative name in an existing folder. The result includes the complete example. For a revision, skip initialization and use `read_files` on the existing source.
+3. **Edit that file** with `editor`. Replace the title, document ID, revision, date, classification and example content. Keep applicable control, change history and review roles. For procedures give steps, expected outcomes, stop conditions and recovery. For reports or specifications map requirements to criteria, evidence, status and limitations. Cite sources by document ID, revision and section.
+4. **Compile** with `typst__typst_compile` and `{"path":"report.md"}`. Pass the same source, never the PDF. For an editable source only, finish after editing. On a build error fix the indicated line and retry compilation. Never restart initialization. If still blocked, return the source and explain what failed.
+5. **Deliver** the exact returned PDF and source links, e.g. [PDF](report-2.pdf) and [Source](report.md). Check for leftover examples, missing evidence and unresolved approvals. Distinguish a successful build from a visual review. Save paths and open decisions in the notebook.
+
+## Copy these Markdown patterns
+
+Use one `#` title, `##` sections, `###` subsections, paragraphs, bullets, numbered steps and pipe tables. Give every table row the same number of cells, with outer pipes and a separator row. Put each directive on its own line outside code fences.
+
+- **Process figure** — `@flow Review sequence | Inspect | Review | Decide`. Start with a caption and add 2–5 short steps separated by pipes.
+- **Bar chart** — `@bars Checks (count) | Open=2 | Closed=8`. Give units in the caption and 1–8 labels with nonnegative numeric values. Use verified data only.
+- **Printable form** — `@field Equipment ID` draws a writing line. Use `- [ ] Inspection complete` for an empty box and `- [x] Reviewed` only for confirmed checks. These are paper forms.
+- **Page break** — `@page` starts the next page, useful before a form.
+
+Remove unused examples. Avoid HTML, inline formatting, external assets and packages. Use self-contained native `.typ` only for existing Typst sources or explicit requests.
