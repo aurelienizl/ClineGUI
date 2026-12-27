@@ -33,8 +33,11 @@ export async function openCitation(
   const info = await stat(target)
   if (!info.isDirectory()) {
     if (!info.isFile() || path.endsWith('/')) throw Error('Expected a regular file or folder.')
-    if (!imageFile.test(path) && !pdfFile.test(path)) {
-      checkSize(info.size)
+    if (!imageFile.test(path)) {
+      const pdf = pdfFile.test(path)
+      if (pdf !== pdfFile.test(target)) throw Error('Expected a PDF file.')
+      if (pdf && range) throw Error('Line links require a text file.')
+      if (!pdf) checkSize(info.size)
       return { path: relative(folder, target), range }
     }
     if (
@@ -61,7 +64,19 @@ function checkSize(bytes: number) {
   if (bytes > maxFileSize) throw Error('The editor supports text files up to 3 MiB.')
 }
 
-async function readText(target: string) {
+// Match the bundled compiler's maximum PDF output. Never expose a file URL to the renderer.
+export async function readPdf(folder: string, path: string) {
+  const target = await resolveEntry(folder, path)
+  const info = await stat(target)
+  if (!info.isFile() || !pdfFile.test(target)) throw Error('Expected a PDF file.')
+  if (info.size > 32 * 1024 * 1024) throw Error('PDF preview supports files up to 32 MiB.')
+  const raw = await readFile(target)
+  if (raw.toString('latin1', 0, 5) !== '%PDF-') throw Error('This file has no PDF header.')
+  return raw
+}
+
+export async function readDocument(folder: string, path: string) {
+  const target = await resolveEntry(folder, path)
   const info = await stat(target)
   if (!info.isFile()) throw Error('Choose a regular file to edit.')
   checkSize(info.size)
@@ -69,10 +84,6 @@ async function readText(target: string) {
   if (raw.includes(0)) throw Error('Binary files cannot be edited.')
   // Keep the BOM in the document so saving round-trips the original encoding.
   return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(raw)
-}
-
-export async function readDocument(folder: string, path: string) {
-  return readText(await resolveEntry(folder, path))
 }
 
 // Serialize the read/compare/write sequence across editor instances.

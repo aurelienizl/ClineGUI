@@ -17,7 +17,7 @@ import {
   redactSaved,
 } from './preferences'
 import { createRuntimeClient } from './runtime-client'
-import { listEntries, openCitation, readDocument, saveDocument } from './workspace'
+import { listEntries, openCitation, readDocument, readPdf, saveDocument } from './workspace'
 import type { Commands } from '../shared/api'
 
 const root = import.meta.dirname
@@ -60,6 +60,7 @@ const actions: Actions = {
   },
   list: (path) => listEntries(prefs.folder, path),
   read: (path) => readDocument(prefs.folder, path),
+  pdf: (path) => readPdf(prefs.folder, path),
   citation: (href) => openCitation(prefs.folder, href, (target) => shell.openPath(target)),
   write: (input) => saveDocument(prefs.folder, input),
   history: () => (prefs.folder ? runtime.request({ name: 'history', payload: prefs.folder }) : []),

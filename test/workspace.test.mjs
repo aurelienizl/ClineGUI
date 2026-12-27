@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { mkdir, mkdtemp, open, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, open, readdir, rm, stat, symlink, truncate, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { listEntries, openCitation, readDocument, saveDocument } from '../src/desktop/workspace.ts'
+import {
+  listEntries,
+  openCitation,
+  readDocument,
+  readPdf,
+  saveDocument,
+} from '../src/desktop/workspace.ts'
 
 async function workspace(t) {
   const folder = await mkdtemp(join(tmpdir(), 'clinegui-files-'))
@@ -78,7 +84,20 @@ test('a failed flush preserves the original and a later save keeps executable pe
   assert.equal((await stat(target)).mode, mode)
 })
 
-test('file citations use workspace paths and only launch supported documents and directories', async (t) => {
+test('PDF preview checks the workspace boundary and has its own file size limit', async (t) => {
+  const folder = await workspace(t)
+  const pdf = join(folder, 'large.pdf')
+  await writeFile(pdf, '%PDF-1.7')
+  await truncate(pdf, 4 * 1024 * 1024)
+  assert.equal((await readPdf(folder, 'large.pdf')).length, 4 * 1024 * 1024)
+  await truncate(pdf, 32 * 1024 * 1024 + 1)
+  await assert.rejects(readPdf(folder, 'large.pdf'), /32 MiB/)
+  const other = await workspace(t)
+  await symlink(pdf, join(other, 'link.pdf'))
+  await assert.rejects(readPdf(other, 'link.pdf'), /containing folder/)
+})
+
+test('file citations keep PDFs inside the app and launch only supported images and directories', async (t) => {
   const folder = await workspace(t)
   const opened = []
   const open = (href) =>
@@ -119,15 +138,17 @@ test('file citations use workspace paths and only launch supported documents and
   await writeFile(script, 'echo test', { mode: 0o755 })
   assert.equal((await open('run.sh')).path, 'run.sh')
   await symlink(script, join(folder, 'fake.pdf'))
-  await assert.rejects(open('fake.pdf'), /external viewer/)
+  await assert.rejects(open('fake.pdf'), /PDF file/)
+  await assert.rejects(readPdf(folder, 'fake.pdf'), /PDF file/)
   await symlink(await workspace(t), join(folder, 'outside'))
   await assert.rejects(open('outside/'), /containing folder/)
   await writeFile(join(folder, 'executable.pdf'), 'test', { mode: 0o755 })
-  await assert.rejects(open('executable.pdf'), /external viewer/)
+  await assert.rejects(readPdf(folder, 'executable.pdf'), /PDF header/)
   assert.deepEqual(opened, [])
   const pdf = join(reports, 'example.PDF')
   const image = join(reports, 'image.png')
-  await writeFile(pdf, 'test')
+  const content = Buffer.from('%PDF-1.7\n\0binary')
+  await writeFile(pdf, content)
   await writeFile(image, 'test')
   await assert.rejects(open('reports/example.PDF#L1'), /text file/)
   await assert.rejects(
@@ -135,7 +156,9 @@ test('file citations use workspace paths and only launch supported documents and
     /system viewer/,
   )
   await open('reports/')
-  await open('reports/example.PDF')
+  const report = await open('reports/example.PDF')
+  assert.equal(report.path, join('reports', 'example.PDF'))
+  assert.deepEqual(await readPdf(folder, report.path), content)
   await open('reports/image.png')
-  assert.deepEqual(opened, [reports, pdf, image])
+  assert.deepEqual(opened, [reports, image])
 })

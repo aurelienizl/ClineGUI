@@ -1,6 +1,7 @@
 <script lang="ts">
   import { setCitationHandler } from './markdown'
-  import type { LineRange } from '../shared/citation'
+  import { pdfFile, type LineRange } from '../shared/citation'
+  import PdfPreview from './PdfPreview.svelte'
   import { onMount, tick } from 'svelte'
   import { MediaQuery } from 'svelte/reactivity'
   import { version } from '../../package.json'
@@ -48,6 +49,7 @@
   type Popup =
     | { kind: 'memory' | 'settings' | 'customize' | 'terminal' }
     | { kind: 'editor'; range?: LineRange }
+    | { kind: 'pdf'; path: string }
     | { kind: 'output'; id?: string }
   let popup = $state<Popup>()
   let notices: ReturnType<typeof Notifications>
@@ -282,6 +284,10 @@
   }
   function openFile(file: string, lines?: LineRange) {
     if (loading || popup) return
+    if (pdfFile.test(file)) {
+      popup = { kind: 'pdf', path: file }
+      return
+    }
     if (path !== file && dirty && !confirm('Discard unsaved changes?')) return
     if (path !== file) dirty = false
     path = file
@@ -728,7 +734,9 @@
       />
     {/await}
   {/if}
-  {#if popup?.kind === 'memory'}
+  {#if popup?.kind === 'pdf'}
+    <PdfPreview path={popup.path} close={closePopup} />
+  {:else if popup?.kind === 'memory'}
     <TaskMemory
       {session}
       {notes}

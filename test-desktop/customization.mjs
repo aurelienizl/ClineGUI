@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { checkPdfPreview } from './pdf.mjs'
 import { desktop } from './fixture.mjs'
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -224,7 +225,7 @@ desktop('user changes to starters survive restart', async ({ page, click, librar
 
 desktop(
   'Typst document creation, compilation and isolation',
-  async ({ folder, send, server, click, ready }) => {
+  async ({ app, page, folder, send, server, click, ready }) => {
     const call = async (tool, path) => {
       server.tool('typst__typst_' + tool, { path })
       await send('/skill technical-documentation Prepare an example procedure')
@@ -241,6 +242,14 @@ desktop(
     assert.match(system, /typst__typst_init.*report.md/s)
     assert.match(system, /typst__typst_compile/)
     assert.match(await call('compile', 'report.md'), /Compiled report.pdf.*unchanged example/s)
+    await click('Files')
+    await click('report.pdf')
+    await checkPdfPreview(app, page, 'report.pdf')
+    server.stream(['[Preview report](report.pdf)'], 0)
+    await send('Link the report')
+    await ready()
+    await click('Preview report')
+    await checkPdfPreview(app, page, 'report.pdf')
     await writeFile(join(folder, 'report.md'), '# Review\n\n@bars Status | Open=private-fixture')
     const diagnostic = await call('compile', 'report.md')
     assert.match(diagnostic, /Markdown line 3.*@bars/)

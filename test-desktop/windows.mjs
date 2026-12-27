@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { checkPdfPreview } from './pdf.mjs'
 import { mkdtemp, rm, mkdir, writeFile, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -117,9 +118,11 @@ test(
       await page.getByRole('button', { name: 'Send', exact: true }).waitFor()
     }
     assert.equal((await readFile(join(folder, 'équipe.pdf'))).subarray(0, 5).toString(), '%PDF-')
-    server.stream(['[Edit the source](équipe.md#L3)'], 0)
+    server.stream(['[Open PDF](équipe.pdf) [Edit the source](équipe.md#L3)'], 0)
     await page.getByLabel('Prompt', { exact: true }).fill('Link the report')
     await click('Send')
+    await click('Open PDF')
+    await checkPdfPreview(app, page, 'équipe.pdf')
     await click('Edit the source')
     await page.getByText('Ln 3, Col 1', { exact: true }).waitFor()
     await click('Close editor')

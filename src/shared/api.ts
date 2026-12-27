@@ -94,6 +94,7 @@ export type Commands = import('./task').TaskCommands & {
   choose: [void, string]
   list: [string, Entry[]]
   read: [string, string]
+  pdf: [string, Uint8Array<ArrayBuffer>]
   citation: [string, import('./citation').Citation | null]
   write: [{ path: string; before: string; after: string }, void]
   history: [void, Task[]]

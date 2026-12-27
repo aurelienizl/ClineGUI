@@ -1,6 +1,6 @@
 # ClineGUI release validation
 
-This checklist covers one developer working in a local repository with OpenAI Responses or Chat Completions. Use a disposable workspace and record results for each target environment. See the [user guide](../README.md), [development guide](../CONTRIBUTING.md) and [release notes](releases/2.1.0.md).
+This checklist covers one developer working in a local repository with OpenAI Responses or Chat Completions. Use a disposable workspace and record results for each target environment. See the [user guide](../README.md), [development guide](../CONTRIBUTING.md) and [release notes](releases/2.2.0.md).
 
 ## Daily workflow
 
@@ -21,6 +21,8 @@ This checklist covers one developer working in a local repository with OpenAI Re
 
 ### Task continuity
 
+- Keep an unsaved text edit, preview a generated PDF from Files and from chat, check zoom and page navigation, then close and resume the text edit. Verify a malformed PDF shows an error.
+
 - Ask the model to append Markdown with a blank section and update one named section with a heading in its text. Check the next section and fenced examples stay intact.
 - Simulate a delegated request returning HTTP 503 with a nested provider message. Confirm the assignment shows retries, preserves the reason after reopening, and masks credentials.
 - Open the Task memory dialog. Set instructions, add Markdown headings and save. Close the dialog, approve a model edit, undo it through History and confirm variables stay unchanged. Check Plan can read the change. Verify the instructions and notebook survive compaction and restart. A new task starts empty.
@@ -34,6 +36,7 @@ This checklist covers one developer working in a local repository with OpenAI Re
 
 ## Known boundaries
 
+- PDF preview accepts workspace PDFs up to 32 MiB.
 - Single workspace, active turn, text editor and interactive terminal. The editor supports one UTF-8 file up to 3 MiB. One workspace per window.
 - Code search, file reads, commands and test output provide codebase context. No persistent language server diagnostics, browser automation, rich attachments or peer-to-peer agent teams.
 - Connection profiles use OpenAI Responses or Chat Completions. No proprietary accounts, hosted sessions, billing, provider catalog or interactive MCP OAuth flow.
@@ -42,7 +45,7 @@ This checklist covers one developer working in a local repository with OpenAI Re
 ## Automated coverage
 
 - The Linux job checks formatting, types, unit and integration tests and Electron workflows. It repeats the desktop scenarios on the APT-installed Debian package in an Ubuntu 24.04 container. The test user has no administrator privileges.
-- The Windows Server 2025 job installs the EXE in the user profile, checks the privilege manifest and runs a conversation, a workflow, both installed stdio MCP servers including a PDF build, prompt editing, manual recovery and a PowerShell command.
+- The Windows Server 2025 job installs the EXE in the user profile, checks the privilege manifest and runs a conversation, a workflow, both installed stdio MCP servers including a PDF build and preview, prompt editing, manual recovery and a PowerShell command.
 - Both jobs run the SSH MCP against a loopback SSH server using system OpenSSH. Coverage includes alias, key and password login, destination binding, changed host keys, exit codes, output limits, timeouts, named shells, SFTP conflicts, transfers and background job cancellation. Linux also checks ProxyJump and a Unix agent socket.
 - The Linux Electron suite uses a scripted model to check delegated requests, headers, child tools and approvals, two reports in one turn, per-agent cancellation while waiting for approval or running a tool, whole-turn cancellation and history. The Windows installed app also exercises a delegated request.
 - Each desktop test uses a loopback model server. CI makes no calls to the company endpoint.
