@@ -1,0 +1,6 @@
+Typst Documentation 0.15.1
+Copyright © 2019 – 2026 Laurenz Mädje, Martin Haug, and The Typst Project Developers.
+https://typst.app/docs/
+Licensed under the Apache License, Version 2.0 (see typst-LICENSE.txt).
+The reference, guides and tutorials were converted from HTML into searchable
+plain text sections. Navigation, illustrations and interactive content were removed.

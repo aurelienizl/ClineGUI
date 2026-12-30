@@ -46,10 +46,8 @@ desktop('shared Markdown and task variables', async ({ click, page, send, server
   await send('Recall')
   await ready()
   assert.match(result(server), /Verified on Linux/)
-  const ssh = server.requests.at(-1).tools.find((t) => t.function.name.endsWith('__ssh_exec')).function
-  assert.ok(!('password' in ssh.parameters.properties))
-  server.tool(ssh.name, { host: 'alice@{{HOST}}', port: 22 })
-  await send('Use SSH')
+  server.tool('typst__search', { query: 'alice@{{HOST}}' })
+  await send('Search the reference')
   const preview = await page.locator('.review pre').innerText()
   assert.match(preview, /alice@staging/)
   await click('Reject')

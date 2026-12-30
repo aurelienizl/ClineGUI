@@ -38,7 +38,7 @@ desktop(
     await ready()
     await send('duplicate')
     await ready()
-    await send('/skill code-review future details')
+    await send('/skill typst future details')
     await ready()
     const [original] = await history()
     await prompt.fill('my own draft')
@@ -57,7 +57,7 @@ desktop(
     assert.equal(messages.filter((m) => m.content === 'duplicate').length, 1)
     assert.equal(messages.at(-1).content, 'revised request')
     assert.ok(messages.some((m) => m.role === 'tool' && m.content === 'Notes'))
-    assert.doesNotMatch(JSON.stringify(messages), /future details|Evidence-based code review/)
+    assert.doesNotMatch(JSON.stringify(messages), /future details|Run the bundled executable/)
     assert.equal(await prompt.inputValue(), 'my own draft')
     assert.equal(await edit.count(), 3)
     assert.deepEqual(

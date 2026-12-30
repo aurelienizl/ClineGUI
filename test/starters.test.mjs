@@ -8,6 +8,7 @@ import { installStarters } from '../src/desktop/starters.ts'
 import { resolveServer } from '../src/desktop/servers.ts'
 import { stageExtensions } from '../extensions/build.mjs'
 
+const tools = ['d2', 'pdfcpu', 'typst', 'yq']
 const temp = await mkdtemp(join(tmpdir(), 'distribution-'))
 const bundle = join(temp, 'dist', 'linux')
 before(async () => {
@@ -29,36 +30,33 @@ test('Make builds isolated x64 bundles with matching executable paths', async ()
     const config = JSON.parse(await readFile(join(folder, 'config.json'), 'utf8'))
     assert.deepEqual(Object.keys(config).sort(), ['files', 'platform', 'servers'])
     assert.equal(config.platform, platform)
-    const ssh = config.servers.find((s) => s.name === 'ssh')
+    assert.deepEqual(
+      config.servers.map((s) => s.name),
+      ['typst'],
+    )
     const windows = platform === 'windows'
-    assert.equal(ssh.target, windows ? './bin/ssh-mcp.exe' : './bin/ssh-mcp')
-    const bytes = await readFile(join(folder, ssh.target))
-    assert.match(await readFile(join(folder, 'licenses', 'ssh.txt'), 'utf8'), /golang.org\/x\/crypto/)
-    if (windows) {
-      assert.equal(bytes.toString('ascii', 0, 2), 'MZ')
-      const pe = bytes.readUInt32LE(60)
-      assert.equal(bytes.readUInt16LE(pe + 4), 0x8664)
-    } else {
-      assert.equal(bytes.readUInt32BE(0), 0x7f454c46)
-      assert.equal(bytes.readUInt16LE(18), 62)
-    }
-    for (const required of [
-      'rules/assistant.md',
-      'skills/code-conformity/SKILL.md',
-      'skills/code-conformity/styles/c.md',
-      'skills/code-conformity/styles/cpp.md',
-      'skills/code-conformity/styles/general.md',
-      'skills/code-review/SKILL.md',
-      'skills/technical-documentation/SKILL.md',
-    ])
-      assert.ok(config.files.includes(required), required)
     const suffix = windows ? '.exe' : ''
-    assert.equal(config.servers.find((s) => s.name === 'typst').target, './bin/typst-mcp' + suffix)
-    const compiler = await readFile(join(folder, 'bin', 'typst' + suffix))
-    assert.equal(compiler.readUInt16BE(), windows ? 0x4d5a : 0x7f45)
-    for (const file of ['LICENSE', 'NOTICE'])
-      assert.ok((await readFile(join(folder, 'licenses', 'typst-' + file + '.txt'))).length)
-    for (const file of config.files) await readFile(join(folder, 'instructions', file))
+    const { target } = config.servers[0]
+    assert.equal(target, './bin/typst-mcp' + suffix)
+    const files = ['skills/typst/assets/template.typ']
+    for (const name of tools) {
+      files.push('skills/' + name + '/SKILL.md', 'skills/' + name + '/' + name + suffix)
+      assert.ok((await readFile(join(folder, 'licenses', name + '-LICENSE.txt'))).length)
+    }
+    assert.deepEqual(config.files, files.sort())
+    for (const file of ['typst.txt', 'typst-NOTICE.txt', 'd2-THIRD_PARTY_NOTICES.txt'])
+      assert.ok((await readFile(join(folder, 'licenses', file))).length)
+    for (const file of [target, ...files.map((file) => 'instructions/' + file)]) {
+      const bytes = await readFile(join(folder, file))
+      if (file.endsWith('.md') || file.endsWith('.typ')) continue
+      if (windows) {
+        assert.equal(bytes.toString('ascii', 0, 2), 'MZ')
+        assert.equal(bytes.readUInt16LE(bytes.readUInt32LE(60) + 4), 0x8664)
+      } else {
+        assert.equal(bytes.readUInt32BE(0), 0x7f454c46)
+        assert.equal(bytes.readUInt16LE(18), 62)
+      }
+    }
     assert.ok(!(await readdir(folder, { recursive: true })).some((path) => path.endsWith('.go')))
   }
 })
@@ -66,49 +64,45 @@ test('Make builds isolated x64 bundles with matching executable paths', async ()
 test('bundled defaults install with validated transports and reject links', async (t) => {
   const root = await workspace(t)
   const servers = await installStarters(bundle, root)
-  const server = servers.find((s) => s.name === 'ssh')
-  const skills = await readdir(join(root, 'skills'))
-  for (const name of ['code-review', 'code-conformity', 'technical-documentation'])
-    assert.ok(skills.includes(name))
-  await assert.rejects(readFile(join(bundle, 'bin', 'main.go')), /ENOENT/)
+  const [server] = servers
+  assert.deepEqual((await readdir(join(root, 'skills'))).sort(), tools)
   assert.ok(server.enabled && !server.workspace)
   const { transport } = resolveServer(server, undefined, new Map()).registration
   assert.equal(transport.type, 'stdio')
-  assert.match(transport.command, /ssh-mcp(\.exe)?$/)
-  assert.equal(server.timeout, 30)
+  assert.match(transport.command, /typst-mcp(\.exe)?$/)
+  assert.equal(server.timeout, 45)
   assert.throws(
     () => resolveServer({ ...server, type: 'invalid' }, undefined, new Map()),
     /Unknown MCP transport/,
   )
-  const path = join(root, 'rules', 'assistant.md')
+  const path = join(root, 'skills', 'd2', 'SKILL.md')
   await writeFile(path, 'Custom instructions')
   await assert.rejects(installStarters(bundle, root), /EEXIST/)
   assert.equal(await readFile(path, 'utf8'), 'Custom instructions')
   await rm(join(root, 'skills'), { recursive: true })
   const outside = await workspace(t)
   await symlink(outside, join(root, 'skills'), process.platform === 'win32' ? 'junction' : 'dir')
-  await rm(path)
   await assert.rejects(installStarters(bundle, root), /linked instructions/)
-  await assert.rejects(readFile(join(outside, 'code-review', 'SKILL.md')), /ENOENT/)
+  await assert.rejects(readFile(join(outside, 'd2', 'SKILL.md')), /ENOENT/)
 })
 
 test('a different distribution can ship arbitrary instructions and standard MCP transports', async (t) => {
   const source = await workspace(t)
   const root = await workspace(t)
-  const files = [
-    'rules/style.md',
-    'workflows/check.md',
-    'skills/audit/SKILL.md',
-    'skills/audit/guide.txt',
-  ]
-  for (const file of files) {
-    const target = join(source, file)
+  const files = {
+    'style/rule.md': 'rules/style.md',
+    'check/workflow.md': 'workflows/check.md',
+    'audit/SKILL.md': 'skills/audit/SKILL.md',
+    'audit/assets/guide.txt': 'skills/audit/assets/guide.txt',
+  }
+  for (const [input, file] of Object.entries(files)) {
+    const target = join(source, input)
     await mkdir(dirname(target), { recursive: true })
     await writeFile(target, file)
   }
   const output = join(await workspace(t), 'defaults')
   const addServer = async (name, config) => {
-    const dir = join(source, 'mcp', name)
+    const dir = join(source, name, 'mcp')
     await mkdir(dir, { recursive: true })
     await writeFile(join(dir, 'server.json'), JSON.stringify(config))
   }
@@ -117,17 +111,40 @@ test('a different distribution can ship arbitrary instructions and standard MCP 
   const first = await installStarters(output, root)
   assert.equal(first[0].enabled, false)
   assert.deepEqual(first[0].args, ['--local'])
-  for (const file of files) assert.equal(await readFile(join(root, file), 'utf8'), file)
+  for (const file of Object.values(files)) assert.equal(await readFile(join(root, file), 'utf8'), file)
 
   await stageExtensions(await workspace(t), output, 'linux')
   assert.deepEqual(await readdir(output), ['config.json'])
   assert.deepEqual(await installStarters(output, root), [])
 })
 
+test('a feature hook stages per-platform files and removal leaves no stale output', async (t) => {
+  const source = await workspace(t)
+  const output = join(await workspace(t), 'defaults')
+  const dir = join(source, 'example')
+  await mkdir(dir)
+  await writeFile(join(dir, 'SKILL.md'), 'Example')
+  await writeFile(join(dir, 'test.mjs'), 'throw Error("Never ship or run tests at build time")')
+  await writeFile(
+    join(dir, 'build.mjs'),
+    `
+    import { writeFile } from 'node:fs/promises'
+    import { join } from 'node:path'
+    export const build = ({skill, platform}) => writeFile(join(skill, 'target'), platform)
+  `,
+  )
+  const config = await stageExtensions(source, output, 'windows')
+  assert.deepEqual(config.files, ['skills/example/SKILL.md', 'skills/example/target'])
+  assert.equal(await readFile(join(output, 'instructions/skills/example/target'), 'utf8'), 'windows')
+  await rm(dir, { recursive: true })
+  await stageExtensions(source, output, 'windows')
+  assert.deepEqual(await readdir(output), ['config.json'])
+})
+
 test('packaging rejects invalid MCP settings before shipping a broken profile', async (t) => {
   const source = await workspace(t)
   const output = join(await workspace(t), 'defaults')
-  const dir = join(source, 'mcp', 'example')
+  const dir = join(source, 'example', 'mcp')
   await mkdir(dir, { recursive: true })
   const config = join(dir, 'server.json')
   const stdio = { type: 'stdio', target: 'example' }
@@ -142,4 +159,56 @@ test('packaging rejects invalid MCP settings before shipping a broken profile', 
     await writeFile(config, JSON.stringify(server))
     await assert.rejects(stageExtensions(source, output, 'linux'), expected)
   }
+})
+
+test('installed skill examples produce a checked report with no tools on PATH', async (t) => {
+  const windows = process.platform === 'win32'
+  const root = await workspace(t)
+  const cwd = await workspace(t)
+  await installStarters(join(temp, 'dist', windows ? 'windows' : 'linux'), root)
+  const env = { CLINE_DIR: root, PATH: '' }
+  if (windows) env.SystemRoot = process.env.SystemRoot
+  const shell = windows
+    ? join(env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe')
+    : '/bin/sh'
+  const run = (command) =>
+    execFileSync(
+      shell,
+      windows ? ['-NoProfile', '-Command', command + '; exit $LASTEXITCODE'] : ['-c', command],
+      { cwd, env, encoding: 'utf8', stdio: 'pipe' },
+    )
+  const skills = {}
+  const examples = {}
+  for (const name of tools) {
+    const text = await readFile(join(root, 'skills', name, 'SKILL.md'), 'utf8')
+    skills[name] = text.replaceAll('\r\n', '\n')
+    examples[name] = text.match(windows ? /PowerShell: `([^`]+)`/ : /Linux(?: shell)?: `([^`]+)`/)[1]
+  }
+  await writeFile(
+    join(cwd, 'settings.yaml'),
+    'equipment:\n  speed: 25\ndevices:\n  - {name: pump, active: true}\n  - {name: fan, active: false}\n',
+  )
+  const query = (args) => run(examples.yq.replace(`'.equipment.speed' "settings.yaml"`, args)).trim()
+  const speed = run(examples.yq).trim()
+  assert.equal(speed, '25')
+  assert.equal(JSON.parse(query(`-o=json '.' "settings.yaml"`)).equipment.speed, 25)
+  assert.equal(query(`'.devices[] | select(.active == true) | .name' "settings.yaml"`), 'pump')
+  await writeFile(join(cwd, 'settings.xml'), '<pump><id>P1</id></pump>')
+  assert.equal(JSON.parse(query(`-p=xml -o=json '.' "settings.xml"`)).pump.id, 'P1')
+
+  await writeFile(join(cwd, 'system.d2'), skills.d2.split('```d2\n')[1].split('```')[0])
+  run(examples.d2)
+  assert.match(await readFile(join(cwd, 'system.svg'), 'utf8'), /<svg/)
+  run(examples.d2.replace('system.svg', 'system.png'))
+  await writeFile(
+    join(cwd, 'report.typ'),
+    '= Speed ' + speed + '\n#image("system.png", width: 100%)\n#pagebreak()\nAppendix',
+  )
+  run(examples.typst)
+  const pdf = (args) => run(examples.pdfcpu.replace('info "report.pdf"', args))
+  assert.match(run(examples.pdfcpu), /Page count:\s+2/)
+  pdf('trim -p 1 "report.pdf" "first.pdf"')
+  pdf('merge "combined.pdf" "report.pdf" "first.pdf"')
+  pdf('validate "combined.pdf"')
+  assert.match(pdf('info "combined.pdf"'), /Page count:\s+3/)
 })

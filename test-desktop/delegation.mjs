@@ -79,11 +79,10 @@ desktop('Plan delegates with a read-only tool set', async ({ click, send, page, 
   const tools = child.tools.map((t) => t.function.name)
   assert.ok(tools.includes('read_files'))
   assert.ok(
-    !tools.some(
-      (name) =>
-        ['editor', 'apply_patch', 'run_commands', 'spawn_agent', 'job_start', 'variable_set'].includes(
-          name,
-        ) || name.endsWith('__ssh_exec'),
+    !tools.some((name) =>
+      ['editor', 'apply_patch', 'run_commands', 'spawn_agent', 'job_start', 'variable_set'].includes(
+        name,
+      ),
     ),
   )
 })
@@ -95,19 +94,19 @@ desktop(
       task: 'Check formatting',
       systemPrompt: 'Review whitespace.',
     })
-    await send('/skill code-review hello.md')
+    await send('/skill typst hello.md')
     await click('Approve')
     await click('Approve')
     await ready()
     assert.equal(server.requests.length, 4)
-    assert.match(JSON.stringify(server.requests[0].messages), /test coverage reviews/)
+    assert.match(JSON.stringify(server.requests[0].messages), /Run the bundled executable/)
     const children = server.requests.slice(1, 3).map((r) => JSON.stringify(r.messages))
     assert.equal(children.filter((c) => c.includes('whitespace')).length, 1)
     assert.equal(children.filter((c) => c.includes('readability')).length, 1)
     assert.equal(server.requests.at(-1).messages.filter((m) => m.role === 'tool').length, 2)
     assert.equal(await page.locator('.agents').count(), 1)
     assert.equal(await page.locator('.agent[data-state="Complete"]').count(), 2)
-    assert.match(JSON.stringify(server.requests.at(-1).messages), /reconcile the evidence/)
+    assert.match(JSON.stringify(server.requests.at(-1).messages), /Use compiler diagnostics/)
   },
 )
 

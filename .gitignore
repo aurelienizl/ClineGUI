@@ -8,10 +8,7 @@ coverage/
 
 # Local Go builds outside the staged extension bundles
 /extensions/*.exe
-/extensions/ssh
-/extensions/mcp/*/*.exe
-/extensions/mcp/ssh/ssh
-/extensions/**/*.test
+/extensions/*/mcp/*.exe
 
 # Local settings and desktop metadata
 .env

@@ -12,8 +12,8 @@ export function safetyPrompt(channel: 'ask_question' | 'chat' | 'parent') {
 
 export function documentPrompt(act: boolean) {
   return act
-    ? 'For every document or PDF use the Typst MCP. For new work initialize a .md template once, edit the source, then compile that source for PDF. If unavailable, request the bundled server. Never substitute shell converters.'
-    : 'For document or PDF requests, outline the work and request Act mode with the Typst MCP.'
+    ? 'For local documents and data, load the matching skill when available. Use typst for typesetting, d2 for diagrams, pdfcpu for PDF page operations and yq for structured data. Typst MCP is optional documentation.'
+    : 'Plan document work without writing files or running commands.'
 }
 
 export const citationPrompt =
@@ -49,20 +49,7 @@ export function entryPrompt(act: boolean, textOnly: boolean) {
     .join('\n')
 }
 
-const hints: Record<string, string> = {
-  ssh__ssh_exec: 'remote command via authorized alias',
-  ssh__ssh_files: 'SFTP with absolute paths',
-  ssh__ssh_job_start: 'launch remote job',
-  ssh__ssh_job: 'read or cancel remote job',
-  typst__typst_init: 'start once with report.md, then edit it',
-  typst__typst_compile: 'finish with the same source path and link the returned PDF',
-}
-
 export function mcpPrompt(tools: { name: string }[]) {
   const names = tools.map((t) => t.name).filter((name) => /^[\w.-]+$/.test(name))
-  return names.length
-    ? '\nMCP tools (see schemas) — ' +
-        names.map((name) => (hints[name] ? name + ' (' + hints[name] + ')' : name)).join(', ') +
-        '.'
-    : ''
+  return names.length ? '\nMCP tools (see schemas) — ' + names.join(', ') + '.' : ''
 }

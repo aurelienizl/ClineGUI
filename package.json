@@ -1,6 +1,6 @@
 {
   "name": "cline-gui",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -107,8 +107,7 @@
         "libgbm1",
         "libasound2t64",
         "git",
-        "ripgrep",
-        "openssh-client"
+        "ripgrep"
       ]
     },
     "win": {

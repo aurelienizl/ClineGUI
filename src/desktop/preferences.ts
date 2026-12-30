@@ -5,7 +5,7 @@ import type { Server } from '../shared/customization'
 import { validateAdvanced } from '../shared/advanced'
 import { createWriteQueue } from '../shared/write-queue'
 import { app, safeStorage, session } from 'electron'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { readFile, rm } from 'node:fs/promises'
 import { resolveCredentials, discoverModels, headerId } from './connections'
 import { redact } from '../shared/errors'
@@ -114,22 +114,11 @@ export function saveSettings(input: SettingsInput) {
 }
 
 export function registration(server: Server) {
-  const result = resolveServer(
+  return resolveServer(
     server,
     prefs.servers.find((s) => s.id === server.id),
     secrets,
   ).registration
-  const { transport } = result
-  // Only the installed compiler bridge receives the workspace. Windows stdio
-  // must retain the executable directory as cwd, even for paths with spaces.
-  if (
-    transport.type === 'stdio' &&
-    resolve(transport.cwd || '.', transport.command) ===
-      join(defaults(), 'bin', process.platform === 'win32' ? 'typst-mcp.exe' : 'typst-mcp')
-  ) {
-    transport.env = { ...transport.env, CLINEGUI_WORKSPACE: prefs.folder }
-  }
-  return result
 }
 
 export function changeServer(change: Commands['servers'][0]) {

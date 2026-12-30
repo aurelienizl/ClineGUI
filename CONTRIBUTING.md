@@ -17,7 +17,7 @@ Run these commands from the repository root. The Linux wrapper uses Docker with 
 | `./dev verify`         | Formatting, Go vet, Svelte and TypeScript diagnostics, unit and integration tests, production build and Electron workflow |
 | `./dev npm run format` | Format project sources, tests, configuration and Markdown                                                                 |
 | `./dev npm run check`  | Type checks and Svelte diagnostics, including unused code and indexed reads                                               |
-| `./dev npm test`       | Test workspace I/O, connections, SDK behavior, turn configuration, extension packaging and SSH                            |
+| `./dev npm test`       | Test workspace I/O, connections, SDK behavior, turn configuration, extension packaging and Typst                          |
 | `./dev desktop-test`   | Rebuild and run Electron under Playwright. Set `CAPTURE=1` to save screenshots in `release/`.                             |
 | `./dev npm run build`  | Rebuild the renderer, main process, preload and utility process into `dist/`                                              |
 
@@ -31,7 +31,7 @@ For native development use Node 24, npm, Go 1.26 or newer, GNU Make, Git and a n
 
 ## Distribution defaults
 
-SSH integration tests run the operating system's OpenSSH client against an isolated loopback fixture. The development image includes `openssh-client`. Windows runs need the Windows OpenSSH Client feature. For focused checks run `./dev node --test test/ssh.test.mjs` and, after a build, `./dev desktop-test delegation`.
+For focused extension checks run `./dev node --test test/starters.test.mjs extensions/typst/test.mjs`.
 
 Add MCP servers, skills, rules and workflows under [extensions/](extensions/README.md). Run `make -C extensions linux` or `make -C extensions windows` to inspect the standalone x64 bundle under `extensions/dist/<platform>/`. The desktop commands `npm run deb` and `npm run win` build the corresponding bundle and copy it to `dist/defaults/` before packaging.
 
@@ -57,7 +57,7 @@ npm run win
 ./packaging/test-windows.ps1
 ```
 
-The Windows test checks the installer manifest, local installation path, app version, profile reset, workflows, both bundled MCP servers, delegated tasks, jobs, file links, prompt edits, retries and PowerShell. The Windows suite covers fewer scenarios than the Linux suite.
+The Windows test checks the installer manifest, local installation path, app version, profile reset, workflows, the offline documentation server and bundled tools, delegated tasks, jobs, file links, prompt edits, retries and PowerShell. The Windows suite covers fewer scenarios than the Linux suite.
 
 On both platforms, `packaging/check.cjs` validates the version, compares built files with their copies inside `app.asar`, checks for unexpected files and verifies the native terminal module.
 

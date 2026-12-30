@@ -61,15 +61,15 @@ jobs:
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version: '1.27.5'
-          cache-dependency-path: extensions/go.sum
+          cache-dependency-path: extensions/go.mod
       - run: npm ci
       - run: node node_modules/electron/install.js
       - name: Ensure GNU Make is available for extensions
         shell: pwsh
         run: if (-not (Get-Command make -ErrorAction SilentlyContinue)) { choco install make -y --no-progress }
-      - name: Test extension packaging and SSH against the loopback server
+      - name: Test extension packaging and offline tools
         timeout-minutes: 5
-        run: node --test --test-timeout=180000 test/starters.test.mjs test/ssh.test.mjs
+        run: node --test --test-timeout=180000 test/starters.test.mjs extensions/typst/test.mjs
       - run: npm run win
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'

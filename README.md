@@ -2,23 +2,23 @@
 
 ClineGUI is a desktop coding and systems engineering assistant for Windows 11 and Ubuntu. Connect the local Cline SDK to OpenAI Responses or an OpenAI-compatible Chat Completions endpoint. Work in a repository, edit documents, run commands and review tool output from one window.
 
-[Published releases](https://github.com/aurelienizl/ClineGUI/releases) · [Release notes](docs/releases/2.2.0.md) · [Development](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md)
+[Published releases](https://github.com/aurelienizl/ClineGUI/releases) · [Release notes](docs/releases/2.3.0.md) · [Development](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md)
 
 ## Install
 
 > **Back up before changing versions.** Close ClineGUI and copy your [local profile](#local-data) to a private location. On first launch with a different or missing version marker, ClineGUI clears your saved connections and credentials, global customizations, server registrations, conversations, task memory, jobs and saved output. This includes upgrades from v1 and v2 previews. Restarting the same version preserves your data. Workspace files and SSH settings outside the profile stay in place.
 
-Download your installer and `SHA256SUMS` from [v2.2.0](https://github.com/aurelienizl/ClineGUI/releases/tag/v2.2.0). Both packages are unsigned. Compare the hash of your download with the matching entry before installing.
+Download your installer and `SHA256SUMS` from [v2.3.0](https://github.com/aurelienizl/ClineGUI/releases/tag/v2.3.0). Both packages are unsigned. Compare the hash of your download with the matching entry before installing.
 
 ### Windows 11 x64
 
-Check the file in PowerShell with `Get-FileHash .\ClineGUI-2.2.0-win-x64.exe -Algorithm SHA256`. Run the installer as your normal user. It installs without elevation. Open ClineGUI from Start.
+Check the file in PowerShell with `Get-FileHash .\ClineGUI-2.3.0-win-x64.exe -Algorithm SHA256`. Run the installer as your normal user. It installs without elevation. Open ClineGUI from Start.
 
-Put Git, ripgrep and project tools on PATH. SSH work requires the [OpenSSH Client optional feature](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_install_firstuse).
+Put Git, ripgrep and project tools on PATH.
 
 ### Ubuntu Desktop 24.04+ x64
 
-Check the file with `sha256sum cline-gui_2.2.0_amd64.deb`. From the download directory run `sudo apt install ./cline-gui_2.2.0_amd64.deb`. APT installs Git, ripgrep and the OpenSSH client. Launch `cline-gui` as your normal user.
+Check the file with `sha256sum cline-gui_2.3.0_amd64.deb`. From the download directory run `sudo apt install ./cline-gui_2.3.0_amd64.deb`. APT installs Git and ripgrep. Launch `cline-gui` as your normal user.
 
 ## Connect and work
 
@@ -26,7 +26,7 @@ Check the file with `sha256sum cline-gui_2.2.0_amd64.deb`. From the download dir
 2. Enter the final API base URL, such as `https://models.example.com/v1`. Both formats support custom endpoints and headers. Discovery and chat reject redirects. Keep secrets out of the URL.
 3. Enter credentials. The OpenAI host requires HTTPS and an API key or an explicit `Authorization` header. The header takes precedence. If the gateway uses only a custom key header, leave **API key** empty. ClineGUI omits the bearer token.
 4. ClineGUI queries `GET <base URL>/models` with the same credentials as chat. Select an **Act model** or enter an ID manually. An empty **Plan model** uses the Act model.
-5. Choose **Save settings**, then **Open folder**. Try `/skill code-review Review the parser and its tests.` in **Plan**. Switch to **Act** for commands, edits and PDF generation. Check the target and proposed action before approval.
+5. Choose **Save settings**, then **Open folder**. Try `/skill typst Plan a report on the parser and its tests.` in **Plan**. Switch to **Act** for commands, edits and PDF generation. Check the target and proposed action before approval.
 
 Use a streaming endpoint. For models without tools, select **Advanced model settings → Tool calling → Text only**. This also disables interactive questions and MCP tools.
 
@@ -83,7 +83,7 @@ The parent is prompted to save durable findings at milestones, after delegated w
 **Variables** store plain-text values for reuse within a conversation. The model sees their values each turn. In Plan and Act it can refresh them with `variables_read`. In Act it can create, update and delete them under your tool approval settings.
 
 - Save confirmed values you expect to reuse, such as `HOST` = `build-01.internal` or `SERVICE` = `nginx`. Use up to 64 uppercase letters, digits and underscores. Start with a letter or underscore.
-- Use `{{HOST}}` in commands, jobs and MCP string arguments. For example, `ssh_exec` can use `{"host":"alice@{{HOST}}","command":"uptime"}`. Expansion runs once before approval. Review the resolved target and shell quoting. Unknown names stop the call. References in chat, notebook text and built-in file edits stay literal.
+- Use `{{HOST}}` in commands, jobs and MCP string arguments. Expansion runs once before approval. Review the resolved target and shell quoting. Unknown names stop the call. References in chat, notebook text and built-in file edits stay literal.
 
 Notebook text and its history, instructions, variable values and saved output are plain text. Keep credentials out of these fields and chat.
 
@@ -109,24 +109,24 @@ Use Git for recovery. Commit important work before an editing task, and review `
 
 ## Customize
 
-Open **Customize** with `Ctrl+.` between turns. **Global** entries apply across folders. **Workspace** entries apply to the selected folder. New profiles include two MCP servers, one assistant rule and three skills. There are no bundled workflows. Create your own under **Customize → Workflows**.
+Open **Customize** with `Ctrl+.` between turns. **Global** entries apply across folders. **Workspace** entries apply to the selected folder. New profiles include four offline skills. The [extension standard](extensions/README.md) describes how to add features. Defaults are installed once per version. User changes survive restarts of that version.
 
-| Entry                             | Purpose                                                                 | Example                                                                               |
-| --------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| MCP · `ssh`                       | Remote commands, jobs and SFTP in Act.                                  | “Check uptime on staging via SSH.”                                                    |
-| MCP · `typst`                     | Create a template and compile a local PDF in Act.                       | “Compile handover.md.”                                                                |
-| Rule · `assistant`                | Concise, evidence-based answers and confidential handling.              | Adapt it to your team's conventions.                                                  |
-| Skill · `code-review`             | Review correctness, regression tests and documented defensive controls. | `/skill code-review Review src/parser.ts`                                             |
-| Skill · `code-conformity`         | Check shared and language-specific coding styles against source files.  | `/skill code-conformity Check src/ against our style guide`                           |
-| Skill · `technical-documentation` | Draft a controlled procedure, specification or verification report.     | `/skill technical-documentation Draft a handover procedure from the approved runbook` |
+### Bundled skills
 
-The [bundled defaults](extensions/README.md) are installed once per version. You can edit, disable or delete them. Changes survive restarts of that version.
+In Act, try one of these prompts. The installed executables work without package installation or changes to PATH.
 
-### Standards and technical documents
+- `/skill d2 Draw Sensor → Controller → Display. Save the source and a PNG.`
+- `/skill pdfcpu Merge report.pdf and appendix.pdf into combined.pdf and verify its page count.`
+- `/skill yq List active device names from devices.yaml.`
+- `/skill typst Create a PDF report with the diagram from system.png.`
 
-For a style review, try `/skill code-conformity Check src/ and cite each rule.` The read-only `coding_style` tool lists the guides and loads general guidance alongside the selected language. General, C and C++ starter guides are included. Put additional Markdown files such as `python.md` under `.cline/skills/code-conformity/styles/` in a workspace. See [adding team guides](extensions/README.md#coding-styles) for global distribution.
+### Typst documents
 
-For a PDF, switch to **Act** and try `/skill technical-documentation Create a handover procedure with a process figure and a printable form.` The assistant uses the bundled Typst MCP to create an editable [Markdown example](extensions/mcp/typst/template.md), edit the source and compile it offline. The template includes a flow diagram, bar chart, evidence table, checkboxes and writing lines. [View the syntax](extensions/README.md#typst). Each successful build creates a new file, such as `handover.pdf` then `handover-2.pdf`. Check the returned file and replace illustrative data before distribution.
+Try `/skill typst Create an editable handover report and PDF using the A4 template` in Act. The [skill](extensions/typst/SKILL.md) uses the bundled compiler directly. Keep imports and assets local. Review output paths before approving commands because the compiler can overwrite an existing PDF. Replace all sample values in the [template](extensions/typst/assets/template.typ) and check the result before release.
+
+### Workspace coding guides
+
+The read-only `coding_style` tool can still use your own guides. Put `general.md` and language guides such as `cpp.md` under `.cline/skills/code-conformity/styles/` in your workspace.
 
 ### Protecting credentials
 
@@ -136,7 +136,7 @@ The app blocks some direct reads of common credential paths and filters recogniz
 
 ### Instructions
 
-Type `/` at the start of a prompt. Filter by typing `/skill` or `/workflow` followed by part of a name. Select with the arrow keys, insert with Enter or Tab, and dismiss with Esc. A short command such as `/code-review` also works. Review the prompt before sending.
+Type `/` at the start of a prompt. Filter by typing `/skill` or `/workflow` followed by part of a name. Select with the arrow keys, insert with Enter or Tab, and dismiss with Esc. A short command such as `/typst` also works. Review the prompt before sending.
 
 | Entry    | How it works                                                                                                            | Workspace file                  |
 | -------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
@@ -152,7 +152,7 @@ Workspace Markdown commands in `.claude/commands/<name>.md` also appear as read-
 
 ### Subagents
 
-Ask for independent work in a normal prompt or run `/skill code-review` with a set of files. For example, “Ask one subagent to check the parser's behavior and another to assess its tests. Summarize the gaps.” The model decides which calls to make. Give each child a distinct scope. They share the workspace, task notebook, variables and available MCP connections.
+Ask for independent work in a normal prompt. For example, “Ask one subagent to check the parser's behavior and another to assess its tests. Summarize the gaps.” The model decides which calls to make. Give each child a distinct scope. They share the workspace, task notebook, variables and available MCP connections.
 
 - **Plan** keeps the children on read-only tools. **Act** makes edits and commands available. Use separate files for simultaneous edits.
 - **Ask every time** and **Auto-approve reads and waits** prompt before delegation. Child actions follow your normal approval preference and show the originating task. **Stop** cancels the current turn including delegated work. Check background jobs separately.
@@ -163,13 +163,7 @@ Ask for independent work in a normal prompt or run `/skill code-review` with a s
 
 ### MCP servers
 
-The app registers the bundled `ssh` and `typst` servers as local commands. Use **Customize → MCP servers** to edit, disable or delete them. **Test connection** lists their tools. Testing `ssh` does not contact a remote host.
-
-For SSH, verify the host key independently and connect once in a terminal. OpenSSH uses your config, agent and keys. Configure password login or a specific identity in the server's environment variables. See [SSH setup](extensions/README.md#ssh) and [tool examples and limits](extensions/README.md#ssh-tools).
-
-In **Act**, use `ssh_exec` for foreground commands, `ssh_files` for SFTP and `ssh_job_start` with `ssh_job` for longer operations. Manage remote jobs in the same conversation. Check the remote state before retrying a cancelled or timed-out operation. The command can still be running.
-
-Review each command and transfer. **Auto-approve all** allows remote changes without prompting. Commands and results can reach your model provider. Keep secrets out of both.
+The bundled Typst server searches and reads offline documentation in Plan and Act. Use **Customize → MCP servers** to test, edit, disable or delete the registration. Compilation works independently of the server.
 
 To add another server, choose a local executable (stdio), Streamable HTTP or SSE. Enter one argument per line for local commands. **Test connection** starts the process or contacts the server to list its tools. A failed connection appears in chat and the other tools remain available.
 

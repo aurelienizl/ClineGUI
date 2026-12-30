@@ -52,18 +52,16 @@ test(
     await page.getByText('Hello developer', { exact: true }).waitFor()
     assert.match(JSON.stringify(server.requests.at(-1).messages), /Check the installed runtime/)
     const request = server.requests.at(-1)
-    assert.match(JSON.stringify(request.messages), /Preserve unrelated work/)
-    const ssh = request.tools.find((t) => t.function.name.endsWith('__ssh_exec'))
-    assert.ok(ssh)
+    assert.ok(request.tools.some((t) => t.function.name === 'typst__search'))
     await page.getByRole('button', { name: 'Send', exact: true }).waitFor()
-    server.tool(ssh.function.name, { host: '-invalid', command: 'hostname' })
-    await page.getByLabel('Prompt', { exact: true }).fill('Check remote identity')
+    server.tool('typst__search', { query: 'table.header' })
+    await page.getByLabel('Prompt', { exact: true }).fill('Find the header reference')
     await click('Send')
     await click('Approve')
     await page.getByRole('button', { name: 'Send', exact: true }).waitFor()
     assert.match(
       server.requests.at(-1).messages.findLast((m) => m.role === 'tool').content,
-      /Specify an SSH alias/,
+      /model\/table#definitions-header/,
     )
     server.fail(401, 1)
     await page.getByRole('button', { name: 'Edit message' }).last().click()
@@ -74,7 +72,7 @@ test(
     const resumed = server.requests.at(-1).messages
     assert.equal(resumed.at(-1).content, 'continue')
     assert.ok(resumed.some((m) => m.content === 'Revised request'))
-    assert.ok(!resumed.some((m) => m.content === 'Check remote identity'))
+    assert.ok(!resumed.some((m) => m.content === 'Find the header reference'))
     await click('Task memory')
     await page.locator('dialog summary').first().click()
     await page.getByLabel('Task instructions').fill('Windows task marker 381')
@@ -110,15 +108,16 @@ test(
     await page.locator('.agent[data-state="Complete"]').waitFor()
     await page.getByRole('button', { name: 'Send', exact: true }).waitFor()
     assert.match(JSON.stringify(server.requests.at(-2).messages), /Windows task marker 381/)
-    for (const action of ['init', 'compile']) {
-      server.tool('typst__typst_' + action, { path: 'équipe.md' })
-      await page.getByLabel('Prompt', { exact: true }).fill('Document ' + action)
-      await click('Send')
-      await click('Approve')
-      await page.getByRole('button', { name: 'Send', exact: true }).waitFor()
-    }
+    await writeFile(join(folder, 'équipe.typ'), '= Local report\n\nExample')
+    server.tool('run_commands', {
+      commands: ['& "$env:CLINE_DIR\\skills\\typst\\typst.exe" compile équipe.typ équipe.pdf'],
+    })
+    await page.getByLabel('Prompt', { exact: true }).fill('Compile the document')
+    await click('Send')
+    await click('Approve')
+    await page.getByRole('button', { name: 'Send', exact: true }).waitFor()
     assert.equal((await readFile(join(folder, 'équipe.pdf'))).subarray(0, 5).toString(), '%PDF-')
-    server.stream(['[Open PDF](équipe.pdf) [Edit the source](équipe.md#L3)'], 0)
+    server.stream(['[Open PDF](équipe.pdf) [Edit the source](équipe.typ#L3)'], 0)
     await page.getByLabel('Prompt', { exact: true }).fill('Link the report')
     await click('Send')
     await click('Open PDF')

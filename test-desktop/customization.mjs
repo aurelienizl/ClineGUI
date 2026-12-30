@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { checkPdfPreview } from './pdf.mjs'
 import { desktop } from './fixture.mjs'
-import { readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 desktop(
@@ -12,18 +12,18 @@ desktop(
       0,
     )
     await click('Customize')
-    await page.getByRole('button', { name: 'Disable ssh', exact: true }).waitFor()
+    await page.getByRole('button', { name: 'Disable typst', exact: true }).waitFor()
     if (process.env.CAPTURE) await page.screenshot({ path: 'release/starters.png' })
-    await page.locator('.customize .item').getByText('ssh', { exact: true }).click()
+    await page.locator('.customize .item').getByText('typst', { exact: true }).click()
     assert.equal(await page.getByLabel('Transport').inputValue(), 'stdio')
-    assert.match(await page.getByLabel('Executable').inputValue(), /ssh-mcp(\.exe)?$/)
+    assert.match(await page.getByLabel('Executable').inputValue(), /typst-mcp(\.exe)?$/)
     await click('Test connection')
-    await page.getByText('Connected · 4 tools').waitFor()
-    await page.getByText('ssh_exec', { exact: true }).waitFor()
+    await page.getByText('Connected · 2 tools').waitFor()
+    await page.getByText('search · read-only', { exact: true }).waitFor()
     await click('Cancel')
     await click('Close customization')
-    await prompt.fill('/skill code-r')
-    await page.getByRole('option', { name: /code-review.*Review code/ }).click()
+    await prompt.fill('/skill typ')
+    await page.getByRole('option', { name: /typst.*Write, debug/ }).click()
     await click('Send')
     await ready()
     const request = server.requests.at(-1)
@@ -38,19 +38,15 @@ desktop(
     ])
       assert.ok(names.includes(name), names.join(' '))
     const system = request.messages.find((m) => m.role === 'system').content
-    assert.match(system, /Preserve unrelated work/)
-    assert.match(system, /Evidence-based code review/)
-    for (const name of ['code-review', 'code-conformity', 'technical-documentation'])
-      assert.match(JSON.stringify(request), new RegExp(name))
-    const ssh = names.find((name) => name.endsWith('__ssh_exec'))
-    assert.ok(ssh, names.join(' '))
-    // Exercise approval and the actual server without opening a network connection.
-    server.tool(ssh, { host: '-invalid', command: 'hostname' })
-    await send('Check remote identity')
+    assert.match(system, /Run the bundled executable/)
+    assert.ok(names.includes('typst__read'))
+    assert.ok(names.includes('typst__search'))
+    server.tool('typst__search', { query: 'table.header' })
+    await send('Find the header reference')
     await click('Approve')
     await ready()
     const result = server.requests.at(-1).messages.findLast((m) => m.role === 'tool')
-    assert.match(result.content, /Specify an SSH alias/)
+    assert.match(result.content, /model\/table#definitions-header/)
   },
 )
 
@@ -164,7 +160,6 @@ desktop(
     await page.getByText('Context compacted', { exact: true }).first().waitFor()
     const checkActive = () => {
       const system = server.requests.at(-1).messages.find((m) => m.role === 'system').content
-      assert.match(system, /Preserve unrelated work/)
       assert.match(system, /Check release omega-23/)
       assert.match(system, /Check glossary/)
       assert.match(system, /Follow convention alpha-92/)
@@ -210,38 +205,36 @@ desktop(
 
 desktop('user changes to starters survive restart', async ({ page, click, library, restart }) => {
   await click('Customize')
-  await click('Disable ssh')
-  await page.getByRole('button', { name: 'Enable ssh', exact: true }).waitFor()
+  await click('Disable typst')
+  await page.getByRole('button', { name: 'Enable typst', exact: true }).waitFor()
   await click('Close customization')
   const reopened = await restart(async () => {
-    await rm(join(library, 'skills', 'code-review', 'SKILL.md'))
-    await writeFile(join(library, 'rules', 'assistant.md'), 'Custom rule')
+    await rm(join(library, 'skills', 'typst', 'SKILL.md'))
+    await writeFile(join(library, 'skills', 'typst', 'assets', 'template.typ'), 'Custom template')
   })
   await reopened.getByRole('button', { name: 'Customize', exact: true }).click()
-  await reopened.getByRole('button', { name: 'Enable ssh', exact: true }).waitFor({ timeout: 7500 })
-  await assert.rejects(readFile(join(library, 'skills', 'code-review', 'SKILL.md')), /ENOENT/)
-  assert.equal(await readFile(join(library, 'rules', 'assistant.md'), 'utf8'), 'Custom rule')
+  await reopened.getByRole('button', { name: 'Enable typst', exact: true }).waitFor({ timeout: 7500 })
+  await assert.rejects(readFile(join(library, 'skills', 'typst', 'SKILL.md')), /ENOENT/)
+  assert.equal(
+    await readFile(join(library, 'skills', 'typst', 'assets', 'template.typ'), 'utf8'),
+    'Custom template',
+  )
 })
 
 desktop(
-  'Typst document creation, compilation and isolation',
+  'Typst compiles through the shell with documentation disabled',
   async ({ app, page, folder, send, server, click, ready }) => {
-    const call = async (tool, path) => {
-      server.tool('typst__typst_' + tool, { path })
-      await send('/skill technical-documentation Prepare an example procedure')
-      await click('Approve')
-      await ready()
-      return server.requests.at(-1).messages.findLast((m) => m.role === 'tool').content
-    }
-    const starter = await call('init', 'report.md')
-    assert.match(starter, /Created report.md/)
-    for (const token of ['@flow', '@bars', '@field', '- [ ]', '@page'])
-      assert.ok(starter.includes(token), token)
-    const system = server.requests.at(-1).messages.find((m) => m.role === 'system').content
-    assert.match(system, /For every document or PDF use the Typst MCP/)
-    assert.match(system, /typst__typst_init.*report.md/s)
-    assert.match(system, /typst__typst_compile/)
-    assert.match(await call('compile', 'report.md'), /Compiled report.pdf.*unchanged example/s)
+    await click('Customize')
+    await click('Disable typst')
+    await click('Close customization')
+    await writeFile(join(folder, 'report.typ'), '= Local report\n#pagebreak()\nAppendix')
+    server.tool('run_commands', {
+      commands: ['"$CLINE_DIR/skills/typst/typst" compile report.typ report.pdf'],
+    })
+    await send('/skill typst Compile report.typ')
+    await click('Approve')
+    await ready()
+    assert.equal((await readFile(join(folder, 'report.pdf'))).subarray(0, 5).toString(), '%PDF-')
     await click('Files')
     await click('report.pdf')
     await checkPdfPreview(app, page, 'report.pdf')
@@ -250,25 +243,6 @@ desktop(
     await ready()
     await click('Preview report')
     await checkPdfPreview(app, page, 'report.pdf')
-    await writeFile(join(folder, 'report.md'), '# Review\n\n@bars Status | Open=private-fixture')
-    const diagnostic = await call('compile', 'report.md')
-    assert.match(diagnostic, /Markdown line 3.*@bars/)
-    assert.doesNotMatch(diagnostic, /private-fixture/)
-    await writeFile(
-      join(folder, 'report.md'),
-      '# Trial\n\n#read("hello.md")\n\n- Engineering & QA: 2 < 3, 100%',
-    )
-    assert.match(await call('compile', 'report.md'), /Compiled report-2.pdf/)
-    assert.match(await call('init', 'sample.typ'), /Created sample.typ/)
-    const source = await readFile(join(folder, 'sample.typ'), 'utf8')
-    assert.match(source, /Verification and traceability/)
-    assert.match(await call('init', 'sample.typ'), /new .typ name/)
-    assert.match(await call('compile', 'sample.typ'), /Compiled sample.pdf/)
-    assert.equal((await readFile(join(folder, 'sample.pdf'))).subarray(0, 5).toString(), '%PDF-')
-    assert.match(await call('compile', 'sample.typ'), /Compiled sample-2.pdf/)
-    assert.match(await call('init', '../unsafe.typ'), /workspace-relative/)
-    await writeFile(join(folder, 'sample.typ'), '#read("hello.md")')
-    assert.match(await call('compile', 'sample.typ'), /line:column/)
   },
 )
 
@@ -307,17 +281,23 @@ desktop(
     await reopened.getByRole('button', { name: 'Set up model' }).waitFor()
     await assert.rejects(readFile(join(library, 'personal.md')), /ENOENT/)
     assert.equal(await readFile(join(folder, 'hello.md'), 'utf8'), '# Hello')
-    assert.match(await readFile(join(library, 'rules', 'assistant.md'), 'utf8'), /Safe engineering/)
+    assert.match(
+      await readFile(join(library, 'skills', 'typst', 'assets', 'template.typ'), 'utf8'),
+      /Verification and traceability/,
+    )
   },
 )
 
-desktop('the conformity skill looks up scoped guides in Plan', async ({ page, server, send, ready }) => {
+desktop('user coding guides work in Plan', async ({ folder, page, server, send, ready }) => {
+  const styles = join(folder, '.cline', 'skills', 'code-conformity', 'styles')
+  await mkdir(styles, { recursive: true })
+  for (const name of ['general', 'cpp', 'c'])
+    await writeFile(join(styles, name + '.md'), 'User guide ' + name)
   await page.locator('.switch button').first().click()
   server.tool('coding_style', { language: 'cpp' })
-  await send('/skill code-conformity Review sample.cpp')
+  await send('Read the workspace guides for sample.cpp')
   await ready()
   const messages = server.requests.at(-1).messages
-  assert.match(messages.find((m) => m.role === 'system').content, /Look up the guides first/)
   const result = messages.findLast((m) => m.role === 'tool').content
   assert.match(result, /general\.md/)
   assert.match(result, /cpp\.md/)

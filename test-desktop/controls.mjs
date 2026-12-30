@@ -21,8 +21,8 @@ desktop('Plan mode tools and headers', async ({ page, server, send }) => {
     'read_output',
   ])
     assert.ok(available.includes(name), 'Missing Plan tool ' + name)
-  assert.ok(!available.some((name) => name.endsWith('__ssh_exec') || name.startsWith('typst__')))
-  assert.doesNotMatch(requests.at(-1).messages[0].content, /typst__|ssh__|run_commands/)
+  assert.ok(available.includes('typst__search') && available.includes('typst__read'))
+  assert.doesNotMatch(requests.at(-1).messages[0].content, /run_commands/)
   for (const name of [
     'run_commands',
     'editor',
