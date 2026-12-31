@@ -110,13 +110,23 @@ test(
     assert.match(JSON.stringify(server.requests.at(-2).messages), /Windows task marker 381/)
     await writeFile(join(folder, 'équipe.typ'), '= Local report\n\nExample')
     server.tool('run_commands', {
-      commands: ['& "$env:CLINE_DIR\\skills\\typst\\typst.exe" compile équipe.typ équipe.pdf'],
+      commands: [
+        'Get-Command d2,pdfcpu,typst,yq -ErrorAction Stop | Select-Object -ExpandProperty Source; typst compile équipe.typ équipe.pdf',
+      ],
     })
     await page.getByLabel('Prompt', { exact: true }).fill('Compile the document')
     await click('Send')
     await click('Approve')
     await page.getByRole('button', { name: 'Send', exact: true }).waitFor()
     assert.equal((await readFile(join(folder, 'équipe.pdf'))).subarray(0, 5).toString(), '%PDF-')
+    const output = server.requests.at(-1).messages.findLast((m) => m.role === 'tool').content
+    for (const name of ['d2', 'pdfcpu', 'typst', 'yq'])
+      assert.ok(
+        output
+          .replaceAll('\\', '/')
+          .replaceAll(/\/+/g, '/')
+          .includes('/defaults/cli/' + name + '.exe'),
+      )
     server.stream(['[Open PDF](équipe.pdf) [Edit the source](équipe.typ#L3)'], 0)
     await page.getByLabel('Prompt', { exact: true }).fill('Link the report')
     await click('Send')

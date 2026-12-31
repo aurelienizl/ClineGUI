@@ -7,11 +7,9 @@ In Plan outline the document and checks. In Act use the editor for source and ru
 
 Run the bundled executable directly from the workspace. Quote paths and select a fresh output name unless revising that output. Replace the sample filenames.
 
-- Linux shell: `"$CLINE_DIR/skills/typst/typst" compile --ignore-system-fonts --root . "report.typ" "report.pdf"`
-- Windows PowerShell: `& "$env:CLINE_DIR\skills\typst\typst.exe" compile --ignore-system-fonts --root . "report.typ" "report.pdf"`
-- Windows cmd: `"%CLINE_DIR%\skills\typst\typst.exe" compile --ignore-system-fonts --root . "report.typ" "report.pdf"`
+Run `typst compile --ignore-system-fonts --root . "report.typ" "report.pdf"`
 
-Use the smallest project root containing the source and assets. Use `compile --help` for options. For a first-page preview use `compile --ignore-system-fonts --pages 1 report.typ preview.png`. No MCP connection is needed to compile.
+Use the smallest project root containing the source and assets. Use `typst compile --help` for options. For a first-page preview use `typst compile --ignore-system-fonts --pages 1 report.typ preview.png` then read `preview.png` with `read_files`. No MCP connection is needed to compile.
 
 For a diagram, use the d2 skill to render a local PNG, then add `#image("system.png", width: 100%)`.
 

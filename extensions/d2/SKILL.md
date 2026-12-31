@@ -11,10 +11,9 @@ Sensor -> Controller: signal
 Controller -> Display: status
 ```
 
-Run one command with `run_commands`. Choose the current shell, quote paths and use a fresh output name.
+Run one command with `run_commands`. Quote paths and use a fresh output name.
 
-- Linux: `"$CLINE_DIR/skills/d2/d2" "system.d2" "system.svg"`
-- PowerShell: `& "$env:CLINE_DIR\skills\d2\d2.exe" "system.d2" "system.svg"`
+Run `d2 "system.d2" "system.svg"`
 
 For a Typst report, change the output to `system.png` and insert `#image("system.png", width: 100%)` in the .typ file. Keep both files together.
 

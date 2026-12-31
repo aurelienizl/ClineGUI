@@ -85,7 +85,7 @@ export async function stageExtensions(source, output, platform) {
       await mkdir(folder, { recursive: true })
       await copyFile(join(root, file), join(folder, name + '.md'))
     }
-    await hooks.build?.({ platform, skill, licenses })
+    await hooks.build?.({ platform, skill, cli: join(output, 'cli'), licenses })
     if (!items.includes('mcp')) continue
     const dir = join(root, 'mcp')
     const server = { ...JSON.parse(await readFile(join(dir, 'server.json'), 'utf8')), name }

@@ -1,5 +1,6 @@
 import { app, utilityProcess } from 'electron'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
+import { defaults } from './preferences'
 import type { EventData } from '../shared/api'
 import type { Work, WorkResult, RuntimeRequest, RuntimeResponse } from '../shared/runtime'
 
@@ -11,9 +12,13 @@ export function createRuntimeClient(onActivity: (event: EventData) => void) {
     { resolve: (value: unknown) => void; reject: (reason: Error) => void }
   >()
   function startWorker() {
+    const env: NodeJS.ProcessEnv = { ...process.env, CLINE_DIR: join(app.getPath('userData'), 'cline') }
+    const key =
+      process.platform === 'win32' ? (Object.keys(env).find((k) => /^path$/i.test(k)) ?? 'Path') : 'PATH'
+    env[key] = [join(defaults(), 'cli'), env[key]].filter(Boolean).join(delimiter)
     const child = utilityProcess.fork(join(import.meta.dirname, 'worker.mjs'), [], {
       serviceName: 'Cline runtime',
-      env: { ...process.env, CLINE_DIR: join(app.getPath('userData'), 'cline') },
+      env,
     })
     child.on('message', (message: RuntimeResponse) => {
       if ('event' in message) {

@@ -10,6 +10,20 @@ export function display(value: unknown) {
   return typeof value === 'string' ? value : (JSON.stringify(value, null, 2) ?? '')
 }
 
+// Keep image bytes out of the chat transcript and saved text previews.
+export function resultText(name: string | undefined, output: unknown, images: unknown[] = []) {
+  if (name !== 'read_files' || !Array.isArray(output)) return display(output)
+  return JSON.stringify(
+    output,
+    (_, value) => {
+      if (value?.type !== 'image' || typeof value.data !== 'string') return value
+      images.push(value)
+      return '[image]'
+    },
+    2,
+  )
+}
+
 export function toolLabel(name: string) {
   return name === 'spawn_agent' ? 'Subagent' : name
 }
@@ -122,7 +136,7 @@ export function result(name: string | undefined, output: unknown, error?: string
       return { role: 'error', label: 'Command failed', text: display(output) }
     return { role: 'result', label: 'Command output', text: text || 'Command completed without output.' }
   }
-  return { role: 'result', label: 'Result', text: display(output) }
+  return { role: 'result', label: 'Result', text: resultText(name, output) }
 }
 
 // SDK 0.2.2 emits one content_start per text/reasoning delta. Only combine

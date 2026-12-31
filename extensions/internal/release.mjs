@@ -37,11 +37,12 @@ export function release(repo, version, targets, { bin = '', notices = ['LICENSE.
     return path
   }
 
-  async function build({ platform, skill, licenses }) {
+  async function build({ platform, cli, licenses }) {
     const path = await fetchAsset(platform)
     const folder = targets[platform][2]
     const binary = name + (platform === 'windows' ? '.exe' : '')
-    const target = join(skill, binary)
+    await mkdir(cli, { recursive: true })
+    const target = join(cli, binary)
     const temp = await mkdtemp(join(tmpdir(), name + '-'))
     try {
       if (folder) {

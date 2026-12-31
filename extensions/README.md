@@ -9,7 +9,7 @@ One directory owns one feature. The directory name identifies its skill, MCP ser
 | [typst](typst/README.md)  | [0.15.1](https://github.com/typst/typst/releases/tag/v0.15.1)   | Typesetting and PDF generation                         |
 | [yq](yq/SKILL.md)         | [4.55.1](https://github.com/mikefarah/yq/releases/tag/v4.55.1)  | Structured data queries and conversion                 |
 
-Keep each skill short. Give a complete Linux and PowerShell example with quoted paths under `CLINE_DIR`, a small input and a check for success. For reports, render D2 as PNG to preserve labels independently of SVG font support.
+Keep each skill short. Give one command that works on Linux and PowerShell using the executable name and quoted file paths, a small input and a check for success. For reports, render D2 as PNG to preserve labels independently of SVG font support.
 
 ## Add a feature
 
@@ -72,10 +72,12 @@ export async function preload() {
   // Populate the build cache for both platforms.
 }
 
-export async function build({ platform, skill, licenses }) {
+export async function build({ platform, skill, cli, licenses }) {
   // Stage verified resources for linux or windows.
 }
 ```
+
+Stage standalone commands under `cli`, using the command name and adding `.exe` on Windows. The runtime prepends this directory to PATH for commands and jobs. Keep MCP servers in `bin/` and editable instructions outside both executable directories.
 
 `skill` is the absolute staging path for `instructions/skills/<name>/`. The builder copies the skill and assets before invoking the hook. Write generated skill files there and attribution under `licenses`, creating the latter as needed. Use platform-specific filenames, preserve Linux execute permissions and pin external artifacts by version and checksum. The builder collects staged files automatically. Hooks run on the build machine only.
 
@@ -91,6 +93,6 @@ make linux windows
 node --test */test.mjs ../test/starters.test.mjs
 ```
 
-Prepare the caches on a connected build machine before an offline build. Linux builders need xz-utils and 7z for cross-building Windows bundles. Windows builders use system tar. Each Make target replaces only its own `dist/<platform>/`. The output contains `config.json` and the required `bin/`, `instructions/` and `licenses/` directories. Distribute the complete directory. The desktop installs instructions under the per-user `CLINE_DIR` and resolves bundled servers relative to the distribution.
+Prepare the caches on a connected build machine before an offline build. Linux builders need xz-utils and 7z for cross-building Windows bundles. Windows builders use system tar. Each Make target replaces only its own `dist/<platform>/`. The output contains `config.json` and the required `cli/`, `bin/`, `instructions/` and `licenses/` directories. Distribute the complete directory. The desktop installs instructions under the per-user `CLINE_DIR` and resolves bundled servers relative to the distribution.
 
 Test a fresh installation, both target bundles, offline behavior and failure cases. Keep feature-specific tests with the feature and generic packaging tests in [test/starters.test.mjs](../test/starters.test.mjs).

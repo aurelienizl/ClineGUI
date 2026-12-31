@@ -18,7 +18,7 @@ test('installed skill compiles offline without starting MCP', async (t) => {
   t.after(() => rm(cwd, { recursive: true, force: true }))
   const root = join(cwd, 'user profile')
   await installStarters(bundle, root)
-  const compiler = join(root, 'skills/typst', windows ? 'typst.exe' : 'typst')
+  const compiler = join(bundle, 'cli', windows ? 'typst.exe' : 'typst')
   const compile = () =>
     execFileSync(
       compiler,

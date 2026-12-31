@@ -1,6 +1,6 @@
 # ClineGUI release validation
 
-This checklist covers one developer working in a local repository with OpenAI Responses or Chat Completions. Use a disposable workspace and record results for each target environment. See the [user guide](../README.md), [development guide](../CONTRIBUTING.md) and [release notes](releases/2.3.0.md).
+This checklist covers one developer working in a local repository with OpenAI Responses or Chat Completions. Use a disposable workspace and record results for each target environment. See the [user guide](../README.md), [development guide](../CONTRIBUTING.md) and [release notes](releases/2.4.0.md).
 
 ## Daily workflow
 
@@ -43,7 +43,8 @@ This checklist covers one developer working in a local repository with OpenAI Re
 
 - The Linux job checks formatting, types, unit and integration tests and Electron workflows. It repeats the desktop scenarios on the APT-installed Debian package in an Ubuntu 24.04 container. The test user has no administrator privileges.
 - The Windows Server 2025 job installs the EXE in the user profile, checks the privilege manifest and runs a conversation, a workflow, the installed documentation server and a standalone PDF build and preview, prompt editing, manual recovery and a PowerShell command.
-- Both jobs check the bundled Typst reference and template. With an empty PATH, run the installed skill examples to read YAML with yq, render D2 diagrams, compile a report with Typst and validate its merged pages with pdfcpu.
+- Render a Typst page to PNG. Check that the selected vision model can inspect the layout using `read_files`. Disable image input and verify the same read reports that vision is unavailable.
+- Both jobs check the bundled Typst reference and template. With only bundled tools on PATH, run the installed skill examples to read YAML with yq, render D2 diagrams, compile a report with Typst and validate its merged pages with pdfcpu.
 - The Linux Electron suite uses a scripted model to check delegated requests, headers, child tools and approvals, two reports in one turn, per-agent cancellation while waiting for approval or running a tool, whole-turn cancellation and history. The Windows installed app also exercises a delegated request.
 - Each desktop test uses a loopback model server. CI makes no calls to the company endpoint.
 

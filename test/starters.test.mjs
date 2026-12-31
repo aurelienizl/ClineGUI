@@ -40,13 +40,17 @@ test('Make builds isolated x64 bundles with matching executable paths', async ()
     assert.equal(target, './bin/typst-mcp' + suffix)
     const files = ['skills/typst/assets/template.typ']
     for (const name of tools) {
-      files.push('skills/' + name + '/SKILL.md', 'skills/' + name + '/' + name + suffix)
+      files.push('skills/' + name + '/SKILL.md')
       assert.ok((await readFile(join(folder, 'licenses', name + '-LICENSE.txt'))).length)
     }
     assert.deepEqual(config.files, files.sort())
     for (const file of ['typst.txt', 'typst-NOTICE.txt', 'd2-THIRD_PARTY_NOTICES.txt'])
       assert.ok((await readFile(join(folder, 'licenses', file))).length)
-    for (const file of [target, ...files.map((file) => 'instructions/' + file)]) {
+    for (const file of [
+      target,
+      ...tools.map((name) => 'cli/' + name + suffix),
+      ...files.map((file) => 'instructions/' + file),
+    ]) {
       const bytes = await readFile(join(folder, file))
       if (file.endsWith('.md') || file.endsWith('.typ')) continue
       if (windows) {
@@ -161,19 +165,20 @@ test('packaging rejects invalid MCP settings before shipping a broken profile', 
   }
 })
 
-test('installed skill examples produce a checked report with no tools on PATH', async (t) => {
+test('installed skill examples produce a checked report with only bundled tools on PATH', async (t) => {
   const windows = process.platform === 'win32'
   const root = await workspace(t)
   const cwd = await workspace(t)
   await installStarters(join(temp, 'dist', windows ? 'windows' : 'linux'), root)
   // Start PowerShell with Windows' normal environment (including PATHEXT).
-  // Clear PATH inside the shell and fail on launch errors as well as native errors.
+  const cli = join(temp, 'dist', windows ? 'windows' : 'linux', 'cli')
   const shell = windows
     ? join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe')
     : '/bin/sh'
-  const env = windows ? { ...process.env, CLINE_DIR: root } : { PATH: '', CLINE_DIR: root }
+  const env = windows ? { ...process.env, CLI: cli } : { PATH: cli }
   const run = (command) => {
-    const script = "$ErrorActionPreference = 'Stop'; $env:Path = ''; " + command + '; exit $LASTEXITCODE'
+    const script =
+      "$ErrorActionPreference = 'Stop'; $env:Path = $env:CLI; " + command + '; exit $LASTEXITCODE'
     const args = windows
       ? [
           '-NoProfile',
@@ -189,7 +194,7 @@ test('installed skill examples produce a checked report with no tools on PATH', 
   for (const name of tools) {
     const text = await readFile(join(root, 'skills', name, 'SKILL.md'), 'utf8')
     skills[name] = text.replaceAll('\r\n', '\n')
-    examples[name] = text.match(windows ? /PowerShell: `([^`]+)`/ : /Linux(?: shell)?: `([^`]+)`/)[1]
+    examples[name] = text.match(/Run `([^`]+)`/)[1]
   }
   await writeFile(
     join(cwd, 'settings.yaml'),

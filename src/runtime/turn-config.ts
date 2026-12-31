@@ -70,18 +70,20 @@ export function turnConfig(input: RuntimeTurn) {
     thinking: thinking ? thinking === 'on' : undefined,
     reasoningEffort: reasoning ? reasoningEffort : undefined,
     thinkingBudgetTokens: reasoning ? thinkingBudgetTokens : undefined,
-    knownModels:
-      contextWindow || reasoning
-        ? {
-            [modelId]: {
-              id: modelId,
-              contextWindow,
-              capabilities: reasoning
-                ? ['streaming', 'tools', 'reasoning', 'reasoning-effort']
-                : undefined,
-            },
-          }
-        : undefined,
+    // Custom endpoints often supply only the model ID. Cline needs explicit
+    // image capability both to read files and to serialize their image blocks.
+    knownModels: {
+      [modelId]: {
+        id: modelId,
+        contextWindow,
+        capabilities: [
+          'streaming',
+          'tools',
+          ...(options.imageInput ? (['images'] as const) : []),
+          ...(reasoning ? (['reasoning', 'reasoning-effort'] as const) : []),
+        ],
+      },
+    },
     compaction:
       compaction === 'off'
         ? { enabled: false }
@@ -102,7 +104,7 @@ export function turnConfig(input: RuntimeTurn) {
     // turnTools registers the SDK spawn tool with the same approval callback as the parent.
     enableSpawnAgent: false,
     enableAgentTeams: false,
-    systemPrompt: entryPrompt(mode === 'act', !!options.textOnly),
+    systemPrompt: entryPrompt(mode === 'act', !!options.textOnly, options.imageInput),
   } satisfies CoreSessionConfig
   return { config, toolPolicies }
 }

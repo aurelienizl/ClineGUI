@@ -5,10 +5,9 @@ description: Inspect PDF page counts, validate PDFs, merge documents or extract 
 
 In Act, use `run_commands` to check the input first. Replace example filenames with quoted workspace paths.
 
-- Linux: `"$CLINE_DIR/skills/pdfcpu/pdfcpu" --offline --conf disable info "report.pdf"`
-- PowerShell: `& "$env:CLINE_DIR\skills\pdfcpu\pdfcpu.exe" --offline --conf disable info "report.pdf"`
+Run `pdfcpu --offline --conf disable info "report.pdf"`
 
-Keep the executable and both flags. Replace only the part starting at `info` with the operation you need.
+Keep the executable and both flags. Replace only the part starting at `info` with the operation you need. For a version check use `pdfcpu --offline --conf disable version`.
 
 - Keep page 1: `trim -p 1 "report.pdf" "first.pdf"`
 - Keep pages 2 through 4: `trim -p 2-4 "report.pdf" "excerpt.pdf"`

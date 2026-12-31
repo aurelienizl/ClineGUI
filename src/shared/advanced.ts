@@ -9,6 +9,7 @@ export type Advanced = {
   maxIterations?: number
   maxConsecutiveMistakes?: number
   timeoutSeconds?: number
+  imageInput?: boolean
   textOnly?: boolean
   compaction?: 'basic' | 'agentic' | 'off'
   preserveRecentTokens?: number
@@ -52,6 +53,7 @@ export function validateAdvanced(input: Advanced): Advanced {
     preserveRecentTokens: count(input.preserveRecentTokens),
     summaryWindow: count(input.summaryWindow),
     summaryModel: input.summaryModel?.trim() || undefined,
+    imageInput: input.imageInput !== false,
     textOnly: input.textOnly === true,
   }
 }

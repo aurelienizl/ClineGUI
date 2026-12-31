@@ -23,7 +23,8 @@ function config(advanced) {
 }
 test('blank model options use SDK defaults and invalid settings are rejected', () => {
   const defaults = config({})
-  assert.equal(defaults.knownModels, undefined)
+  assert.ok(defaults.knownModels.plan.capabilities.includes('images'))
+  assert.ok(!config({ imageInput: false }).knownModels.plan.capabilities.includes('images'))
   assert.equal(defaults.compaction, undefined)
   assert.equal(defaults.enableTools, true)
   for (const entry of [

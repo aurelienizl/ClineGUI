@@ -33,7 +33,8 @@ export function listModels(input: Connection & { key?: string }) {
   return discoverModels(input.url, credentials(input, input.key), modelFetch)
 }
 
-const defaults = () => join(app.isPackaged ? process.resourcesPath : import.meta.dirname, 'defaults')
+export const defaults = () =>
+  join(app.isPackaged ? process.resourcesPath : import.meta.dirname, 'defaults')
 
 export async function loadSettings() {
   prefs.secure = secure()

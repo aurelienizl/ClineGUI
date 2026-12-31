@@ -5,8 +5,7 @@ description: Query, filter and convert local YAML, JSON, XML, CSV or TSV data. P
 
 In Act, use `run_commands`. Start with a specific field. Replace the filename and field path. Quote the expression with single quotes.
 
-- Linux: `"$CLINE_DIR/skills/yq/yq" '.equipment.speed' "settings.yaml"`
-- PowerShell: `& "$env:CLINE_DIR\skills\yq\yq.exe" '.equipment.speed' "settings.yaml"`
+Run `yq '.equipment.speed' "settings.yaml"`
 
 Keep the executable and replace the arguments as needed.
 

@@ -1,6 +1,6 @@
 # Typst
 
-The installed extension requires no Python, Node.js, Go, package manager or system Typst installation. ClineGUI supplies the shell with `CLINE_DIR` to locate the compiler. Both executables run offline with an empty `PATH`.
+The installed extension requires no Python, Node.js, Go, package manager or system Typst installation. ClineGUI puts the bundled `cli` directory on the runtime PATH. Run `typst compile report.typ report.pdf` on Windows or Linux.
 
 The [skill](SKILL.md) runs the standalone compiler through normal Act command approvals. The optional [A4 template](assets/template.typ) lives beside the installed skill under `assets/`. The CLI can overwrite outputs and attempt downloads for missing preview packages. Use fresh output names, local assets and local imports. Host policy controls network isolation.
 

@@ -27,7 +27,7 @@
       url: '',
       model: '',
       planModel: '',
-      advanced: { textOnly: false },
+      advanced: { textOnly: false, imageInput: true },
       keySet: false,
       headers: [],
     })

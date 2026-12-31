@@ -2,23 +2,23 @@
 
 ClineGUI is a desktop coding and systems engineering assistant for Windows 11 and Ubuntu. Connect the local Cline SDK to OpenAI Responses or an OpenAI-compatible Chat Completions endpoint. Work in a repository, edit documents, run commands and review tool output from one window.
 
-[Published releases](https://github.com/aurelienizl/ClineGUI/releases) · [Release notes](docs/releases/2.3.0.md) · [Development](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md)
+[Published releases](https://github.com/aurelienizl/ClineGUI/releases) · [Release notes](docs/releases/2.4.0.md) · [Development](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md)
 
 ## Install
 
 > **Back up before changing versions.** Close ClineGUI and copy your [local profile](#local-data) to a private location. On first launch with a different or missing version marker, ClineGUI clears your saved connections and credentials, global customizations, server registrations, conversations, task memory, jobs and saved output. This includes upgrades from v1 and v2 previews. Restarting the same version preserves your data. Workspace files and SSH settings outside the profile stay in place.
 
-Download your installer and `SHA256SUMS` from [v2.3.0](https://github.com/aurelienizl/ClineGUI/releases/tag/v2.3.0). Both packages are unsigned. Compare the hash of your download with the matching entry before installing.
+Download your installer and `SHA256SUMS` from [v2.4.0](https://github.com/aurelienizl/ClineGUI/releases/tag/v2.4.0). Both packages are unsigned. Compare the hash of your download with the matching entry before installing.
 
 ### Windows 11 x64
 
-Check the file in PowerShell with `Get-FileHash .\ClineGUI-2.3.0-win-x64.exe -Algorithm SHA256`. Run the installer as your normal user. It installs without elevation. Open ClineGUI from Start.
+Check the file in PowerShell with `Get-FileHash .\ClineGUI-2.4.0-win-x64.exe -Algorithm SHA256`. Run the installer as your normal user. It installs without elevation. Open ClineGUI from Start.
 
 Put Git, ripgrep and project tools on PATH.
 
 ### Ubuntu Desktop 24.04+ x64
 
-Check the file with `sha256sum cline-gui_2.3.0_amd64.deb`. From the download directory run `sudo apt install ./cline-gui_2.3.0_amd64.deb`. APT installs Git and ripgrep. Launch `cline-gui` as your normal user.
+Check the file with `sha256sum cline-gui_2.4.0_amd64.deb`. From the download directory run `sudo apt install ./cline-gui_2.4.0_amd64.deb`. APT installs Git and ripgrep. Launch `cline-gui` as your normal user.
 
 ## Connect and work
 
@@ -29,6 +29,8 @@ Check the file with `sha256sum cline-gui_2.3.0_amd64.deb`. From the download dir
 5. Choose **Save settings**, then **Open folder**. Try `/skill typst Plan a report on the parser and its tests.` in **Plan**. Switch to **Act** for commands, edits and PDF generation. Check the target and proposed action before approval.
 
 Use a streaming endpoint. For models without tools, select **Advanced model settings → Tool calling → Text only**. This also disables interactive questions and MCP tools.
+
+**Image input** is enabled by default. When you allow a file read, ClineGUI can send PNG, JPEG, GIF and WebP files to the configured model as images. The model and endpoint must support vision. For models without vision, disable **Image input** in **Advanced model settings**. To preview a Typst document, ask the model to render page one to PNG and read it with `read_files`.
 
 Use the sun or moon in the top bar to switch themes. Under **Settings → Appearance**, choose **Dark** (default), **Light** or **System**. The chat, editor and terminal switch together without interrupting the shell or discarding edits.
 
@@ -93,7 +95,7 @@ In Act, try “Run the test suite as a local background job and review the last 
 
 **Jobs and output** shows local jobs for the current conversation and saved tool results. The header counts running local jobs. Page through output, jump to the latest bytes, or copy a page. Use **Stop job** to cancel. Stopping a model turn leaves started jobs running. Closing the app normally or deleting the task stops local jobs. Reopening shows stored results. An interrupted worker cannot resume a running process.
 
-Tool results over 12,000 characters become short previews with a saved output ID. Use **View saved output** in chat. The model can request 8 KiB pages by byte offset. Page boundaries adjust to keep UTF-8 characters intact. Each local result retains up to 32 MiB. Upstream tools can have smaller limits. Remove completed output from the viewer to reclaim space. Removing a result leaves its preview in history. Its chat link reports that the saved output is unavailable.
+Text tool results over 12,000 characters become short previews with a saved output ID. Use **View saved output** in chat. The model can request 8 KiB pages by byte offset. Page boundaries adjust to keep UTF-8 characters intact. Each local result retains up to 32 MiB. Upstream tools can have smaller limits. Remove completed output from the viewer to reclaim space. Removing a result leaves its preview in history. Its chat link reports that the saved output is unavailable.
 
 ### Files, terminal and recovery
 
@@ -113,7 +115,7 @@ Open **Customize** with `Ctrl+.` between turns. **Global** entries apply across 
 
 ### Bundled skills
 
-In Act, try one of these prompts. The installed executables work without package installation or changes to PATH.
+In Act, try one of these prompts. The model can run `d2`, `pdfcpu`, `typst` and `yq` by name on Windows and Linux. ClineGUI adds its bundled tools to the runtime’s PATH only. Your system PATH and interactive terminal stay unchanged.
 
 - `/skill d2 Draw Sensor → Controller → Display. Save the source and a PNG.`
 - `/skill pdfcpu Merge report.pdf and appendix.pdf into combined.pdf and verify its page count.`

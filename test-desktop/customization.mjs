@@ -229,7 +229,7 @@ desktop(
     await click('Close customization')
     await writeFile(join(folder, 'report.typ'), '= Local report\n#pagebreak()\nAppendix')
     server.tool('run_commands', {
-      commands: ['"$CLINE_DIR/skills/typst/typst" compile report.typ report.pdf'],
+      commands: ['typst compile report.typ report.pdf'],
     })
     await send('/skill typst Compile report.typ')
     await click('Approve')
@@ -303,3 +303,51 @@ desktop('user coding guides work in Plan', async ({ folder, page, server, send, 
   assert.match(result, /cpp\.md/)
   assert.doesNotMatch(result, /\bc\.md/)
 })
+
+desktop(
+  'read_files sends large PNGs as vision inputs on both APIs',
+  async ({ folder, send, server, ready, click, page }) => {
+    await writeFile(join(folder, 'preview.typ'), '= Harness test\nThe Typst compiler is working.')
+    server.tool('run_commands', {
+      commands: ['typst compile --ignore-system-fonts preview.typ preview.png'],
+    })
+    await send('Render the preview')
+    await click('Approve')
+    await ready()
+    const png = await readFile(join(folder, 'preview.png'))
+    assert.ok(png.length > 12000)
+    const url = 'data:image/png;base64,' + png.toString('base64')
+    for (const native of [false, true]) {
+      if (native) {
+        await click('New task')
+        await click('Settings')
+        await page.getByLabel('API format').selectOption('openai-native')
+        await page.getByPlaceholder('https://server.example/v1').fill(server.url)
+        await page.getByPlaceholder('Optional').fill('dummy')
+        await click('Save settings')
+      }
+
+      server.tool('read_files', { files: [{ path: 'preview.png' }] })
+      await send('inspect preview')
+      await ready()
+      const r = server.requests.at(-1)
+      const parts = native ? r.input.at(-1).output : r.messages.at(-1).content
+      const image = parts.find((part) => part.type === (native ? 'input_image' : 'image_url'))
+      assert.ok((native ? image.image_url : image.image_url.url) === url)
+      assert.equal(JSON.stringify(r).split(png.toString('base64')).length, 2)
+      assert.ok(!(await page.locator('body').textContent()).includes(png.toString('base64', 0, 48)))
+    }
+
+    await click('New task')
+    await click('Settings')
+    await page.getByText('Advanced model settings').click()
+    await page.getByLabel('Image input').selectOption({ label: 'Disabled' })
+    await click('Save settings')
+    server.tool('read_files', { files: [{ path: 'preview.png' }] })
+    await send('inspect without vision')
+    await ready()
+    const input = JSON.stringify(server.requests.at(-1).input)
+    assert.match(input, /does not support image input/)
+    assert.doesNotMatch(input, /base64/)
+  },
+)

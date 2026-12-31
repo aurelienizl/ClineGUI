@@ -78,7 +78,14 @@
       </select>
     </label>
   </div>
-  <small>Thinking controls depend on model and server support.</small>
+  <label>
+    Image input<select bind:value={options.imageInput} disabled={options.textOnly}>
+      <option value={true}>Enabled</option><option value={false}>Disabled</option>
+    </select>
+  </label>
+  <small>
+    Disable image input for models without vision. Thinking controls depend on model and server support.
+  </small>
   <div class="pair">
     <label>
       Max agent iterations<input
@@ -133,7 +140,7 @@
     {/if}
     <small>Summaries use this connection and may incur extra requests.</small>
   {/if}
-  <button type="button" class="reset" onclick={() => (options = { textOnly: false })}>
+  <button type="button" class="reset" onclick={() => (options = { textOnly: false, imageInput: true })}>
     Reset advanced settings
   </button>
 </details>

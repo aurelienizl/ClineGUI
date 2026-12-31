@@ -1,3 +1,4 @@
+import { resultText } from './activity.ts'
 import { credentialWarning } from '../shared/credentials.ts'
 import { spawn, execFile, type ChildProcessByStdio } from 'node:child_process'
 import type { Readable } from 'node:stream'
@@ -200,13 +201,15 @@ export function taskTools(store: TaskStore, jobs: Jobs, act: boolean) {
 export function outputHooks(store: TaskStore, mask: (text: string) => string): AgentHooks {
   return {
     async afterTool({ tool, result }) {
-      const text =
-        typeof result.output === 'string' ? result.output : JSON.stringify(result.output, null, 2)
+      const images: unknown[] = []
+      const text = resultText(tool.name, result.output, images)
       if (!text) return
       if (mask(text) !== text) return { result: { ...result, output: credentialWarning, isError: true } }
       if (tool.name === 'read_output' || tool.name === 'ask_question' || text.length <= previewSize)
         return
-      return { result: { ...result, output: await store.capture(tool.name, text) } }
+      const preview = await store.capture(tool.name, text)
+      const output = images.length ? [{ type: 'text', text: preview }, ...images] : preview
+      return { result: { ...result, output } }
     },
   }
 }
