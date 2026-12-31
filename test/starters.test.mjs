@@ -166,17 +166,24 @@ test('installed skill examples produce a checked report with no tools on PATH', 
   const root = await workspace(t)
   const cwd = await workspace(t)
   await installStarters(join(temp, 'dist', windows ? 'windows' : 'linux'), root)
-  const env = { CLINE_DIR: root, PATH: '' }
-  if (windows) env.SystemRoot = process.env.SystemRoot
+  // Start PowerShell with Windows' normal environment (including PATHEXT).
+  // Clear PATH inside the shell and fail on launch errors as well as native errors.
   const shell = windows
-    ? join(env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe')
+    ? join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe')
     : '/bin/sh'
-  const run = (command) =>
-    execFileSync(
-      shell,
-      windows ? ['-NoProfile', '-Command', command + '; exit $LASTEXITCODE'] : ['-c', command],
-      { cwd, env, encoding: 'utf8', stdio: 'pipe' },
-    )
+  const env = windows ? { ...process.env, CLINE_DIR: root } : { PATH: '', CLINE_DIR: root }
+  const run = (command) => {
+    const script = "$ErrorActionPreference = 'Stop'; $env:Path = ''; " + command + '; exit $LASTEXITCODE'
+    const args = windows
+      ? [
+          '-NoProfile',
+          '-NonInteractive',
+          '-EncodedCommand',
+          Buffer.from(script, 'utf16le').toString('base64'),
+        ]
+      : ['-c', command]
+    return execFileSync(shell, args, { cwd, env, encoding: 'utf8', stdio: 'pipe' })
+  }
   const skills = {}
   const examples = {}
   for (const name of tools) {

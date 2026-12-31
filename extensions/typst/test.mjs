@@ -18,23 +18,12 @@ test('installed skill compiles offline without starting MCP', async (t) => {
   t.after(() => rm(cwd, { recursive: true, force: true }))
   const root = join(cwd, 'user profile')
   await installStarters(bundle, root)
-  const env = { ...runtimeEnv, CLINE_DIR: root }
+  const compiler = join(root, 'skills/typst', windows ? 'typst.exe' : 'typst')
   const compile = () =>
     execFileSync(
-      windows
-        ? join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
-        : '/bin/sh',
-      windows
-        ? [
-            '-NoProfile',
-            '-Command',
-            '& "$env:CLINE_DIR\\skills\\typst\\typst.exe" compile --ignore-system-fonts --root . report.typ report.pdf; exit $LASTEXITCODE',
-          ]
-        : [
-            '-c',
-            '"$CLINE_DIR/skills/typst/typst" compile --ignore-system-fonts --root . report.typ report.pdf',
-          ],
-      { cwd, env, stdio: 'pipe' },
+      compiler,
+      ['compile', '--ignore-system-fonts', '--root', '.', 'report.typ', 'report.pdf'],
+      { cwd, env: runtimeEnv, stdio: 'pipe' },
     )
   const source = join(cwd, 'report.typ')
   await writeFile(source, '#unknownfunction()')
