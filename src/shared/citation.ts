@@ -1,8 +1,20 @@
 export type LineRange = { start: number; end: number }
 export type Citation = { path: string; range?: LineRange }
 
-export const imageFile = /\.(png|jpe?g|gif|webp|bmp)$/i
-export const pdfFile = /\.pdf$/i
+const previews = new Map([
+  ['pdf', 'application/pdf'],
+  ['png', 'image/png'],
+  ['jpg', 'image/jpeg'],
+  ['jpeg', 'image/jpeg'],
+  ['gif', 'image/gif'],
+  ['webp', 'image/webp'],
+  ['bmp', 'image/bmp'],
+  ['svg', 'image/svg+xml'],
+])
+
+export function previewType(path: string) {
+  return previews.get(path.match(/\.([a-z]+)$/i)?.[1]?.toLowerCase() ?? '')
+}
 
 // Interpret Markdown destinations as relative paths, never as browser URLs.
 // Decode once, after separating the optional line fragment, so %23 is a filename character.

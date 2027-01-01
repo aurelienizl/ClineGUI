@@ -7,7 +7,7 @@ import {
   listEntries,
   openCitation,
   readDocument,
-  readPdf,
+  readPreview,
   saveDocument,
 } from '../src/desktop/workspace.ts'
 
@@ -89,15 +89,15 @@ test('PDF preview checks the workspace boundary and has its own file size limit'
   const pdf = join(folder, 'large.pdf')
   await writeFile(pdf, '%PDF-1.7')
   await truncate(pdf, 4 * 1024 * 1024)
-  assert.equal((await readPdf(folder, 'large.pdf')).length, 4 * 1024 * 1024)
+  assert.equal((await readPreview(folder, 'large.pdf')).length, 4 * 1024 * 1024)
   await truncate(pdf, 32 * 1024 * 1024 + 1)
-  await assert.rejects(readPdf(folder, 'large.pdf'), /32 MiB/)
+  await assert.rejects(readPreview(folder, 'large.pdf'), /32 MiB/)
   const other = await workspace(t)
   await symlink(pdf, join(other, 'link.pdf'))
-  await assert.rejects(readPdf(other, 'link.pdf'), /containing folder/)
+  await assert.rejects(readPreview(other, 'link.pdf'), /containing folder/)
 })
 
-test('file citations keep PDFs inside the app and launch only supported images and directories', async (t) => {
+test('file citations open only directories externally', async (t) => {
   const folder = await workspace(t)
   const opened = []
   const open = (href) =>
@@ -138,12 +138,12 @@ test('file citations keep PDFs inside the app and launch only supported images a
   await writeFile(script, 'echo test', { mode: 0o755 })
   assert.equal((await open('run.sh')).path, 'run.sh')
   await symlink(script, join(folder, 'fake.pdf'))
-  await assert.rejects(open('fake.pdf'), /PDF file/)
-  await assert.rejects(readPdf(folder, 'fake.pdf'), /PDF file/)
+  await assert.rejects(open('fake.pdf'), /File type/)
+  await assert.rejects(readPreview(folder, 'fake.pdf'), /Unsupported/)
   await symlink(await workspace(t), join(folder, 'outside'))
   await assert.rejects(open('outside/'), /containing folder/)
   await writeFile(join(folder, 'executable.pdf'), 'test', { mode: 0o755 })
-  await assert.rejects(readPdf(folder, 'executable.pdf'), /PDF header/)
+  await assert.rejects(readPreview(folder, 'executable.pdf'), /PDF header/)
   assert.deepEqual(opened, [])
   const pdf = join(reports, 'example.PDF')
   const image = join(reports, 'image.png')
@@ -158,7 +158,12 @@ test('file citations keep PDFs inside the app and launch only supported images a
   await open('reports/')
   const report = await open('reports/example.PDF')
   assert.equal(report.path, join('reports', 'example.PDF'))
-  assert.deepEqual(await readPdf(folder, report.path), content)
-  await open('reports/image.png')
-  assert.deepEqual(opened, [reports, image])
+  assert.deepEqual(await readPreview(folder, report.path), content)
+  await assert.rejects(open('reports/image.png#L1'), /text file/)
+  const picture = await open('reports/image.png')
+  assert.equal(picture.path, join('reports', 'image.png'))
+  assert.deepEqual(await readPreview(folder, picture.path), Buffer.from('test'))
+  await symlink(script, join(folder, 'fake.png'))
+  await assert.rejects(readPreview(folder, 'fake.png'), /Unsupported/)
+  assert.deepEqual(opened, [reports])
 })

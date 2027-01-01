@@ -1,6 +1,6 @@
 # ClineGUI release validation
 
-This checklist covers one developer working in a local repository with OpenAI Responses or Chat Completions. Use a disposable workspace and record results for each target environment. See the [user guide](../README.md), [development guide](../CONTRIBUTING.md) and [release notes](releases/2.4.0.md).
+This checklist covers one developer working in a local repository with OpenAI Responses or Chat Completions. Use a disposable workspace and record results for each target environment. See the [user guide](../README.md), [development guide](../CONTRIBUTING.md) and [release notes](releases/2.5.0.md).
 
 ## Daily workflow
 
@@ -33,7 +33,7 @@ This checklist covers one developer working in a local repository with OpenAI Re
 
 ## Known boundaries
 
-- PDF preview accepts workspace PDFs up to 32 MiB.
+- Preview accepts workspace PDFs and supported images up to 32 MiB. Check a large SVG in Files and a PNG from chat. Toggle original size, scroll and press Esc. Verify unsaved edits survive.
 - Single workspace, active turn, text editor and interactive terminal. The editor supports one UTF-8 file up to 3 MiB. One workspace per window.
 - Code search, file reads, commands and test output provide codebase context. No persistent language server diagnostics, browser automation, rich attachments or peer-to-peer agent teams.
 - Connection profiles use OpenAI Responses or Chat Completions. No proprietary accounts, hosted sessions, billing, provider catalog or interactive MCP OAuth flow.

@@ -390,3 +390,51 @@ desktop(
   },
   { fresh: true, proxy: true },
 )
+
+desktop(
+  'image preview fits and zooms from Files and chat',
+  async ({ page, folder, click, send, ready, server }) => {
+    await writeFile(
+      join(folder, 'drawing.SVG'),
+      '<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1600"><rect width="100%" height="100%" fill="blue"/></svg>',
+    )
+    await writeFile(join(folder, 'broken.png'), 'invalid')
+    await click('Files')
+    await click('hello.md')
+    await page.locator('.cm-content').focus()
+    await page.keyboard.type('draft text')
+    await click('Close editor')
+    await click('drawing.SVG')
+    const preview = page.getByRole('dialog', { name: 'Image preview' })
+    const picture = preview.getByRole('img', { name: 'drawing.SVG' })
+    await picture.evaluate((img) => img.decode())
+    assert.ok(
+      await picture.evaluate((img) => img.width < img.naturalWidth && img.height < img.naturalHeight),
+    )
+    await click('Original size')
+    assert.ok(
+      await picture.evaluate(
+        (img) => img.width === 2400 && img.parentElement.scrollWidth > img.parentElement.clientWidth,
+      ),
+    )
+    await click('Fit image')
+    await page.keyboard.press('Escape')
+    await preview.waitFor({ state: 'detached' })
+    await click('broken.png')
+    await preview.getByRole('alert').waitFor()
+    await click('Close preview')
+    await click('Resume editor')
+    assert.match(await page.locator('.cm-content').innerText(), /draft text/)
+    await page.locator('.cm-content').focus()
+    await page.keyboard.press('Control+s')
+    await page.waitForFunction(() => document.querySelector('[title="Save (Ctrl+S)"]').disabled)
+    await click('Close editor')
+    assert.equal(server.requests.length, 0)
+    server.stream(['[Diagram](drawing.SVG)'], 0)
+    await send('Link the drawing')
+    await ready()
+    await click('Diagram')
+    await picture.evaluate((img) => img.decode())
+    await click('Close preview')
+  },
+)

@@ -315,6 +315,13 @@ desktop(
     await click('Approve')
     await ready()
     const png = await readFile(join(folder, 'preview.png'))
+    await click('Files')
+    await click('preview.png')
+    await page
+      .getByRole('dialog', { name: 'Image preview' })
+      .locator('img')
+      .evaluate((img) => img.decode())
+    await click('Close preview')
     assert.ok(png.length > 12000)
     const url = 'data:image/png;base64,' + png.toString('base64')
     for (const native of [false, true]) {

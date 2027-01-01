@@ -111,7 +111,7 @@ test(
     await writeFile(join(folder, 'équipe.typ'), '= Local report\n\nExample')
     server.tool('run_commands', {
       commands: [
-        'Get-Command d2,pdfcpu,typst,yq -ErrorAction Stop | Select-Object -ExpandProperty Source; typst compile équipe.typ équipe.pdf',
+        'Get-Command d2,pdfcpu,typst,yq -ErrorAction Stop | Select-Object -ExpandProperty Source; typst compile équipe.typ équipe.pdf; typst compile équipe.typ équipe.png',
       ],
     })
     await page.getByLabel('Prompt', { exact: true }).fill('Compile the document')
@@ -127,11 +127,20 @@ test(
           .replaceAll(/\/+/g, '/')
           .includes('/defaults/cli/' + name + '.exe'),
       )
-    server.stream(['[Open PDF](équipe.pdf) [Edit the source](équipe.typ#L3)'], 0)
+    server.stream(
+      ['[Open PDF](équipe.pdf) [Open image](équipe.png) [Edit the source](équipe.typ#L3)'],
+      0,
+    )
     await page.getByLabel('Prompt', { exact: true }).fill('Link the report')
     await click('Send')
     await click('Open PDF')
     await checkPdfPreview(app, page, 'équipe.pdf')
+    await click('Open image')
+    await page
+      .getByRole('dialog', { name: 'Image preview' })
+      .locator('img')
+      .evaluate((img) => img.decode())
+    await click('Close preview')
     await click('Edit the source')
     await page.getByText('Ln 3, Col 1', { exact: true }).waitFor()
     await click('Close editor')

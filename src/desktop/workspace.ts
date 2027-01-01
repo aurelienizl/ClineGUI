@@ -1,7 +1,7 @@
-import { imageFile, parseCitation, pdfFile, type Citation } from '../shared/citation.ts'
+import { parseCitation, previewType, type Citation } from '../shared/citation.ts'
 import { writeAtomic } from '../shared/atomic-write.ts'
 import { readFile, readdir, realpath, stat } from 'node:fs/promises'
-import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { createWriteQueue } from '../shared/write-queue.ts'
 import type { Commands, Entry } from '../shared/api'
 
@@ -33,18 +33,11 @@ export async function openCitation(
   const info = await stat(target)
   if (!info.isDirectory()) {
     if (!info.isFile() || path.endsWith('/')) throw Error('Expected a regular file or folder.')
-    if (!imageFile.test(path)) {
-      const pdf = pdfFile.test(path)
-      if (pdf !== pdfFile.test(target)) throw Error('Expected a PDF file.')
-      if (pdf && range) throw Error('Line links require a text file.')
-      if (!pdf) checkSize(info.size)
-      return { path: relative(folder, target), range }
-    }
-    if (
-      extname(target).toLowerCase() !== extname(path).toLowerCase() ||
-      (process.platform !== 'win32' && info.mode & 0o111)
-    )
-      throw Error('Cannot open this file in an external viewer.')
+    const mime = previewType(path)
+    if (mime !== previewType(target)) throw Error('File type does not match the link.')
+    if (mime && range) throw Error('Line links require a text file.')
+    if (!mime) checkSize(info.size)
+    return { path: relative(folder, target), range }
   }
   if (range) throw Error('Line links require a text file.')
   const problem = await openPath(target)
@@ -65,13 +58,15 @@ function checkSize(bytes: number) {
 }
 
 // Match the bundled compiler's maximum PDF output. Never expose a file URL to the renderer.
-export async function readPdf(folder: string, path: string) {
+export async function readPreview(folder: string, path: string) {
   const target = await resolveEntry(folder, path)
   const info = await stat(target)
-  if (!info.isFile() || !pdfFile.test(target)) throw Error('Expected a PDF file.')
-  if (info.size > 32 * 1024 * 1024) throw Error('PDF preview supports files up to 32 MiB.')
+  const mime = previewType(path)
+  if (!info.isFile() || !mime || mime !== previewType(target)) throw Error('Unsupported preview file.')
+  if (info.size > 32 * 1024 * 1024) throw Error('Preview supports files up to 32 MiB.')
   const raw = await readFile(target)
-  if (raw.toString('latin1', 0, 5) !== '%PDF-') throw Error('This file has no PDF header.')
+  if (mime === 'application/pdf' && raw.toString('latin1', 0, 5) !== '%PDF-')
+    throw Error('This file has no PDF header.')
   return raw
 }
 

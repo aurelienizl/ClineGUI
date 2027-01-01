@@ -2,23 +2,23 @@
 
 ClineGUI is a desktop coding and systems engineering assistant for Windows 11 and Ubuntu. Connect the local Cline SDK to OpenAI Responses or an OpenAI-compatible Chat Completions endpoint. Work in a repository, edit documents, run commands and review tool output from one window.
 
-[Published releases](https://github.com/aurelienizl/ClineGUI/releases) · [Release notes](docs/releases/2.4.0.md) · [Development](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md)
+[Published releases](https://github.com/aurelienizl/ClineGUI/releases) · [Release notes](docs/releases/2.5.0.md) · [Development](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md)
 
 ## Install
 
 > **Back up before changing versions.** Close ClineGUI and copy your [local profile](#local-data) to a private location. On first launch with a different or missing version marker, ClineGUI clears your saved connections and credentials, global customizations, server registrations, conversations, task memory, jobs and saved output. This includes upgrades from v1 and v2 previews. Restarting the same version preserves your data. Workspace files and SSH settings outside the profile stay in place.
 
-Download your installer and `SHA256SUMS` from [v2.4.0](https://github.com/aurelienizl/ClineGUI/releases/tag/v2.4.0). Both packages are unsigned. Compare the hash of your download with the matching entry before installing.
+Download your installer and `SHA256SUMS` from [v2.5.0](https://github.com/aurelienizl/ClineGUI/releases/tag/v2.5.0). Both packages are unsigned. Compare the hash of your download with the matching entry before installing.
 
 ### Windows 11 x64
 
-Check the file in PowerShell with `Get-FileHash .\ClineGUI-2.4.0-win-x64.exe -Algorithm SHA256`. Run the installer as your normal user. It installs without elevation. Open ClineGUI from Start.
+Check the file in PowerShell with `Get-FileHash .\ClineGUI-2.5.0-win-x64.exe -Algorithm SHA256`. Run the installer as your normal user. It installs without elevation. Open ClineGUI from Start.
 
 Put Git, ripgrep and project tools on PATH.
 
 ### Ubuntu Desktop 24.04+ x64
 
-Check the file with `sha256sum cline-gui_2.4.0_amd64.deb`. From the download directory run `sudo apt install ./cline-gui_2.4.0_amd64.deb`. APT installs Git and ripgrep. Launch `cline-gui` as your normal user.
+Check the file with `sha256sum cline-gui_2.5.0_amd64.deb`. From the download directory run `sudo apt install ./cline-gui_2.5.0_amd64.deb`. APT installs Git and ripgrep. Launch `cline-gui` as your normal user.
 
 ## Connect and work
 
@@ -66,7 +66,7 @@ For a job already running in the background, try “Wait 30 seconds, then check 
 
 ### File links in chat
 
-Click a file link in a reply or subagent report to open it. Hover to check the workspace path. Text opens in the editor and PDFs open in an in-app preview. Images and folders open in the system viewer. Links also work in reopened conversations. If a file moved or its lines changed, ask for a fresh reference.
+Click a file link in a reply or subagent report to open it. Hover to check the workspace path. Text opens in the editor. PDFs and images open in the preview. Folders open in the system file manager. Links also work in reopened conversations. If a file moved or its lines changed, ask for a fresh reference.
 
 To request citations, try “Link the report and the lines that implement the change.” The model can use standard Markdown such as `[Report](reports/study%20guide.pdf)`, `[Source](src/main.ts#L42)` or `[Selection](src/main.ts#L42-L60)`. Use workspace-relative paths with forward slashes. Paths outside the workspace and links to web addresses stay inactive.
 
@@ -101,7 +101,7 @@ Text tool results over 12,000 characters become short previews with a saved outp
 
 The file editor, terminal, Settings, Customize, Task memory and Jobs open in dialogs over the workspace. Closing a dialog leaves the chat layout and scroll position unchanged. Saves, job completions and local errors appear as dismissible notifications.
 
-Select a PDF up to 32 MiB in **Files** or follow its link in chat to preview it. Use the viewer toolbar to navigate pages or zoom. Closing the preview keeps your unsaved text draft intact. Reopen the PDF to see changes made on disk.
+Select a PDF or image up to 32 MiB in **Files** or follow its link in chat. Use the PDF toolbar to navigate pages or zoom. Click a PNG, JPEG, GIF, WebP, BMP or SVG image to switch between fit and original size. Scroll to inspect a large image. Press Esc to close the preview and keep your unsaved draft. Reopen the file to see changes on disk. Previewing a file is local and sends nothing to the model.
 
 Open a UTF-8 file up to 3 MiB under **Files**. The editor detects syntax and offers a language selector, word wrap, find and replace (`Ctrl+F`), and go to line (`Alt+G`). Use the editor toolbar to add a selection or path and return to chat. Save with `Ctrl+S`. Close the dialog to keep your draft in memory. Click the filename in the top bar to resume. A dot marks unsaved edits. When you reopen a saved file, the editor picks up external changes. If another process changed the file, copy any unsaved changes before reloading.
 
