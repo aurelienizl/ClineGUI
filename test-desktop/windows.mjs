@@ -27,7 +27,7 @@ test(
     await writeFile(join(profile, 'settings.json'), 'unversioned profile')
     app = await _electron.launch({
       executablePath: process.env.GUI_BINARY,
-      args: ['--user-data-dir=' + profile],
+      args: ['--user-data-dir=' + profile, '--host-resolver-rules=MAP api.github.com ~NOTFOUND'],
     })
     const page = await app.firstWindow()
     page.setDefaultTimeout(20000)

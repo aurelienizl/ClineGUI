@@ -1,6 +1,6 @@
 # ClineGUI release validation
 
-This checklist covers one developer working in a local repository with OpenAI Responses or Chat Completions. Use a disposable workspace and record results for each target environment. See the [user guide](../README.md), [development guide](../CONTRIBUTING.md) and [release notes](releases/2.5.0.md).
+This checklist covers one developer working in a local repository with OpenAI Responses or Chat Completions. Use a disposable workspace and profile. Record results for each target environment. The [architecture review](architecture-review.md) explains the remaining deployment risks. See the [user guide](../README.md), [development guide](../CONTRIBUTING.md) and [release notes](releases/2.6.0.md).
 
 ## Daily workflow
 
@@ -17,10 +17,16 @@ This checklist covers one developer working in a local repository with OpenAI Re
 | Revise a prompt           | Edit a middle prompt, cancel, then resend and reopen the same task. Check the draft and retained context.                                      | Later messages are replaced. Earlier file changes remain on disk.                                   |
 | Recover from failures     | Try an unavailable model. Fix the connection and click Retry. Check the draft and prior tool results.                                          | Stopping a task cannot undo completed actions.                                                      |
 
+### Release checks
+
+- Launch offline. Verify the app remains usable without a warning. Click the version to check manually and confirm a failure notice appears.
+- With an older build in a disposable profile, check that the arrow opens the newer stable ClineGUI release on GitHub. Verify the reset warning and confirm no automatic download or restart.
+- For disconnected pilots, expect a startup request to `api.github.com`. Confirm that denying it does not block the rest of the app.
+
 ### Task continuity
 
 - Keep an unsaved text edit, preview a generated PDF from Files and from chat, check zoom and page navigation, then close and resume the text edit. Verify a malformed PDF shows an error.
-
+- Check a large SVG in Files and a PNG from chat. Toggle original size, scroll and press Esc. Verify unsaved edits survive.
 - Ask the model to append Markdown with a blank section and update one named section with a heading in its text. Check the next section and fenced examples stay intact.
 - Simulate a delegated request returning HTTP 503 with a nested provider message. Confirm the assignment shows retries, preserves the reason after reopening, and masks credentials.
 - Open the Task memory dialog. Set instructions, add Markdown headings and save. Close the dialog, approve a model edit, undo it through History and confirm variables stay unchanged. Check Plan can read the change. Verify the instructions and notebook survive compaction and restart. A new task starts empty.
@@ -33,8 +39,8 @@ This checklist covers one developer working in a local repository with OpenAI Re
 
 ## Known boundaries
 
-- Preview accepts workspace PDFs and supported images up to 32 MiB. Check a large SVG in Files and a PNG from chat. Toggle original size, scroll and press Esc. Verify unsaved edits survive.
-- Single workspace, active turn, text editor and interactive terminal. The editor supports one UTF-8 file up to 3 MiB. One workspace per window.
+- Preview accepts workspace PDFs and supported images up to 32 MiB per file.
+- The app supports one workspace, one active turn, one interactive terminal and one UTF-8 editor buffer up to 3 MiB.
 - Code search, file reads, commands and test output provide codebase context. No persistent language server diagnostics, browser automation, rich attachments or peer-to-peer agent teams.
 - Connection profiles use OpenAI Responses or Chat Completions. No proprietary accounts, hosted sessions, billing, provider catalog or interactive MCP OAuth flow.
 - Tool behavior, reasoning, usage and context capacity depend on the endpoint and selected model. Review the [configuration guide](../README.md#connect-and-work).
@@ -42,11 +48,22 @@ This checklist covers one developer working in a local repository with OpenAI Re
 ## Automated coverage
 
 - The Linux job checks formatting, types, unit and integration tests and Electron workflows. It repeats the desktop scenarios on the APT-installed Debian package in an Ubuntu 24.04 container. The test user has no administrator privileges.
-- The Windows Server 2025 job installs the EXE in the user profile, checks the privilege manifest and runs a conversation, a workflow, the installed documentation server and a standalone PDF build and preview, prompt editing, manual recovery and a PowerShell command.
-- Render a Typst page to PNG. Check that the selected vision model can inspect the layout using `read_files`. Disable image input and verify the same read reports that vision is unavailable.
+- The Windows Server 2025 job installs the EXE in the user profile, checks the privilege manifest and runs a conversation, a workflow, the installed documentation server and Typst PDF and PNG previews, prompt editing, manual recovery and a PowerShell command.
+- The [Linux image test](../test-desktop/customization.mjs) compares the rendered PNG with the image payload sent to scripted endpoints for both API formats. It also checks disabled image input. Model interpretation needs a separate pilot check.
 - Both jobs check the bundled Typst reference and template. With only bundled tools on PATH, run the installed skill examples to read YAML with yq, render D2 diagrams, compile a report with Typst and validate its merged pages with pdfcpu.
 - The Linux Electron suite uses a scripted model to check delegated requests, headers, child tools and approvals, two reports in one turn, per-agent cancellation while waiting for approval or running a tool, whole-turn cancellation and history. The Windows installed app also exercises a delegated request.
 - Each desktop test uses a loopback model server. CI makes no calls to the company endpoint.
+
+## Pilot checks on target machines
+
+Use an approved endpoint and synthetic files. Record the app tag, installer hash, OS, account privileges, network policy, model ID, API format and approval mode. Mark each result passed, failed or untested and record the reason. Keep private prompts, credentials and logs out of the report.
+
+| Check                  | Evidence to collect                                                                                                                                                                                                                          |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Disconnected operation | With external access denied, use the local model and all four bundled tools. Record attempted destinations, missing dependencies and behavior when the model is unavailable. Test ordinary-user launch separately from installer privileges. |
+| Model vision           | Render a known two-column Typst page to PNG. Ask the model to report a visual feature absent from the prompt. Confirm it matches the image and record any OCR or shell fallback. Repeat with image input disabled.                           |
+| Recovery               | Back up a closed disposable profile and retain its matching installer. Test the documented version reset and restore the matching pair. Verify a conversation, a notebook and a customization. Record any required credential re-entry.      |
+| Job interruption       | Interrupt a disposable worker running a harmless timed job. Check the actual OS process and saved output before retrying. Record any child still running.                                                                                    |
 
 ## Delivery and performance
 

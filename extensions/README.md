@@ -11,6 +11,17 @@ One directory owns one feature. The directory name identifies its skill, MCP ser
 
 Keep each skill short. Give one command that works on Linux and PowerShell using the executable name and quoted file paths, a small input and a check for success. For reports, render D2 as PNG to preserve labels independently of SVG font support.
 
+## Choose the smallest integration
+
+| Need                                    | Start with                                             | Example                             |
+| --------------------------------------- | ------------------------------------------------------ | ----------------------------------- |
+| Repeatable prompt or working convention | Workflow or rule                                       | Review a change against a checklist |
+| Guidance for tools already available    | Skill, optionally with local assets                    | Explain how to run a project build  |
+| Missing offline capability              | Skill plus a verified standalone CLI for each platform | Render diagrams with D2             |
+| Structured service or lookup            | MCP server with narrow tools and explicit permissions  | Search the bundled Typst reference  |
+
+Test CLI examples in both shells using only bundled commands on PATH. The interactive terminal has its own environment. An enabled MCP server can start during discovery even when the model never calls a tool. Keep compilation and other independent CLI operations usable with the server disabled.
+
 ## Add a feature
 
 Create `extensions/audit/SKILL.md` with the following content.

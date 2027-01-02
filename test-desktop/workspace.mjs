@@ -438,3 +438,47 @@ desktop(
     await click('Close preview')
   },
 )
+
+desktop(
+  'update bubble opens only the stable release after a manual check',
+  async ({ app, page, click }) => {
+    const check = page.getByRole('button', { name: 'Check for updates' })
+    await check.waitFor()
+    await page.waitForFunction(() => !document.querySelector('.version').disabled)
+    assert.equal(await page.locator('.toast').count(), 0)
+    await app.evaluate(({ net, shell, app }) => {
+      globalThis.opened = []
+      shell.openExternal = async (url) => globalThis.opened.push(url)
+      let calls = 0
+      net.fetch = async () => {
+        if (++calls === 1) throw Error('offline')
+        return Response.json({
+          tag_name: calls === 2 ? 'v' + app.getVersion() : 'v99.0.0',
+          html_url: 'https://example.org/',
+        })
+      }
+    })
+    await check.click()
+    await page.getByText('Could not check for updates').waitFor()
+    await check.click()
+    await page.getByText('ClineGUI is up to date').waitFor()
+    assert.equal(await page.locator('.brand .update').count(), 0)
+    await check.click()
+    const bubble = page.getByRole('button', { name: 'Open v99.0.0 on GitHub' })
+    await bubble.waitFor()
+    assert.match(await bubble.getAttribute('title'), /resets your local profile/)
+    await app.evaluate(({ net }) => {
+      net.fetch = async () => {
+        throw Error('offline')
+      }
+    })
+    await page.reload()
+    await bubble.waitFor()
+    assert.ok(await page.locator('.brand').evaluate((brand) => brand.scrollWidth <= brand.clientWidth))
+    await click('Open v99.0.0 on GitHub')
+    assert.deepEqual(await app.evaluate(() => globalThis.opened), [
+      'https://github.com/aurelienizl/ClineGUI/releases/tag/v99.0.0',
+    ])
+  },
+  { fresh: true },
+)

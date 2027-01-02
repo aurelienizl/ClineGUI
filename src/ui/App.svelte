@@ -226,7 +226,21 @@
     if (e.kind === 'ask' || e.kind === 'question') reviews.push(e)
     if (e.kind === 'usage') recordUsage(usage, e.metrics)
   }
+  let update = $state('')
+  let checking = $state(false)
+  async function checkUpdate(manual: boolean) {
+    checking = true
+    try {
+      update = await api('checkUpdate', manual)
+      if (manual && !update) notices.show('ClineGUI is up to date')
+    } catch {
+      if (manual) notices.show('Could not check for updates', 'Try GitHub again later.', true)
+    } finally {
+      checking = false
+    }
+  }
   onMount(() => {
+    void checkUpdate(false)
     api('preferences', undefined)
       .then((p) => {
         prefs = p
@@ -522,7 +536,27 @@
     <aside>
       <div class="brand">
         <span class="mark" aria-hidden="true">&gt;_</span>
-        <div>ClineGUI<small>v{version}</small></div>
+        <div>
+          ClineGUI<button
+            class="version"
+            disabled={checking}
+            title="Check for updates"
+            aria-label="Check for updates"
+            onclick={() => checkUpdate(true)}
+          >
+            v{version}
+          </button>
+        </div>
+        {#if update}
+          <button
+            class="update chosen"
+            aria-label={`Open ${update} on GitHub`}
+            title={`Update available — ${update}. Installing resets your local profile. Workspace files are preserved.`}
+            onclick={() => api('openUpdate', undefined).catch(fail)}
+          >
+            <ArrowUpRight />
+          </button>
+        {/if}
       </div>
       <button class="new" disabled={busy || loading} onclick={newTask}>
         <Plus /> New task <kbd>Ctrl N</kbd>

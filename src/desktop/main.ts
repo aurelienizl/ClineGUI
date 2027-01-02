@@ -1,6 +1,7 @@
 import { activeServers } from '../shared/servers'
 import { terminalAction, closeTerminal } from './terminal'
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell } from 'electron'
+import { updates } from './updates'
+import { app, net, BrowserWindow, dialog, ipcMain, nativeTheme, shell } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { realpath } from 'node:fs/promises'
@@ -30,6 +31,11 @@ type Actions = {
   [K in keyof Commands]: (input: Commands[K][0]) => Commands[K][1] | Promise<Commands[K][1]>
 }
 const actions: Actions = {
+  ...updates(
+    app.getVersion(),
+    (url, init) => net.fetch(url, init),
+    (url) => shell.openExternal(url),
+  ),
   terminal: (input) => terminalAction(window, prefs.folder, input),
   models: listModels,
   theme: async (theme) => {

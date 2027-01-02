@@ -85,6 +85,8 @@ export type Commands = import('./task').TaskCommands & {
     void,
   ]
   models: [Connection & { key?: string }, string[] | { error: string; delay?: number }]
+  checkUpdate: [boolean, string]
+  openUpdate: [void, void]
   preferences: [void, Preferences]
   save: [SettingsInput, Preferences]
   theme: [Preferences['theme'], void]

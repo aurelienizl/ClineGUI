@@ -2,23 +2,31 @@
 
 ClineGUI is a desktop coding and systems engineering assistant for Windows 11 and Ubuntu. Connect the local Cline SDK to OpenAI Responses or an OpenAI-compatible Chat Completions endpoint. Work in a repository, edit documents, run commands and review tool output from one window.
 
-[Published releases](https://github.com/aurelienizl/ClineGUI/releases) · [Release notes](docs/releases/2.5.0.md) · [Development](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md)
+[Published releases](https://github.com/aurelienizl/ClineGUI/releases) · [Release notes](docs/releases/2.6.0.md) · [Development](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md)
+
+[Connect](#connect-and-work) · [Approvals](#modes-and-approvals) · [Files and preview](#files-terminal-and-recovery) · [Task memory](#task-memory) · [Jobs](#background-jobs-and-saved-output) · [Bundled skills](#bundled-skills) · [Troubleshooting](#troubleshooting)
 
 ## Install
 
-> **Back up before changing versions.** Close ClineGUI and copy your [local profile](#local-data) to a private location. On first launch with a different or missing version marker, ClineGUI clears your saved connections and credentials, global customizations, server registrations, conversations, task memory, jobs and saved output. This includes upgrades from v1 and v2 previews. Restarting the same version preserves your data. Workspace files and SSH settings outside the profile stay in place.
+> **Back up before changing versions.** Close ClineGUI and copy your [local profile](#local-data) to a private location. On first launch with a different or missing version marker, ClineGUI clears your saved connections and credentials, global customizations, server registrations, conversations, task memory, jobs and saved output. This applies to upgrades and downgrades, including patch releases. Restarting the same version preserves your data. Workspace files and SSH settings outside the profile stay in place.
 
-Download your installer and `SHA256SUMS` from [v2.5.0](https://github.com/aurelienizl/ClineGUI/releases/tag/v2.5.0). Both packages are unsigned. Compare the hash of your download with the matching entry before installing.
+Download your installer and `SHA256SUMS` from [v2.6.0](https://github.com/aurelienizl/ClineGUI/releases/tag/v2.6.0). Both packages are unsigned. Compare the hash of your download with the matching entry before installing.
 
 ### Windows 11 x64
 
-Check the file in PowerShell with `Get-FileHash .\ClineGUI-2.5.0-win-x64.exe -Algorithm SHA256`. Run the installer as your normal user. It installs without elevation. Open ClineGUI from Start.
+Check the file in PowerShell with `Get-FileHash .\ClineGUI-2.6.0-win-x64.exe -Algorithm SHA256`. Run the installer as your normal user. It installs without elevation. Open ClineGUI from Start.
 
 Put Git, ripgrep and project tools on PATH.
 
 ### Ubuntu Desktop 24.04+ x64
 
-Check the file with `sha256sum cline-gui_2.5.0_amd64.deb`. From the download directory run `sudo apt install ./cline-gui_2.5.0_amd64.deb`. APT installs Git and ripgrep. Launch `cline-gui` as your normal user.
+Check the file with `sha256sum cline-gui_2.6.0_amd64.deb`. From the download directory run `sudo apt install ./cline-gui_2.6.0_amd64.deb`. APT installs Git and ripgrep. Launch `cline-gui` as your normal user.
+
+### Check for updates
+
+ClineGUI checks this repository’s latest stable release on GitHub once at startup. Click the version number in the sidebar to check again. A small arrow next to ClineGUI opens the newer release in your browser. Download and install it manually on Windows or Ubuntu. **Back up your profile first.** Installing a different version resets local data on first launch.
+
+The startup check fails silently when GitHub is unreachable. A manual check reports the result. There is no polling or automatic download.
 
 ## Connect and work
 
@@ -30,11 +38,15 @@ Check the file with `sha256sum cline-gui_2.5.0_amd64.deb`. From the download dir
 
 Use a streaming endpoint. For models without tools, select **Advanced model settings → Tool calling → Text only**. This also disables interactive questions and MCP tools.
 
-**Image input** is enabled by default. When you allow a file read, ClineGUI can send PNG, JPEG, GIF and WebP files to the configured model as images. The model and endpoint must support vision. For models without vision, disable **Image input** in **Advanced model settings**. To preview a Typst document, ask the model to render page one to PNG and read it with `read_files`.
+**Image input** is enabled by default. When you allow a file read, ClineGUI can send PNG, JPEG, GIF and WebP files to the configured model as images. The model and endpoint must support vision. For models without vision, disable **Image input** in **Advanced model settings**. For a local preview, [open the file](#files-terminal-and-recovery). For model feedback, ask the model to render page one of the Typst source to PNG and inspect it with `read_files`.
 
 Use the sun or moon in the top bar to switch themes. Under **Settings → Appearance**, choose **Dark** (default), **Light** or **System**. The chat, editor and terminal switch together without interrupting the shell or discarding edits.
 
-[File links](#file-links-in-chat) · [Task memory](#task-memory) · [Background jobs](#background-jobs-and-saved-output) · [Customize](#customize) · [Troubleshooting](#troubleshooting)
+### Working offline
+
+The editor, previews, terminal and [bundled tools](#bundled-skills) run locally. Chat requires a reachable model server. For a disconnected installation, provision that server locally or on the isolated network and stage the OS dependencies, project tools, fonts and packages you need. The Windows installer runs without elevation. An administrator must provision the Ubuntu package and its dependencies.
+
+Review enabled MCP servers before the first prompt. ClineGUI can start a local server or contact a remote server to list tools before asking permission to call one. Disable unused remote servers and review web requests and shell commands. For enforced isolation, use your organization's network controls. The startup update check attempts to reach `api.github.com` even with a local model. Blocking it leaves local workflows available.
 
 ### Company networks
 
@@ -58,7 +70,7 @@ For a job already running in the background, try “Wait 30 seconds, then check 
 
 ### Conversations
 
-- **History** lists recent tasks for the open folder. Search titles with `Ctrl+K`. Start a new task with `Ctrl+N`. Use `Shift+Enter` for a new line in a prompt.
+- **History** shows tasks for the open folder from the latest 500 SDK sessions across all folders. Older tasks may be absent from search. Search titles with `Ctrl+K`. Start a new task with `Ctrl+N`. Use `Shift+Enter` for a new line in a prompt.
 - Click the pencil beside your message, edit it and choose **Resend** or press Enter. This replaces that prompt and all later messages in the same conversation. **Cancel** or Esc restores the draft. Earlier file changes and commands stay in effect.
 - Answer a question in its card. The main prompt remains a separate draft. Expand tool rows for inputs, results and elapsed time. Live command output keeps the latest 32,768 characters.
 - Scroll up or select text to pause automatic scrolling. Click the down arrow to return to the latest response. Long approval requests scroll independently.
@@ -80,9 +92,9 @@ Cline can read the notebook in Plan and Act. In Act the parent can create or rep
 
 The parent is prompted to save durable findings at milestones, after delegated work and before handing off unfinished work. The model decides what to save. Check the notebook before relying on it, especially before pausing a task.
 
-**Task instructions** are editable only by you. Up to 8,000 characters are sent on every turn, even after compaction. The notebook holds 64,000 characters. With tools enabled, each turn includes up to 4,000 characters, prioritizing working state, decisions, open work and the end of long notes, and the model can load the rest with `notebook_read`.
+**Task instructions** are editable only by you. Up to 8,000 characters are sent on every turn, even after compaction. The notebook holds 64,000 characters. With tools enabled, each turn includes up to 4,000 characters, prioritizing working state, decisions, open work and the end of long notes, and the model can load the rest with `notebook_read`. Text-only mode includes the full notebook in the prompt.
 
-**Variables** store plain-text values for reuse within a conversation. The model sees their values each turn. In Plan and Act it can refresh them with `variables_read`. In Act it can create, update and delete them under your tool approval settings.
+**Variables** store plain-text values for reuse within a conversation. The model sees their values each turn. Each task allows up to 200 variables and 32,000 characters of values in total. In Plan and Act it can refresh them with `variables_read`. In Act it can create, update and delete them under your tool approval settings.
 
 - Save confirmed values you expect to reuse, such as `HOST` = `build-01.internal` or `SERVICE` = `nginx`. Use up to 64 uppercase letters, digits and underscores. Start with a letter or underscore.
 - Use `{{HOST}}` in commands, jobs and MCP string arguments. Expansion runs once before approval. Review the resolved target and shell quoting. Unknown names stop the call. References in chat, notebook text and built-in file edits stay literal.
@@ -93,9 +105,9 @@ Notebook text and its history, instructions, variable values and saved output ar
 
 In Act, try “Run the test suite as a local background job and review the last failure while it runs.” The model can start a job with `job_start`, inspect `job_status`, page through `read_output` and stop a job with `job_cancel`. The usual approvals apply. Plan can inspect existing local results. Local jobs start in the workspace with Bash or PowerShell and have no interactive input.
 
-**Jobs and output** shows local jobs for the current conversation and saved tool results. The header counts running local jobs. Page through output, jump to the latest bytes, or copy a page. Use **Stop job** to cancel. Stopping a model turn leaves started jobs running. Closing the app normally or deleting the task stops local jobs. Reopening shows stored results. An interrupted worker cannot resume a running process.
+**Jobs and output** shows local jobs for the current conversation and saved tool results. The header counts running local jobs. Page through output, jump to the latest bytes, or copy a page. Use **Stop job** to cancel. Stopping a model turn leaves started jobs running. Closing the app normally or deleting the task stops local jobs. Reopening shows stored results. After a crash, an interrupted job has lost its connection to ClineGUI. Check whether the process is still running before starting it again.
 
-Text tool results over 12,000 characters become short previews with a saved output ID. Use **View saved output** in chat. The model can request 8 KiB pages by byte offset. Page boundaries adjust to keep UTF-8 characters intact. Each local result retains up to 32 MiB. Upstream tools can have smaller limits. Remove completed output from the viewer to reclaim space. Removing a result leaves its preview in history. Its chat link reports that the saved output is unavailable.
+Most text tool results over 12,000 characters become short previews with a saved output ID. Use **View saved output** in chat. The model can request 8 KiB pages by byte offset. Page boundaries adjust to keep UTF-8 characters intact. Each local result retains up to 32 MiB. This limit applies separately to every result. Upstream tools can have smaller limits. Remove completed output from the viewer to reclaim space. Removing a result leaves its preview in history. Its chat link reports that the saved output is unavailable.
 
 ### Files, terminal and recovery
 
@@ -191,6 +203,6 @@ Set the context window to the model's actual limit. The status gauge compares th
 
 ## Local data
 
-Settings and history live in the per-user Electron profile, normally `%APPDATA%\ClineGUI` on Windows and `~/.config/ClineGUI` on Ubuntu. Close the app before backing up this directory. Keep it private. When available, Electron safeStorage encrypts saved API keys, custom header values and MCP secrets. The app does not load connection credentials from the workspace's `.env`.
+Settings and history live in the per-user Electron profile, normally `%APPDATA%\ClineGUI` on Windows and `~/.config/ClineGUI` on Ubuntu. Close the app before backing up this directory. Keep the matching installer with the backup. Restoring an older profile under a different app version triggers another reset. Keep it private. When available, Electron safeStorage encrypts saved API keys, custom header values and MCP secrets. The app does not load connection credentials from the workspace's `.env`.
 
 Prompts, code, paths, command output and tool results can be sent to the configured endpoint. Transcripts and command output can contain sensitive data. See [validation and known limits](docs/validation.md) for deployment checks and the [architecture guide](ARCHITECTURE.md) for process and storage details.
